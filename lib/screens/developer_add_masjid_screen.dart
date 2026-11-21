@@ -61,6 +61,14 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
   // ── Metadata Controllers ──────────────────────────────────────────────
   final _idController = TextEditingController();
   final _pinController = TextEditingController();
+  // Up to 3 Developer Contacts (Name + Mobile Number)
+  final _contact1NameController = TextEditingController(text: 'Imam Sb');
+  final _contact1PhoneController = TextEditingController();
+  final _contact2NameController = TextEditingController(text: 'Muazan Sb');
+  final _contact2PhoneController = TextEditingController();
+  final _contact3NameController = TextEditingController(text: 'Committee Admin');
+  final _contact3PhoneController = TextEditingController();
+  final _devNoteController = TextEditingController();
   String _selectedCity = 'sukkur';
   bool _idManuallyEdited = false;
   bool _isSaving = false;
@@ -125,6 +133,32 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
       final currentPin = m.pin ?? JamaatTimesService.instance.getMasjidPin(m.id);
       _pinController.text = currentPin ?? '';
 
+      final contacts = m.contacts.isNotEmpty
+          ? m.contacts
+          : JamaatTimesService.instance.getMasjidContacts(m.id);
+      if (contacts.isNotEmpty) {
+        if (contacts.isNotEmpty) {
+          _contact1NameController.text = contacts[0].name.isNotEmpty ? contacts[0].name : 'Imam Sb';
+          _contact1PhoneController.text = contacts[0].phone;
+        }
+        if (contacts.length > 1) {
+          _contact2NameController.text = contacts[1].name.isNotEmpty ? contacts[1].name : 'Muazan Sb';
+          _contact2PhoneController.text = contacts[1].phone;
+        }
+        if (contacts.length > 2) {
+          _contact3NameController.text = contacts[2].name.isNotEmpty ? contacts[2].name : 'Committee Admin';
+          _contact3PhoneController.text = contacts[2].phone;
+        }
+      } else {
+        final currentPhone = m.phone ?? JamaatTimesService.instance.getMasjidPhone(m.id);
+        if (currentPhone != null && currentPhone.isNotEmpty) {
+          _contact1PhoneController.text = currentPhone;
+        }
+      }
+
+      final currentDevNote = m.devNote ?? JamaatTimesService.instance.getMasjidDevNote(m.id);
+      _devNoteController.text = currentDevNote ?? '';
+
       final timing = JamaatTimesService.instance.getTimingFor(m);
       _initialTiming = timing;
       _fajr = timing.fajr;
@@ -158,6 +192,13 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
     _addressUrController.dispose();
     _idController.dispose();
     _pinController.dispose();
+    _contact1NameController.dispose();
+    _contact1PhoneController.dispose();
+    _contact2NameController.dispose();
+    _contact2PhoneController.dispose();
+    _contact3NameController.dispose();
+    _contact3PhoneController.dispose();
+    _devNoteController.dispose();
     for (final c in _langNameControllers.values) {
       c.dispose();
     }
@@ -547,6 +588,31 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
     final nameUr = _nameUrController.text.trim();
     final pin = _pinController.text.trim();
 
+    final List<MasjidContact> contactsList = [];
+    final c1Phone = _contact1PhoneController.text.trim();
+    if (c1Phone.isNotEmpty) {
+      contactsList.add(MasjidContact(
+        name: _contact1NameController.text.trim().isNotEmpty ? _contact1NameController.text.trim() : 'Imam Sb',
+        phone: c1Phone,
+      ));
+    }
+    final c2Phone = _contact2PhoneController.text.trim();
+    if (c2Phone.isNotEmpty) {
+      contactsList.add(MasjidContact(
+        name: _contact2NameController.text.trim().isNotEmpty ? _contact2NameController.text.trim() : 'Muazan Sb',
+        phone: c2Phone,
+      ));
+    }
+    final c3Phone = _contact3PhoneController.text.trim();
+    if (c3Phone.isNotEmpty) {
+      contactsList.add(MasjidContact(
+        name: _contact3NameController.text.trim().isNotEmpty ? _contact3NameController.text.trim() : 'Committee Admin',
+        phone: c3Phone,
+      ));
+    }
+    final primaryPhone = contactsList.isNotEmpty ? contactsList.first.phone : '';
+    final devNote = _devNoteController.text.trim();
+
     if (id.isEmpty || (nameEn.isEmpty && nameUr.isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -664,6 +730,9 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
         'name': finalNameEn.isNotEmpty ? finalNameEn : finalNameUr,
         'address': finalAddrEn.isNotEmpty ? finalAddrEn : finalAddrUr,
         'hidden': isHidden,
+        if (contactsList.isNotEmpty) 'contacts': contactsList.map((c) => c.toJson()).toList(),
+        if (primaryPhone.isNotEmpty) 'phone': primaryPhone,
+        if (devNote.isNotEmpty) 'dev_note': devNote,
         'names': namesMap,
         'addresses': addressesMap,
         ...timing.toJson(),
@@ -691,6 +760,9 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
         localizedAddresses: addressesMap,
         pin: pin,
         city: resolvedTargetCity,
+        contacts: contactsList,
+        phone: primaryPhone.isNotEmpty ? primaryPhone : null,
+        devNote: devNote.isNotEmpty ? devNote : null,
       );
 
       await JamaatTimesService.instance.registerDynamicMasjid(newMasjidInfo);
@@ -1240,6 +1312,166 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
                     ),
                   ),
                 ],
+              ),
+
+              const SizedBox(height: 14),
+
+              // ── Developer Private Contacts (Up to 3 People) ─────────
+              Text(
+                _t(
+                  settings,
+                  'Imam / Muazan / Committee Contacts (Up to 3 - Dev Only)',
+                  'امام / موذن / کمیٹی کے رابطے (زیادہ سے زیادہ 3 - ڈویلپر موڈ)',
+                  'امام / موذن / ڪميٽي جا رابطا (3 تائين)',
+                  'جهات اتصال المسجد (حتى 3 أشخاص - خاص بالمطور)',
+                ),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.bold,
+                  fontFamily: _effectiveFont(context, settings),
+                  color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              // Contact 1
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextFormField(
+                      controller: _contact1NameController,
+                      decoration: InputDecoration(
+                        labelText: _t(settings, 'Contact 1 Name', 'رابطہ 1 نام', 'رابطو 1 نالو', 'اسم 1'),
+                        hintText: 'e.g. Imam Maulana XYZ',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                        prefixIcon: const Icon(Icons.person_rounded, size: 18),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 4,
+                    child: TextFormField(
+                      controller: _contact1PhoneController,
+                      textDirection: TextDirection.ltr,
+                      keyboardType: TextInputType.phone,
+                      decoration: InputDecoration(
+                        labelText: _t(settings, 'Mobile Number 1', 'موبائل نمبر 1', 'موبائل 1', 'الهاتف 1'),
+                        hintText: '03001234567',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                        prefixIcon: const Icon(Icons.phone_rounded, size: 18, color: Color(0xFF10B981)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+
+              // Contact 2
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextFormField(
+                      controller: _contact2NameController,
+                      decoration: InputDecoration(
+                        labelText: _t(settings, 'Contact 2 Name', 'رابطہ 2 نام', 'رابطو 2 نالو', 'اسم 2'),
+                        hintText: 'e.g. Muazan Sb',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                        prefixIcon: const Icon(Icons.person_outline_rounded, size: 18),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 4,
+                    child: TextFormField(
+                      controller: _contact2PhoneController,
+                      textDirection: TextDirection.ltr,
+                      keyboardType: TextInputType.phone,
+                      decoration: InputDecoration(
+                        labelText: _t(settings, 'Mobile Number 2', 'موبائل نمبر 2', 'موبائل 2', 'الهاتف 2'),
+                        hintText: '03019876543',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                        prefixIcon: const Icon(Icons.phone_rounded, size: 18, color: Color(0xFF10B981)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+
+              // Contact 3
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextFormField(
+                      controller: _contact3NameController,
+                      decoration: InputDecoration(
+                        labelText: _t(settings, 'Contact 3 Name', 'رابطہ 3 نام', 'رابطو 3 نالو', 'اسم 3'),
+                        hintText: 'e.g. Committee Admin',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                        prefixIcon: const Icon(Icons.person_outline_rounded, size: 18),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 4,
+                    child: TextFormField(
+                      controller: _contact3PhoneController,
+                      textDirection: TextDirection.ltr,
+                      keyboardType: TextInputType.phone,
+                      decoration: InputDecoration(
+                        labelText: _t(settings, 'Mobile Number 3', 'موبائل نمبر 3', 'موبائل 3', 'الهاتف 3'),
+                        hintText: '03025555555',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                        prefixIcon: const Icon(Icons.phone_rounded, size: 18, color: Color(0xFF10B981)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 12),
+
+              // Developer Private Note (Private to Developer Mode)
+              TextFormField(
+                controller: _devNoteController,
+                maxLines: 2,
+                decoration: InputDecoration(
+                  labelText: _t(
+                    settings,
+                    'Developer Private Note (Optional)',
+                    'ڈویلپر پرائیویٹ نوٹ (اختیاری)',
+                    'ڊولپر پرائيويٽ نوٽ (اختياري)',
+                    'ملاحظة خاصة بالمطور (اختياري)',
+                  ),
+                  hintText: _t(
+                    settings,
+                    'e.g. Committee contact person, best time to call Imam Sb, etc.',
+                    'مثلاً رابطہ کار کا نام، امام صاحب سے بات کا مناسب وقت وغیرہ',
+                    'رابطي جو مناسب وقت يا انتظاميه جا تفصيل',
+                    'معلومات الاتصال، الأوقات المفضلة للمحادثة',
+                  ),
+                  helperText: _t(
+                    settings,
+                    '100% private in Developer Mode, never shown to public users.',
+                    'صرف ڈویلپر موڈ میں نظر آئے گا، عام صارفین سے پوشیدہ رہے گا۔',
+                    'صرف ڊولپر موڊ ۾ نظر ايندو.',
+                    'خاص بالمطور فقط، لا يظهر للمستخدمين العاديين.',
+                  ),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  prefixIcon: const Icon(Icons.sticky_note_2_rounded, color: Color(0xFFF59E0B)),
+                ),
               ),
 
               const SizedBox(height: 18),

@@ -959,7 +959,7 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                       ),
                       const Spacer(),
                       Text(
-                        t('v1.5.1 • Production', 'v1.5.1 • پروڈکشن'),
+                        t('v1.5.2 • Production', 'v1.5.2 • پروڈکشن'),
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 11.5,

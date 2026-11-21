@@ -450,7 +450,7 @@ class _StatusView extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 28, vertical: 0),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
+                      borderRadius: BorderRadius.circular(18)),
                   elevation: 0,
                 ),
               ),
@@ -800,7 +800,7 @@ class _NoSensorView extends StatelessWidget {
                 color: isDark
                     ? Colors.white.withValues(alpha: 0.05)
                     : Colors.black.withValues(alpha: 0.04),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                     color: isDark ? Colors.white12 : Colors.black12),
               ),
@@ -850,7 +850,7 @@ class _InfoTile extends StatelessWidget {
             : (isDark
                 ? Colors.white.withValues(alpha: 0.06)
                 : Colors.black.withValues(alpha: 0.05)),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: highlight
               ? AppTheme.accent.withValues(alpha: 0.4)

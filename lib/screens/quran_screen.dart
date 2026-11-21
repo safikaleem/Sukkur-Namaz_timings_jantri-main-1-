@@ -450,7 +450,7 @@ class _QuranScreenState extends State<QuranScreen> {
               labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
               unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
               dividerColor: Colors.transparent,
-              splashBorderRadius: BorderRadius.circular(12),
+              splashBorderRadius: BorderRadius.circular(18),
               tabs: [
                 Tab(text: parahTab),
                 Tab(text: surahTab),
@@ -492,7 +492,7 @@ class _QuranScreenState extends State<QuranScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: bgColor,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(color: borderColor.withValues(alpha: 0.4)),
           ),
           child: Column(
@@ -617,7 +617,7 @@ class _QuranScreenState extends State<QuranScreen> {
                             end: Alignment.bottomRight,
                           )
                         : null,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(18),
                     boxShadow: is16Line
                         ? [
                             BoxShadow(
@@ -676,7 +676,7 @@ class _QuranScreenState extends State<QuranScreen> {
                             end: Alignment.bottomRight,
                           )
                         : null,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(18),
                     boxShadow: !is16Line
                         ? [
                             BoxShadow(
@@ -930,18 +930,18 @@ class _QuranScreenState extends State<QuranScreen> {
           fillColor: isDark ? const Color(0xFF2B2C33) : Colors.white,
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(18),
             borderSide: BorderSide.none,
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(18),
             borderSide: BorderSide(
               color: isDark ? Colors.white12 : Colors.black12,
               width: 1,
             ),
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(18),
             borderSide: BorderSide(color: AppTheme.accent, width: 1.5),
           ),
         ),
@@ -1105,7 +1105,7 @@ class _QuranScreenState extends State<QuranScreen> {
                               width: 48,
                               height: 48,
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: BorderRadius.circular(18),
                                 color: AppTheme.accent.withValues(alpha: 0.1),
                                 image: const DecorationImage(
                                   image: AssetImage('assets/images/Q-logo.webp'),
@@ -1437,7 +1437,7 @@ class _QuranScreenState extends State<QuranScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
                 color: isDark ? Colors.white10 : (is15Line ? const Color(0xFFE2E7EA) : const Color(0xFFE1EEE8)),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(18),
               ),
               child: Text(
                 '$page',
@@ -1549,7 +1549,7 @@ class _QuranScreenState extends State<QuranScreen> {
                               width: 48,
                               height: 48,
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: BorderRadius.circular(18),
                                 color: AppTheme.accent.withValues(alpha: 0.1),
                                 image: DecorationImage(
                                   image: AssetImage(surah.revelationType == 'Meccan' 
@@ -1824,7 +1824,7 @@ class _TilePills extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
                 color: percentBg,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(18),
               ),
               child: Text(
                 percentLabel,

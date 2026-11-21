@@ -3,9 +3,15 @@ $env:ANDROID_HOME = "D:\Sukkur Salah\Android\sdk"
 $env:ANDROID_SDK_ROOT = "D:\Sukkur Salah\Android\sdk"
 $env:JAVA_HOME = "D:\Sukkur Salah\jdk17\jdk-17.0.11+9"
 $env:PATH = "$env:JAVA_HOME\bin;" + $env:PATH
-$version = "v1.5.1"
-$buildNumber = "61"
-$fullVersion = "$version+$buildNumber"
+$pubspecContent = Get-Content "$PSScriptRoot\pubspec.yaml" -Raw
+if ($pubspecContent -match 'version:\s*([0-9\.]+)\+?([0-9]*)') {
+    $version = "v" + $Matches[1]
+    $buildNumber = $Matches[2]
+} else {
+    $version = "v1.5.2"
+    $buildNumber = "62"
+}
+$fullVersion = if ($buildNumber) { "$version+$buildNumber" } else { "$version" }
 $destFolder = "D:\Sukkur Salah"
 $flutter = "D:\Sukkur Salah\flutter\bin\flutter.bat"
 $symbolsDir = "$destFolder\symbols"

@@ -28,6 +28,8 @@ import 'widgets/translation_reader.dart' show purgeLegacySurahCache;
 import 'widgets/tasbeeh_icon.dart';
 import 'utils/app_theme.dart';
 import 'widgets/settings_drawer.dart';
+import 'widgets/offline_assistant_sheet.dart';
+import 'widgets/dr_slogan_footer.dart' show DrSloganFooter;
 import 'package:workmanager/workmanager.dart';
 import 'services/announcement_service.dart';
 import 'services/shortcut_service.dart';
@@ -357,6 +359,44 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _scaffoldKey.currentState?.openDrawer();
   }
 
+  /// In-memory custom drag offsets per screen index (resets to defaults on app restart).
+  final Map<int, Offset> _tabCustomOffsets = {};
+
+  final GlobalKey _askAiKey = GlobalKey();
+  final GlobalKey _askAiStackKey = GlobalKey();
+
+  /// Default anchor for the Ask AI button per tab, measured from the
+  /// user's marked screenshots. Anchored to the edge (right in LTR, left in
+  /// RTL) and to either the top or the bottom of the body, so the button's
+  /// own width never matters.
+  ({double edge, double? top, double? bottom}) _askAiDefaultFor(
+    int tabIndex,
+    bool hasWarningBar,
+    double footerHeight,
+  ) {
+    final double warning = hasWarningBar ? 42.0 : 0.0;
+    // Real footer height (measured), with a sensible fallback before the first
+    // measurement. The gap above the footer line is the same in every language.
+    final double footer = footerHeight > 0 ? footerHeight : 52.0;
+    const double gapAboveFooter = 10.0;
+    switch (tabIndex) {
+      case 1: // Today: top, level with the title, opposite the hamburger
+        return (edge: 20.0, top: 14.0, bottom: null);
+      case 6: // Tasbeeh: top, level with the title, opposite the hamburger
+        return (edge: 18.0, top: 14.0, bottom: null);
+      case 0: // Times: just above the footer note
+      case 2: // Monthly: just above the footer note
+      case 3: // Reminders: just above the footer note
+        return (edge: 14.0, top: null, bottom: footer + gapAboveFooter + warning);
+      case 4: // Quran
+      case 5: // Books
+      case 7: // Qibla
+      case 8: // Jama'at
+      default: // just above the bottom navigation bar
+        return (edge: 14.0, top: null, bottom: 14.0 + warning);
+    }
+  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -423,101 +463,210 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       ),
       body: SafeArea(
         bottom: false,
-        child: Stack(
-          children: [
-              // All screens (lazy-instantiated: unvisited tabs use SizedBox.shrink to save memory)
-              IndexedStack(
-                index: safeIndex,
-                children: List.generate(screens.length, (index) {
-                  return _visitedIndices.contains(index)
-                      ? screens[index]
-                      : const SizedBox.shrink();
-                }),
-              ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final hasWarningBar = settings.notificationsEnabled &&
+                _notifHealth != null &&
+                !_notifHealth!.isHealthy;
+            final customOffset = _tabCustomOffsets[safeIndex];
 
-              // Persistent hamburger overlay on screens that don't have one
-              if (screens[safeIndex] is! TasbeehScreen && screens[safeIndex] is! MunajatScreen)
-                Positioned(
-                  top: 12,
-                  left: isRtl ? null : 16,
-                  right: isRtl ? 16 : null,
-                  child: GestureDetector(
-                    onTap: () => _openDrawer(isRtl),
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.05)
-                                : Colors.black.withValues(alpha: 0.04),
-                            borderRadius: BorderRadius.circular(8),
+            return Stack(
+              key: _askAiStackKey,
+              children: [
+                // All screens (lazy-instantiated: unvisited tabs use SizedBox.shrink to save memory)
+                IndexedStack(
+                  index: safeIndex,
+                  children: List.generate(screens.length, (index) {
+                    return _visitedIndices.contains(index)
+                        ? screens[index]
+                        : const SizedBox.shrink();
+                  }),
+                ),
+
+                // Persistent hamburger overlay on screens that don't have one
+                if (screens[safeIndex] is! TasbeehScreen && screens[safeIndex] is! MunajatScreen)
+                  Positioned(
+                    top: 12,
+                    left: isRtl ? null : 16,
+                    right: isRtl ? 16 : null,
+                    child: GestureDetector(
+                      onTap: () => _openDrawer(isRtl),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.05)
+                                  : Colors.black.withValues(alpha: 0.04),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Icon(
+                              Icons.menu_rounded,
+                              size: 22,
+                              color: isDark ? Colors.white : Colors.black87,
+                            ),
                           ),
-                          child: Icon(
-                            Icons.menu_rounded,
-                            size: 22,
-                            color: isDark ? Colors.white : Colors.black87,
-                          ),
-                        ),
-                        ValueListenableBuilder<bool>(
-                          valueListenable:
-                              UpdateService.hasPendingUpdateNotifier,
-                          builder: (context, hasUpdate, _) {
-                            if (!hasUpdate) return const SizedBox.shrink();
-                            return Positioned(
-                              top: -2,
-                              right: -2,
-                              child: Container(
-                                width: 10,
-                                height: 10,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFE53935),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: isDark
-                                        ? const Color(0xFF1E1E2E)
-                                        : Colors.white,
-                                    width: 1.5,
+                          ValueListenableBuilder<bool>(
+                            valueListenable:
+                                UpdateService.hasPendingUpdateNotifier,
+                            builder: (context, hasUpdate, _) {
+                              if (!hasUpdate) return const SizedBox.shrink();
+                              return Positioned(
+                                top: -2,
+                                right: -2,
+                                child: Container(
+                                  width: 10,
+                                  height: 10,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFE53935),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: isDark
+                                          ? const Color(0xFF1E1E2E)
+                                          : Colors.white,
+                                      width: 1.5,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            );
-                          },
-                        ),
-                      ],
+                              );
+                            },
+                          ),
+                        ],
+                      ),
                     ),
                   ),
+
+                // Floating & Movable Ask AI Button (screen-specific default, draggable by user)
+                ValueListenableBuilder<double>(
+                  valueListenable: DrSloganFooter.heightNotifier,
+                  builder: (context, footerHeight, _) {
+                    final askAiDefault = _askAiDefaultFor(
+                      safeIndex,
+                      hasWarningBar,
+                      footerHeight,
+                    );
+                    return Positioned(
+                  left: customOffset != null
+                      ? customOffset.dx
+                      : (isRtl ? askAiDefault.edge : null),
+                  right: customOffset == null && !isRtl ? askAiDefault.edge : null,
+                  top: customOffset != null ? customOffset.dy : askAiDefault.top,
+                  bottom: customOffset == null ? askAiDefault.bottom : null,
+                  child: GestureDetector(
+                    key: _askAiKey,
+                    onPanUpdate: (details) {
+                      final box = _askAiKey.currentContext?.findRenderObject() as RenderBox?;
+                      final stackBox = _askAiStackKey.currentContext?.findRenderObject() as RenderBox?;
+                      final size = box?.size ?? const Size(98, 40);
+                      Offset current;
+                      if (customOffset != null) {
+                        current = customOffset;
+                      } else if (box != null && stackBox != null) {
+                        current = stackBox.globalToLocal(box.localToGlobal(Offset.zero));
+                      } else {
+                        return;
+                      }
+                      setState(() {
+                        final newX = (current.dx + details.delta.dx).clamp(
+                          8.0,
+                          (constraints.maxWidth - size.width - 8.0).clamp(8.0, double.infinity),
+                        );
+                        final newY = (current.dy + details.delta.dy).clamp(
+                          8.0,
+                          (constraints.maxHeight - size.height - 8.0).clamp(8.0, double.infinity),
+                        );
+                        _tabCustomOffsets[safeIndex] = Offset(newX, newY);
+                      });
+                    },
+                    onTap: () {
+                      OfflineAssistantSheet.show(
+                        context,
+                        onSelectTab: (idx) {
+                          setState(() {
+                            _visitedIndices.add(idx);
+                            _currentIndex = idx;
+                          });
+                        },
+                        onOpenDrawer: () => _openDrawer(isRtl),
+                      );
+                    },
+                    child: Material(
+                      elevation: 5,
+                      shadowColor: Colors.black45,
+                      borderRadius: BorderRadius.circular(24),
+                      color: settings.displayThemeAccent(),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.auto_awesome,
+                              size: 18,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              switch (settings.language) {
+                                'urdu' => 'سوال پوچھیں',
+                                'sindhi' => 'سوال پڇو',
+                                'arabic' => 'اسأل الذكاء',
+                                'hindi' => 'सवाल पूछें',
+                                'bengali' => 'প্রশ্ন করুন',
+                                'turkish' => 'Soru Sor',
+                                'indonesian' => 'Tanya AI',
+                                'french' => 'Demander',
+                                'persian' => 'پرسش از هوش مصنوعی',
+                                _ => 'Ask AI',
+                              },
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                                fontFamily: AppTheme.getFontForLanguage(context, settings.language),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                    );
+                  },
                 ),
 
-              // Sits at the foot of the body rather than the top, where the
-              // hamburger already lives. Shown only while something is actually
-              // wrong, so it disappears by itself once the user fixes it.
-              if (settings.notificationsEnabled &&
-                  _notifHealth != null &&
-                  !_notifHealth!.isHealthy)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: _NotificationWarningBar(
-                    health: _notifHealth!,
-                    settings: settings,
-                    onTap: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const NotificationHealthScreen(),
-                        ),
-                      );
-                      _refreshNotificationHealth();
-                    },
+                // Sits at the foot of the body rather than the top, where the
+                // hamburger already lives. Shown only while something is actually
+                // wrong, so it disappears by itself once the user fixes it.
+                if (settings.notificationsEnabled &&
+                    _notifHealth != null &&
+                    !_notifHealth!.isHealthy)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: _NotificationWarningBar(
+                      health: _notifHealth!,
+                      settings: settings,
+                      onTap: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const NotificationHealthScreen(),
+                          ),
+                        );
+                        _refreshNotificationHealth();
+                      },
+                    ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            );
+          },
         ),
+      ),
       bottomNavigationBar: _SukkurNavBar(
         currentIndex: safeIndex,
         onTap: (i) => setState(() {

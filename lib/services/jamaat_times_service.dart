@@ -261,6 +261,37 @@ class PrayerMergeResult {
   });
 }
 
+class MasjidContact {
+  final String name;
+  final String phone;
+
+  const MasjidContact({
+    this.name = '',
+    required this.phone,
+  });
+
+  bool get isEmpty => phone.trim().isEmpty && name.trim().isEmpty;
+  bool get isNotEmpty => !isEmpty;
+
+  Map<String, String> toJson() => {
+    if (name.trim().isNotEmpty) 'name': name.trim(),
+    'phone': phone.trim(),
+  };
+
+  factory MasjidContact.fromJson(dynamic json) {
+    if (json is Map) {
+      return MasjidContact(
+        name: json['name']?.toString().trim() ?? '',
+        phone: (json['phone'] ?? json['mobile'] ?? json['number'])?.toString().trim() ?? '',
+      );
+    }
+    if (json is String) {
+      return MasjidContact(phone: json.trim());
+    }
+    return const MasjidContact(phone: '');
+  }
+}
+
 class JamaatMasjidInfo {
   final String id;
   final String nameKey;
@@ -271,6 +302,9 @@ class JamaatMasjidInfo {
   final Map<String, String> localizedAddresses;
   final String? pin;
   final String city;
+  final String? phone;
+  final String? devNote;
+  final List<MasjidContact> contacts;
 
   const JamaatMasjidInfo({
     required this.id,
@@ -282,6 +316,9 @@ class JamaatMasjidInfo {
     this.localizedAddresses = const {},
     this.pin,
     this.city = 'sukkur',
+    this.phone,
+    this.devNote,
+    this.contacts = const [],
   });
 
   static String resolveCity({
@@ -363,6 +400,9 @@ class JamaatMasjidInfo {
     Map<String, String>? localizedAddresses,
     String? pin,
     String? city,
+    String? phone,
+    String? devNote,
+    List<MasjidContact>? contacts,
   }) {
     return JamaatMasjidInfo(
       id: id ?? this.id,
@@ -374,6 +414,9 @@ class JamaatMasjidInfo {
       localizedAddresses: localizedAddresses ?? this.localizedAddresses,
       pin: pin ?? this.pin,
       city: city ?? this.city,
+      phone: phone ?? this.phone,
+      devNote: devNote ?? this.devNote,
+      contacts: contacts ?? this.contacts,
     );
   }
 
@@ -3080,6 +3123,9 @@ class JamaatTimesService extends ChangeNotifier {
   final Set<String> _locallyUpdatedMasjidIds = {};
   String _masterAdminPin = '25081989';
   final Map<String, String> _masjidPins = {};
+  final Map<String, String> _masjidPhones = {};
+  final Map<String, List<MasjidContact>> _masjidContacts = {};
+  final Map<String, String> _masjidDevNotes = {};
   final Map<String, bool> _locallyHiddenMasjidOverrides = {};
 
   /// Returns the baseline Gist or built-in timing for a masjid (before Firestore overlay)
@@ -3188,6 +3234,102 @@ class JamaatTimesService extends ChangeNotifier {
     );
     if (local.pin != null && local.pin!.isNotEmpty) {
       return local.pin;
+    }
+    return null;
+  }
+
+  /// Returns the Imam / Muazan primary mobile number for developer contact (private to Developer Mode).
+  String? getMasjidPhone(String masjidId) {
+    final contacts = getMasjidContacts(masjidId);
+    if (contacts.isNotEmpty) {
+      return contacts.first.phone;
+    }
+    final assigned = _masjidPhones[masjidId];
+    if (assigned != null && assigned.isNotEmpty) {
+      return assigned;
+    }
+    final dyn = _dynamicMasjids.firstWhere(
+      (m) => m.id == masjidId,
+      orElse: () => const JamaatMasjidInfo(
+        id: '',
+        nameKey: '',
+        addressKey: '',
+        defaultTimings: JamaatTiming(fajr: '', zuhar: '', asar: '', maghrib: '', isha: '', jummah: ''),
+      ),
+    );
+    if (dyn.phone != null && dyn.phone!.isNotEmpty) {
+      return dyn.phone;
+    }
+    final local = sukkurMasjids.firstWhere((m) => m.id == masjidId, orElse: () => dyn);
+    if (local.phone != null && local.phone!.isNotEmpty) {
+      return local.phone;
+    }
+    final karachi = karachiMasjids.firstWhere((m) => m.id == masjidId, orElse: () => dyn);
+    if (karachi.phone != null && karachi.phone!.isNotEmpty) {
+      return karachi.phone;
+    }
+    return null;
+  }
+
+  /// Returns the list of Imam / Muazan / Committee contacts for this masjid (up to 3).
+  List<MasjidContact> getMasjidContacts(String masjidId) {
+    final assigned = _masjidContacts[masjidId];
+    if (assigned != null && assigned.isNotEmpty) {
+      return assigned;
+    }
+    final dyn = _dynamicMasjids.firstWhere(
+      (m) => m.id == masjidId,
+      orElse: () => const JamaatMasjidInfo(
+        id: '',
+        nameKey: '',
+        addressKey: '',
+        defaultTimings: JamaatTiming(fajr: '', zuhar: '', asar: '', maghrib: '', isha: '', jummah: ''),
+      ),
+    );
+    if (dyn.contacts.isNotEmpty) {
+      return dyn.contacts;
+    }
+    final local = sukkurMasjids.firstWhere((m) => m.id == masjidId, orElse: () => dyn);
+    if (local.contacts.isNotEmpty) {
+      return local.contacts;
+    }
+    final karachi = karachiMasjids.firstWhere((m) => m.id == masjidId, orElse: () => dyn);
+    if (karachi.contacts.isNotEmpty) {
+      return karachi.contacts;
+    }
+    // Fallback: If legacy single phone exists, convert to single contact
+    final legacy = _masjidPhones[masjidId] ?? dyn.phone ?? local.phone ?? karachi.phone;
+    if (legacy != null && legacy.trim().isNotEmpty) {
+      return [MasjidContact(name: 'Imam / Muazan', phone: legacy.trim())];
+    }
+    return const [];
+  }
+
+  /// Returns the private developer note for this masjid (private to Developer Mode).
+  String? getMasjidDevNote(String masjidId) {
+    final assigned = _masjidDevNotes[masjidId];
+    if (assigned != null && assigned.isNotEmpty) {
+      return assigned;
+    }
+    final dyn = _dynamicMasjids.firstWhere(
+      (m) => m.id == masjidId,
+      orElse: () => const JamaatMasjidInfo(
+        id: '',
+        nameKey: '',
+        addressKey: '',
+        defaultTimings: JamaatTiming(fajr: '', zuhar: '', asar: '', maghrib: '', isha: '', jummah: ''),
+      ),
+    );
+    if (dyn.devNote != null && dyn.devNote!.isNotEmpty) {
+      return dyn.devNote;
+    }
+    final local = sukkurMasjids.firstWhere((m) => m.id == masjidId, orElse: () => dyn);
+    if (local.devNote != null && local.devNote!.isNotEmpty) {
+      return local.devNote;
+    }
+    final karachi = karachiMasjids.firstWhere((m) => m.id == masjidId, orElse: () => dyn);
+    if (karachi.devNote != null && karachi.devNote!.isNotEmpty) {
+      return karachi.devNote;
     }
     return null;
   }
@@ -3627,6 +3769,26 @@ class JamaatTimesService extends ChangeNotifier {
             if (pin != null && pin.isNotEmpty) {
               _masjidPins[id] = pin;
             }
+            final phone = (item['phone'] ?? item['mobile'] ?? item['contact'])?.toString().trim();
+            if (phone != null && phone.isNotEmpty) {
+              _masjidPhones[id] = phone;
+            }
+            final devNote = (item['dev_note'] ?? item['note'] ?? item['devNote'])?.toString().trim();
+            if (devNote != null && devNote.isNotEmpty) {
+              _masjidDevNotes[id] = devNote;
+            }
+            List<MasjidContact> parsedContacts = [];
+            if (item['contacts'] is List) {
+              for (final c in (item['contacts'] as List)) {
+                final mc = MasjidContact.fromJson(c);
+                if (mc.isNotEmpty) parsedContacts.add(mc);
+              }
+            } else if (phone != null && phone.isNotEmpty) {
+              parsedContacts.add(MasjidContact(name: 'Imam / Muazan', phone: phone));
+            }
+            if (parsedContacts.isNotEmpty) {
+              _masjidContacts[id] = parsedContacts;
+            }
             final name = item['name'] ?? item['nameKey'] ?? id;
             final address = item['address'] ?? item['addressKey'] ?? 'Sukkur';
             bool isHidden = item['hidden'] == true || item['enabled'] == false || item['removed'] == true;
@@ -3670,6 +3832,9 @@ class JamaatTimesService extends ChangeNotifier {
               localizedAddresses: localizedAddresses,
               pin: pin,
               city: city,
+              phone: phone,
+              devNote: devNote,
+              contacts: parsedContacts,
             ));
           }
         }
@@ -3693,6 +3858,9 @@ class JamaatTimesService extends ChangeNotifier {
                 localizedAddresses: local.localizedAddresses.isNotEmpty ? local.localizedAddresses : remote.localizedAddresses,
                 pin: local.pin ?? remote.pin,
                 city: local.city.isNotEmpty ? local.city : remote.city,
+                phone: local.phone ?? remote.phone,
+                devNote: local.devNote ?? remote.devNote,
+                contacts: local.contacts.isNotEmpty ? local.contacts : remote.contacts,
               );
             }
           }
@@ -4221,6 +4389,15 @@ class JamaatTimesService extends ChangeNotifier {
     if (newMasjid.pin != null && newMasjid.pin!.isNotEmpty) {
       _masjidPins[newMasjid.id] = newMasjid.pin!;
     }
+    if (newMasjid.contacts.isNotEmpty) {
+      _masjidContacts[newMasjid.id] = newMasjid.contacts;
+      _masjidPhones[newMasjid.id] = newMasjid.contacts.first.phone;
+    } else if (newMasjid.phone != null && newMasjid.phone!.isNotEmpty) {
+      _masjidPhones[newMasjid.id] = newMasjid.phone!;
+    }
+    if (newMasjid.devNote != null && newMasjid.devNote!.isNotEmpty) {
+      _masjidDevNotes[newMasjid.id] = newMasjid.devNote!;
+    }
     _locallyUpdatedMasjidIds.add(newMasjid.id);
     notifyListeners();
     _persistCacheAsync(newMasjid.id);
@@ -4254,6 +4431,20 @@ class JamaatTimesService extends ChangeNotifier {
         if (pin != null && pin.isNotEmpty) {
           jsonMap['pin'] = pin;
         }
+        final contacts = _masjidContacts[masjid.id] ?? masjid.contacts;
+        if (contacts.isNotEmpty) {
+          jsonMap['contacts'] = contacts.map((c) => c.toJson()).toList();
+          jsonMap['phone'] = contacts.first.phone;
+        } else {
+          final phone = _masjidPhones[masjid.id] ?? masjid.phone;
+          if (phone != null && phone.isNotEmpty) {
+            jsonMap['phone'] = phone;
+          }
+        }
+        final devNote = _masjidDevNotes[masjid.id] ?? masjid.devNote;
+        if (devNote != null && devNote.isNotEmpty) {
+          jsonMap['dev_note'] = devNote;
+        }
         if (masjid.localizedNames.isNotEmpty) {
           jsonMap['names'] = masjid.localizedNames;
         }
@@ -4264,6 +4455,19 @@ class JamaatTimesService extends ChangeNotifier {
         jsonMap['name'] = masjidId;
         jsonMap['address'] = '';
         jsonMap['city'] = JamaatMasjidInfo.resolveCity(id: masjidId, address: '');
+        final pin = _masjidPins[masjidId];
+        if (pin != null && pin.isNotEmpty) {
+          jsonMap['pin'] = pin;
+        }
+        final contacts = _masjidContacts[masjidId];
+        if (contacts != null && contacts.isNotEmpty) {
+          jsonMap['contacts'] = contacts.map((c) => c.toJson()).toList();
+          jsonMap['phone'] = contacts.first.phone;
+        }
+        final devNote = _masjidDevNotes[masjidId];
+        if (devNote != null && devNote.isNotEmpty) {
+          jsonMap['dev_note'] = devNote;
+        }
       }
 
       final result = await DeveloperGistService.instance.saveMasjidToGist(jsonMap);
@@ -4322,6 +4526,20 @@ class JamaatTimesService extends ChangeNotifier {
         jsonMap['city'] = JamaatMasjidInfo.resolveCity(id: masjidId, address: '');
       }
       jsonMap['pin'] = cleanPin;
+      final currentContacts = _masjidContacts[masjidId] ?? masjid?.contacts;
+      if (currentContacts != null && currentContacts.isNotEmpty) {
+        jsonMap['contacts'] = currentContacts.map((c) => c.toJson()).toList();
+        jsonMap['phone'] = currentContacts.first.phone;
+      } else {
+        final currentPhone = _masjidPhones[masjidId] ?? masjid?.phone;
+        if (currentPhone != null && currentPhone.isNotEmpty) {
+          jsonMap['phone'] = currentPhone;
+        }
+      }
+      final currentDevNote = _masjidDevNotes[masjidId] ?? masjid?.devNote;
+      if (currentDevNote != null && currentDevNote.isNotEmpty) {
+        jsonMap['dev_note'] = currentDevNote;
+      }
 
       final res = await DeveloperGistService.instance.saveMasjidToGist(jsonMap);
       if (res.success) {
@@ -4331,6 +4549,155 @@ class JamaatTimesService extends ChangeNotifier {
       }
     } catch (e) {
       return (success: false, message: 'Failed to sync PIN to Gist: $e');
+    }
+  }
+
+  /// Updates a masjid's Imam/Muazan/Committee contacts (up to 3) in memory,
+  /// local persistent cache, and syncs to GitHub Gist & Firestore (jamaat_times.json).
+  Future<({bool success, String message})> updateMasjidContacts({
+    required String masjidId,
+    required List<MasjidContact> contacts,
+  }) async {
+    final cleanContacts = contacts.where((c) => c.phone.trim().isNotEmpty).toList();
+    _masjidContacts[masjidId] = cleanContacts;
+    if (cleanContacts.isNotEmpty) {
+      _masjidPhones[masjidId] = cleanContacts.first.phone.trim();
+    } else {
+      _masjidPhones.remove(masjidId);
+    }
+
+    final dynIdx = _dynamicMasjids.indexWhere((m) => m.id == masjidId);
+    if (dynIdx >= 0) {
+      _dynamicMasjids[dynIdx] = _dynamicMasjids[dynIdx].copyWith(
+        contacts: cleanContacts,
+        phone: cleanContacts.isNotEmpty ? cleanContacts.first.phone.trim() : '',
+      );
+    }
+    _locallyUpdatedMasjidIds.add(masjidId);
+    notifyListeners();
+    _persistCacheAsync(masjidId);
+
+    final token = await DeveloperGistService.instance.getGistToken();
+    if (token == null || token.isEmpty) {
+      return (success: true, message: 'Contacts updated locally! (GitHub token not set for Gist sync).');
+    }
+
+    try {
+      final masjid = findMasjidById(masjidId);
+      final activeTiming = _remoteCache[masjidId] ?? masjid?.defaultTimings ?? const JamaatTiming(fajr: '', zuhar: '', asar: '', maghrib: 'Sunset', isha: '', jummah: '');
+      final jsonMap = activeTiming.toJson();
+      jsonMap['id'] = masjidId;
+      if (masjid != null) {
+        jsonMap['name'] = masjid.nameKey;
+        jsonMap['address'] = masjid.addressKey;
+        jsonMap['city'] = masjid.city;
+        if (masjid.localizedNames.isNotEmpty) jsonMap['names'] = masjid.localizedNames;
+        if (masjid.localizedAddresses.isNotEmpty) jsonMap['addresses'] = masjid.localizedAddresses;
+      } else {
+        jsonMap['name'] = masjidId;
+        jsonMap['address'] = '';
+        jsonMap['city'] = JamaatMasjidInfo.resolveCity(id: masjidId, address: '');
+      }
+      final currentPin = _masjidPins[masjidId] ?? masjid?.pin;
+      if (currentPin != null && currentPin.isNotEmpty) {
+        jsonMap['pin'] = currentPin;
+      }
+      if (cleanContacts.isNotEmpty) {
+        jsonMap['contacts'] = cleanContacts.map((c) => c.toJson()).toList();
+        jsonMap['phone'] = cleanContacts.first.phone.trim();
+      } else {
+        jsonMap.remove('contacts');
+        jsonMap.remove('phone');
+      }
+      final currentDevNote = _masjidDevNotes[masjidId] ?? masjid?.devNote;
+      if (currentDevNote != null && currentDevNote.isNotEmpty) {
+        jsonMap['dev_note'] = currentDevNote;
+      }
+
+      final res = await DeveloperGistService.instance.saveMasjidToGist(jsonMap);
+      if (res.success) {
+        return (success: true, message: 'Masjid contacts updated and synced to GitHub Gist & Firestore!');
+      } else {
+        return (success: true, message: 'Contacts updated locally. Gist notice: ${res.message}');
+      }
+    } catch (e) {
+      return (success: false, message: 'Failed to sync contacts to Gist: $e');
+    }
+  }
+
+  /// Updates a masjid's Imam/Muazan mobile number in memory, local persistent cache,
+  /// and syncs to GitHub Gist & Firestore (jamaat_times.json).
+  Future<({bool success, String message})> updateMasjidPhone({
+    required String masjidId,
+    required String newPhone,
+  }) async {
+    final cleanPhone = newPhone.trim();
+    return updateMasjidContacts(
+      masjidId: masjidId,
+      contacts: cleanPhone.isNotEmpty ? [MasjidContact(name: 'Imam / Muazan', phone: cleanPhone)] : [],
+    );
+  }
+
+  /// Updates a masjid's private developer note in memory, local persistent cache,
+  /// and syncs to GitHub Gist & Firestore (jamaat_times.json).
+  Future<({bool success, String message})> updateMasjidDevNote({
+    required String masjidId,
+    required String newNote,
+  }) async {
+    final cleanNote = newNote.trim();
+    _masjidDevNotes[masjidId] = cleanNote;
+    final dynIdx = _dynamicMasjids.indexWhere((m) => m.id == masjidId);
+    if (dynIdx >= 0) {
+      _dynamicMasjids[dynIdx] = _dynamicMasjids[dynIdx].copyWith(devNote: cleanNote);
+    }
+    _locallyUpdatedMasjidIds.add(masjidId);
+    notifyListeners();
+    _persistCacheAsync(masjidId);
+
+    final token = await DeveloperGistService.instance.getGistToken();
+    if (token == null || token.isEmpty) {
+      return (success: true, message: 'Private note updated locally! (GitHub token not set for Gist sync).');
+    }
+
+    try {
+      final masjid = findMasjidById(masjidId);
+      final activeTiming = _remoteCache[masjidId] ?? masjid?.defaultTimings ?? const JamaatTiming(fajr: '', zuhar: '', asar: '', maghrib: 'Sunset', isha: '', jummah: '');
+      final jsonMap = activeTiming.toJson();
+      jsonMap['id'] = masjidId;
+      if (masjid != null) {
+        jsonMap['name'] = masjid.nameKey;
+        jsonMap['address'] = masjid.addressKey;
+        jsonMap['city'] = masjid.city;
+        if (masjid.localizedNames.isNotEmpty) jsonMap['names'] = masjid.localizedNames;
+        if (masjid.localizedAddresses.isNotEmpty) jsonMap['addresses'] = masjid.localizedAddresses;
+      } else {
+        jsonMap['name'] = masjidId;
+        jsonMap['address'] = '';
+        jsonMap['city'] = JamaatMasjidInfo.resolveCity(id: masjidId, address: '');
+      }
+      final currentPin = _masjidPins[masjidId] ?? masjid?.pin;
+      if (currentPin != null && currentPin.isNotEmpty) {
+        jsonMap['pin'] = currentPin;
+      }
+      final currentContacts = _masjidContacts[masjidId] ?? masjid?.contacts;
+      if (currentContacts != null && currentContacts.isNotEmpty) {
+        jsonMap['contacts'] = currentContacts.map((c) => c.toJson()).toList();
+        jsonMap['phone'] = currentContacts.first.phone;
+      }
+      if (cleanNote.isNotEmpty) {
+        jsonMap['dev_note'] = cleanNote;
+      } else {
+        jsonMap.remove('dev_note');
+      }
+
+      final res = await DeveloperGistService.instance.saveMasjidToGist(jsonMap);
+      if (res.success) {
+        return (success: true, message: 'Private note updated and synced to GitHub Gist!');
+      } else {
+        return (success: true, message: 'Note updated locally. Gist notice: ${res.message}');
+      }
+    } catch (e) {
+      return (success: false, message: 'Failed to sync note to Gist: $e');
     }
   }
 
@@ -4668,6 +5035,20 @@ class JamaatTimesService extends ChangeNotifier {
           if (pin != null && pin.isNotEmpty) {
             jsonMap['pin'] = pin;
           }
+          final contacts = _masjidContacts[m.id] ?? m.contacts;
+          if (contacts.isNotEmpty) {
+            jsonMap['contacts'] = contacts.map((c) => c.toJson()).toList();
+            jsonMap['phone'] = contacts.first.phone;
+          } else {
+            final phone = _masjidPhones[m.id] ?? m.phone;
+            if (phone != null && phone.isNotEmpty) {
+              jsonMap['phone'] = phone;
+            }
+          }
+          final devNote = _masjidDevNotes[m.id] ?? m.devNote;
+          if (devNote != null && devNote.isNotEmpty) {
+            jsonMap['dev_note'] = devNote;
+          }
           if (m.localizedNames.isNotEmpty) jsonMap['names'] = m.localizedNames;
           if (m.localizedAddresses.isNotEmpty) jsonMap['addresses'] = m.localizedAddresses;
           return jsonMap;
@@ -4686,6 +5067,20 @@ class JamaatTimesService extends ChangeNotifier {
             final pin = _masjidPins[m.id] ?? m.pin;
             if (pin != null && pin.isNotEmpty) {
               jsonMap['pin'] = pin;
+            }
+            final kContacts = _masjidContacts[m.id] ?? m.contacts;
+            if (kContacts.isNotEmpty) {
+              jsonMap['contacts'] = kContacts.map((c) => c.toJson()).toList();
+              jsonMap['phone'] = kContacts.first.phone;
+            } else {
+              final phone = _masjidPhones[m.id] ?? m.phone;
+              if (phone != null && phone.isNotEmpty) {
+                jsonMap['phone'] = phone;
+              }
+            }
+            final devNote = _masjidDevNotes[m.id] ?? m.devNote;
+            if (devNote != null && devNote.isNotEmpty) {
+              jsonMap['dev_note'] = devNote;
             }
             if (m.localizedNames.isNotEmpty) jsonMap['names'] = m.localizedNames;
             if (m.localizedAddresses.isNotEmpty) jsonMap['addresses'] = m.localizedAddresses;
@@ -4752,6 +5147,24 @@ class JamaatTimesService extends ChangeNotifier {
                   if (rawMap['pin'] != null && rawMap['pin'].toString().trim().isNotEmpty) {
                     _masjidPins[masjidId] = rawMap['pin'].toString().trim();
                   }
+                  if (rawMap['phone'] != null && rawMap['phone'].toString().trim().isNotEmpty) {
+                    _masjidPhones[masjidId] = rawMap['phone'].toString().trim();
+                  }
+                  if (rawMap['dev_note'] != null && rawMap['dev_note'].toString().trim().isNotEmpty) {
+                    _masjidDevNotes[masjidId] = rawMap['dev_note'].toString().trim();
+                  }
+                  List<MasjidContact> parsedContacts = [];
+                  if (rawMap['contacts'] is List) {
+                    for (final c in (rawMap['contacts'] as List)) {
+                      final mc = MasjidContact.fromJson(c);
+                      if (mc.isNotEmpty) parsedContacts.add(mc);
+                    }
+                  } else if (rawMap['phone'] != null && rawMap['phone'].toString().trim().isNotEmpty) {
+                    parsedContacts.add(MasjidContact(name: 'Imam / Muazan', phone: rawMap['phone'].toString().trim()));
+                  }
+                  if (parsedContacts.isNotEmpty) {
+                    _masjidContacts[masjidId] = parsedContacts;
+                  }
                   final timing = JamaatTiming.fromJson(rawMap);
                   if (!_pendingLocalTimings.containsKey(masjidId)) {
                     _firestoreTimings[masjidId] = timing;
@@ -4794,6 +5207,9 @@ class JamaatTimesService extends ChangeNotifier {
                           localizedAddresses: localizedAddresses.isNotEmpty ? localizedAddresses : _dynamicMasjids[dynIdx].localizedAddresses,
                           pin: _masjidPins[masjidId] ?? _dynamicMasjids[dynIdx].pin,
                           city: city,
+                          phone: _masjidPhones[masjidId] ?? _dynamicMasjids[dynIdx].phone,
+                          devNote: _masjidDevNotes[masjidId] ?? _dynamicMasjids[dynIdx].devNote,
+                          contacts: _masjidContacts[masjidId] ?? _dynamicMasjids[dynIdx].contacts,
                         );
                       }
                     } else if (!sukkurMasjids.any((m) => m.id == masjidId) && !karachiMasjids.any((m) => m.id == masjidId)) {
@@ -4807,6 +5223,9 @@ class JamaatTimesService extends ChangeNotifier {
                         localizedAddresses: localizedAddresses,
                         pin: _masjidPins[masjidId],
                         city: city,
+                        phone: _masjidPhones[masjidId],
+                        devNote: _masjidDevNotes[masjidId],
+                        contacts: _masjidContacts[masjidId] ?? parsedContacts,
                       ));
                     }
                   }
@@ -4866,6 +5285,33 @@ class JamaatTimesService extends ChangeNotifier {
                   final p = fields['pin'];
                   if (p is Map && p['stringValue'] != null && p['stringValue'].toString().trim().isNotEmpty) {
                     _masjidPins[masjidId] = p['stringValue'].toString().trim();
+                  }
+                }
+                if (fields.containsKey('phone')) {
+                  final ph = fields['phone'];
+                  if (ph is Map && ph['stringValue'] != null && ph['stringValue'].toString().trim().isNotEmpty) {
+                    _masjidPhones[masjidId] = ph['stringValue'].toString().trim();
+                  }
+                }
+                if (fields.containsKey('dev_note')) {
+                  final dn = fields['dev_note'];
+                  if (dn is Map && dn['stringValue'] != null && dn['stringValue'].toString().trim().isNotEmpty) {
+                    _masjidDevNotes[masjidId] = dn['stringValue'].toString().trim();
+                  }
+                }
+                if (fields.containsKey('contacts')) {
+                  final cField = fields['contacts'];
+                  if (cField is Map && cField['arrayValue'] != null && cField['arrayValue']['values'] is List) {
+                    final List<MasjidContact> cList = [];
+                    for (final v in (cField['arrayValue']['values'] as List)) {
+                      if (v is Map && v['mapValue'] != null && v['mapValue']['fields'] is Map) {
+                        final mFields = v['mapValue']['fields'] as Map;
+                        final name = mFields['name']?['stringValue']?.toString() ?? '';
+                        final phone = mFields['phone']?['stringValue']?.toString() ?? '';
+                        if (phone.isNotEmpty) cList.add(MasjidContact(name: name, phone: phone));
+                      }
+                    }
+                    if (cList.isNotEmpty) _masjidContacts[masjidId] = cList;
                   }
                 }
                 final flatJson = _flattenFirestoreFields(fields);

@@ -230,7 +230,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
                         width: 36, height: 36,
                         decoration: BoxDecoration(
                           color: AppTheme.accent.withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(18),
                         ),
                         child: Icon(Icons.add_rounded, color: AppTheme.accent, size: 22),
                       ),
@@ -460,7 +460,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
             margin: const EdgeInsets.only(bottom: 8),
             decoration: BoxDecoration(
               color: Colors.redAccent.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(18),
             ),
             child: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 24),
           ),
@@ -470,7 +470,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(18),
               border: Border.all(
                 color: r.enabled
                     ? AppTheme.accent.withOpacity(0.2)
@@ -486,7 +486,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
                   width: 40, height: 40,
                   decoration: BoxDecoration(
                     color: r.enabled ? AppTheme.accent.withOpacity(0.1) : (isDark ? Colors.white12 : Colors.black.withOpacity(0.05)),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(18),
                   ),
                   child: Icon(Icons.alarm_rounded,
                       color: r.enabled ? AppTheme.accent : (isDark ? Colors.white24 : Colors.black26), size: 20),
@@ -699,7 +699,7 @@ class _AddReminderFormState extends State<_AddReminderForm> {
                     decoration: BoxDecoration(
                       color: isSelected ? AppTheme.accent.withOpacity(0.2)
                           : (isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05)),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(18),
                       border: Border.all(
                         color: isSelected ? AppTheme.accent : (isDark ? Colors.white12 : Colors.black12),
                       ),
@@ -734,7 +734,7 @@ class _AddReminderFormState extends State<_AddReminderForm> {
                       decoration: BoxDecoration(
                         color: isSelected ? AppTheme.accent.withOpacity(0.2)
                             : (isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05)),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(
                           color: isSelected ? AppTheme.accent : (isDark ? Colors.white12 : Colors.black12),
                         ),
@@ -766,7 +766,7 @@ class _AddReminderFormState extends State<_AddReminderForm> {
                       decoration: BoxDecoration(
                         color: isSelected ? AppTheme.accent.withOpacity(0.2)
                             : (isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05)),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(
                           color: isSelected ? AppTheme.accent : (isDark ? Colors.white12 : Colors.black12),
                         ),
@@ -797,11 +797,11 @@ class _AddReminderFormState extends State<_AddReminderForm> {
                 hintStyle: TextStyle(color: isDark ? Colors.white24 : Colors.black38, fontSize: 14),
                 filled: true,
                 fillColor: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(18),
                     borderSide: BorderSide(color: isDark ? Colors.white12 : Colors.black12)),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18),
                     borderSide: BorderSide(color: isDark ? Colors.white12 : Colors.black12)),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18),
                     borderSide: BorderSide(color: AppTheme.accent)),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               ),
@@ -815,7 +815,7 @@ class _AddReminderFormState extends State<_AddReminderForm> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.accent,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                   elevation: 0,
                 ),
                 child: Text(

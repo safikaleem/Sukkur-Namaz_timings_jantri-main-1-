@@ -10,7 +10,14 @@ import 'munajat_reader_screen.dart';
 import 'ahmiyat_ramzan_reader_screen.dart';
 
 class MunajatScreen extends StatefulWidget {
-  const MunajatScreen({super.key});
+  final bool initialShowManzils;
+  final bool initialShowAhmiyatRamzan;
+
+  const MunajatScreen({
+    super.key,
+    this.initialShowManzils = false,
+    this.initialShowAhmiyatRamzan = false,
+  });
 
   @override
   State<MunajatScreen> createState() => _MunajatScreenState();
@@ -95,6 +102,8 @@ class _MunajatScreenState extends State<MunajatScreen> with SingleTickerProvider
   @override
   void initState() {
     super.initState();
+    _showingManzils = widget.initialShowManzils;
+    _showingAhmiyatRamzan = widget.initialShowAhmiyatRamzan;
     _tabController = TabController(length: 2, vsync: this);
     _loadFavorites();
     MunajatDownloadService.instance.autoDownload();
@@ -1771,6 +1780,7 @@ class _MunajatScreenState extends State<MunajatScreen> with SingleTickerProvider
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Hamburger Menu Button (Original Position)
                     GestureDetector(
                       onTap: () => Scaffold.of(context).openDrawer(),
                       child: Container(

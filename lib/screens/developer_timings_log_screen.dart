@@ -6,6 +6,7 @@ import '../providers/settings_provider.dart';
 import '../services/jamaat_times_service.dart';
 import '../services/developer_gist_service.dart';
 import '../utils/app_theme.dart';
+import '../utils/url_helper.dart';
 import 'developer_gist_manager_screen.dart';
 import 'developer_add_masjid_screen.dart';
 
@@ -860,6 +861,194 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                             );
                           },
                         ),
+                        // Imam / Muazan / Committee Contacts (Up to 3 Contacts)
+                        Builder(
+                          builder: (ctx) {
+                            final contacts = JamaatTimesService.instance.getMasjidContacts(masjid.id);
+                            if (contacts.isEmpty) {
+                              return GestureDetector(
+                                onTap: () => _showChangeMasjidContactsDialog(masjid, const []),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? const Color(0xFF064E3B).withValues(alpha: 0.25)
+                                        : const Color(0xFFECFDF5),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: isDark
+                                          ? const Color(0xFF34D399).withValues(alpha: 0.35)
+                                          : const Color(0xFF059669).withValues(alpha: 0.35),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.person_add_alt_1_rounded,
+                                        size: 12,
+                                        color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        t('+ Add Contacts (3)', '+ رابطے درج کریں (3)'),
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          fontFamily: urduFont,
+                                          color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }
+
+                            return Wrap(
+                              spacing: 4,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                for (int ci = 0; ci < contacts.length; ci++)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFF064E3B).withValues(alpha: 0.35)
+                                          : const Color(0xFFECFDF5),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(
+                                        color: isDark
+                                            ? const Color(0xFF34D399).withValues(alpha: 0.35)
+                                            : const Color(0xFF059669).withValues(alpha: 0.35),
+                                        width: 0.8,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.phone_android_rounded,
+                                          size: 11,
+                                          color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
+                                        ),
+                                        const SizedBox(width: 3),
+                                        GestureDetector(
+                                          onTap: () => _contactImam(masjid, contacts[ci].phone, personName: contacts[ci].name),
+                                          child: Text(
+                                            '${contacts[ci].name.isNotEmpty ? "${contacts[ci].name}: " : ""}${contacts[ci].phone}',
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.bold,
+                                              fontFamily: 'monospace',
+                                              color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        GestureDetector(
+                                          onTap: () {
+                                            Clipboard.setData(ClipboardData(text: contacts[ci].phone));
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  useUrdu ? 'نمبر کاپی ہو گیا: ${contacts[ci].phone}' : 'Copied ${contacts[ci].name}: ${contacts[ci].phone}',
+                                                  style: TextStyle(fontFamily: urduFont),
+                                                ),
+                                                backgroundColor: const Color(0xFF1B4332),
+                                                duration: const Duration(seconds: 2),
+                                              ),
+                                            );
+                                          },
+                                          child: Icon(
+                                            Icons.copy_rounded,
+                                            size: 10.5,
+                                            color: isDark ? Colors.white60 : Colors.black45,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                GestureDetector(
+                                  onTap: () => _showChangeMasjidContactsDialog(masjid, contacts),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: isDark ? const Color(0xFF1E2838) : const Color(0xFFEFF6FF),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Icon(
+                                      Icons.edit_rounded,
+                                      size: 12,
+                                      color: isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                        // Developer Private Note Badge
+                        Builder(
+                          builder: (ctx) {
+                            final devNote = JamaatTimesService.instance.getMasjidDevNote(masjid.id);
+                            final hasNote = devNote != null && devNote.isNotEmpty;
+                            return Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xFF78350F).withValues(alpha: 0.3)
+                                    : const Color(0xFFFFFBEB),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: isDark
+                                      ? const Color(0xFFFBBF24).withValues(alpha: 0.35)
+                                      : const Color(0xFFD97706).withValues(alpha: 0.35),
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.sticky_note_2_rounded,
+                                    size: 12,
+                                    color: isDark ? const Color(0xFFFCD34D) : const Color(0xFFB45309),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  GestureDetector(
+                                    onTap: () => _showChangeMasjidDevNoteDialog(masjid, devNote ?? ''),
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(maxWidth: 130),
+                                      child: Text(
+                                        hasNote ? devNote : t('+ Note', '+ نوٹ'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          fontFamily: urduFont,
+                                          color: isDark ? const Color(0xFFFCD34D) : const Color(0xFFB45309),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  GestureDetector(
+                                    onTap: () => _showChangeMasjidDevNoteDialog(masjid, devNote ?? ''),
+                                    child: Icon(
+                                      Icons.edit_rounded,
+                                      size: 12,
+                                      color: isDark ? const Color(0xFFFCD34D) : const Color(0xFFB45309),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
                         // Edit & Sync to Gist button
                         GestureDetector(
                           onTap: () => _showEditTimingsSheet(masjid, timing),
@@ -1466,6 +1655,477 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                                 content: Text(
                                   result.success
                                       ? (isUrdu ? '$masjidName کا پن تبدیل اور گسٹ پر سنک ہو گیا: $newPin' : 'PIN updated & synced to Gist for ${masjid.nameKey}: $newPin')
+                                      : (isUrdu ? 'مقامی طور پر محفوظ ہو گیا۔ گسٹ: ${result.message}' : 'Saved locally. Gist update: ${result.message}'),
+                                  style: TextStyle(fontFamily: urduFont),
+                                ),
+                                backgroundColor: result.success
+                                    ? const Color(0xFF1B4332)
+                                    : const Color(0xFFE65100),
+                                duration: const Duration(seconds: 3),
+                              ),
+                            );
+                            setState(() {});
+                          }
+                        },
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// Direct contact to Imam/Muazan: opens WhatsApp, and if WhatsApp is not present, falls back to SMS.
+  Future<void> _contactImam(JamaatMasjidInfo masjid, String phoneNumber, {String? personName}) async {
+    final cleanPhone = phoneNumber.trim();
+    if (cleanPhone.isEmpty) return;
+
+    final isUrdu = _isUrdu;
+    final urduFont = _urduFont;
+    final masjidName = isUrdu ? masjid.getNameFor('urdu') : masjid.nameKey;
+    final nameTitle = (personName != null && personName.trim().isNotEmpty) ? personName.trim() : null;
+
+    final message = isUrdu
+        ? (nameTitle != null
+            ? 'السلام علیکم $nameTitle صاحب، میں سکھر صلاۃ ایپ انتظامیہ کی طرف سے رابطہ کر رہا ہوں، برائے اوقاتِ باجماعت ($masjidName)۔'
+            : 'السلام علیکم ورحمۃ اللہ، میں سکھر صلاۃ ایپ انتظامیہ کی طرف سے رابطہ کر رہا ہوں، برائے اوقاتِ باجماعت ($masjidName)۔')
+        : (nameTitle != null
+            ? 'Assalamu Alaikum $nameTitle sb, contacting from Sukkur Salah App Admin regarding prayer timings for $masjidName.'
+            : 'Assalamu Alaikum, contacting from Sukkur Salah App Admin regarding prayer timings for $masjidName.');
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                isUrdu
+                    ? '$masjidName (${nameTitle ?? cleanPhone}) کے لیے رابطہ کیا جا رہا ہے...'
+                    : 'Opening WhatsApp (or SMS) for ${nameTitle != null ? "$nameTitle ($cleanPhone)" : cleanPhone}...',
+                style: TextStyle(fontFamily: urduFont),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: const Color(0xFF1B4332),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+
+    final ok = await UrlHelper.safeLaunchWhatsAppOrSms(
+      phoneNumber: cleanPhone,
+      message: message,
+    );
+
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isUrdu
+                ? 'واٹس ایپ یا ایس ایم ایس کھولنے میں ناکامی۔'
+                : 'Could not open WhatsApp or SMS on this device.',
+            style: TextStyle(fontFamily: urduFont),
+          ),
+          backgroundColor: const Color(0xFFB00020),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
+  }
+
+  /// Dialog to view, assign, or edit up to 3 Contacts (Name + Mobile) for a specific Mosque
+  Future<void> _showChangeMasjidContactsDialog(JamaatMasjidInfo masjid, List<MasjidContact> currentContacts) async {
+    final isUrdu = _isUrdu;
+    final urduFont = _urduFont;
+    final masjidName = isUrdu ? masjid.getNameFor('urdu') : masjid.nameKey;
+
+    final name1Controller = TextEditingController(text: currentContacts.isNotEmpty ? currentContacts[0].name : '');
+    final phone1Controller = TextEditingController(text: currentContacts.isNotEmpty ? currentContacts[0].phone : '');
+    final name2Controller = TextEditingController(text: currentContacts.length > 1 ? currentContacts[1].name : '');
+    final phone2Controller = TextEditingController(text: currentContacts.length > 1 ? currentContacts[1].phone : '');
+    final name3Controller = TextEditingController(text: currentContacts.length > 2 ? currentContacts[2].name : '');
+    final phone3Controller = TextEditingController(text: currentContacts.length > 2 ? currentContacts[2].phone : '');
+
+    bool isSaving = false;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            final cardBg = isDark ? const Color(0xFF151E20) : const Color(0xFFF8FAFC);
+            final borderColor = isDark ? Colors.white12 : Colors.black12;
+
+            Widget buildSlotCard({
+              required int slotNum,
+              required String defaultLabel,
+              required String defaultUrduLabel,
+              required TextEditingController nameCtrl,
+              required TextEditingController phoneCtrl,
+              required IconData icon,
+            }) {
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(icon, size: 16, color: const Color(0xFF10B981)),
+                        const SizedBox(width: 6),
+                        Text(
+                          _t('Contact $slotNum ($defaultLabel)', 'رابطہ $slotNum ($defaultUrduLabel)'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            fontFamily: urduFont,
+                            color: const Color(0xFF10B981),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: nameCtrl,
+                      style: TextStyle(fontSize: 13, fontFamily: urduFont, color: isDark ? Colors.white : Colors.black87),
+                      decoration: InputDecoration(
+                        labelText: _t('Name / Designation', 'نام / عہدہ'),
+                        hintText: defaultLabel,
+                        prefixIcon: const Icon(Icons.person_outline_rounded, size: 18),
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.5,
+                        fontFamily: 'monospace',
+                        color: isDark ? Colors.white : Colors.black87,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: _t('Mobile Number', 'موبائل نمبر'),
+                        hintText: '03001234567',
+                        prefixIcon: const Icon(Icons.phone_rounded, size: 18, color: Color(0xFF10B981)),
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        suffixIcon: phoneCtrl.text.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.clear_rounded, size: 16),
+                                onPressed: () => setDialogState(() => phoneCtrl.clear()),
+                              )
+                            : null,
+                      ),
+                      onChanged: (_) => setDialogState(() {}),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            return AlertDialog(
+              backgroundColor: isDark ? const Color(0xFF1E282A) : Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF10B981).withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.contacts_rounded, color: Color(0xFF10B981), size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _t('Masjid Contacts (Up to 3)', 'مسجد کے رابطے (تین تک)'),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                        ),
+                        Text(
+                          masjidName,
+                          style: TextStyle(fontSize: 12, fontFamily: urduFont, color: isDark ? Colors.white60 : Colors.black54),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _t(
+                          'Add up to 3 contacts who have the masjid PIN (Imam, Muazan, Committee). Tapping a number opens WhatsApp (or SMS). Saved numbers can be changed anytime and are strictly private to Developer Mode.',
+                          'مسجد کے 3 افراد تک کے رابطے محفوظ کریں جن کے پاس پن کوڈ ہے (امام، موذن، متولی)۔ نمبر دبانے سے واٹس ایپ یا ایس ایم ایس کھلے گا۔ یہ معلومات صرف ڈویلپر موڈ کے لیے محفوظ رہتی ہیں اور کسی بھی وقت تبدیل کی جا سکتی ہیں۔',
+                        ),
+                        style: TextStyle(fontSize: 11.5, fontFamily: urduFont, color: isDark ? Colors.white70 : Colors.black87),
+                      ),
+                      const SizedBox(height: 14),
+                      buildSlotCard(
+                        slotNum: 1,
+                        defaultLabel: 'Imam Sahib',
+                        defaultUrduLabel: 'امام صاحب',
+                        nameCtrl: name1Controller,
+                        phoneCtrl: phone1Controller,
+                        icon: Icons.person_rounded,
+                      ),
+                      buildSlotCard(
+                        slotNum: 2,
+                        defaultLabel: 'Muazan Sahib',
+                        defaultUrduLabel: 'موذن صاحب',
+                        nameCtrl: name2Controller,
+                        phoneCtrl: phone2Controller,
+                        icon: Icons.person_outline_rounded,
+                      ),
+                      buildSlotCard(
+                        slotNum: 3,
+                        defaultLabel: 'Admin / Committee',
+                        defaultUrduLabel: 'منتظم / کمیٹی',
+                        nameCtrl: name3Controller,
+                        phoneCtrl: phone3Controller,
+                        icon: Icons.group_rounded,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                  child: Text(_t('Cancel', 'منسوخ'), style: TextStyle(fontFamily: urduFont)),
+                ),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1B4332),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  icon: isSaving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.save_rounded, size: 18),
+                  label: Text(
+                    isSaving
+                        ? _t('Saving...', 'محفوظ ہو رہا ہے...')
+                        : _t('Save & Sync Gist', 'محفوظ اور سنک کریں'),
+                    style: TextStyle(fontFamily: urduFont),
+                  ),
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          final updatedList = <MasjidContact>[];
+
+                          void addSlot(TextEditingController nCtrl, TextEditingController pCtrl, String fallbackName) {
+                            final p = pCtrl.text.trim();
+                            if (p.isNotEmpty) {
+                              final n = nCtrl.text.trim().isNotEmpty ? nCtrl.text.trim() : fallbackName;
+                              updatedList.add(MasjidContact(name: n, phone: p));
+                            }
+                          }
+
+                          addSlot(name1Controller, phone1Controller, 'Imam');
+                          addSlot(name2Controller, phone2Controller, 'Muazan');
+                          addSlot(name3Controller, phone3Controller, 'Admin');
+
+                          setDialogState(() => isSaving = true);
+
+                          final result = await JamaatTimesService.instance.updateMasjidContacts(
+                            masjidId: masjid.id,
+                            contacts: updatedList,
+                          );
+
+                          if (context.mounted) {
+                            Navigator.pop(ctx);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  result.success
+                                      ? (isUrdu
+                                          ? '$masjidName کے ${updatedList.length} رابطے محفوظ اور سنک ہو گئے۔'
+                                          : 'Saved & synced ${updatedList.length} contacts for ${masjid.nameKey}.')
+                                      : (isUrdu
+                                          ? 'مقامی طور پر محفوظ ہو گیا۔ گسٹ سنک: ${result.message}'
+                                          : 'Saved locally. Gist update: ${result.message}'),
+                                  style: TextStyle(fontFamily: urduFont),
+                                ),
+                                backgroundColor: result.success
+                                    ? const Color(0xFF1B4332)
+                                    : const Color(0xFFE65100),
+                                duration: const Duration(seconds: 3),
+                              ),
+                            );
+                            setState(() {});
+                          }
+                        },
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    name1Controller.dispose();
+    phone1Controller.dispose();
+    name2Controller.dispose();
+    phone2Controller.dispose();
+    name3Controller.dispose();
+    phone3Controller.dispose();
+  }
+
+  /// Dialog to view, assign, or edit Developer Private Note for a specific Mosque
+  Future<void> _showChangeMasjidDevNoteDialog(JamaatMasjidInfo masjid, String currentNote) async {
+    final isUrdu = _isUrdu;
+    final urduFont = _urduFont;
+    final masjidName = isUrdu ? masjid.getNameFor('urdu') : masjid.nameKey;
+    final noteController = TextEditingController(text: currentNote);
+    bool isSaving = false;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            return AlertDialog(
+              backgroundColor: isDark ? const Color(0xFF1E282A) : Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.sticky_note_2_rounded, color: Color(0xFFF59E0B), size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _t('Developer Private Note', 'ڈویلپر پرائیویٹ نوٹ'),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                        ),
+                        Text(
+                          masjidName,
+                          style: TextStyle(fontSize: 12, fontFamily: urduFont, color: isDark ? Colors.white60 : Colors.black54),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _t(
+                      'Private admin note for this mosque (committee contacts, prayer shift notes, etc.). Visible ONLY in Developer Mode.',
+                      'اس مسجد کے لیے نجی نوٹ (کمیٹی کے رابطہ کار، اوقات کی تفصیل وغیرہ)۔ یہ صرف ڈویلپر موڈ میں نظر آئے گا۔',
+                    ),
+                    style: TextStyle(fontSize: 12, fontFamily: urduFont, color: isDark ? Colors.white70 : Colors.black87),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: noteController,
+                    maxLines: 3,
+                    autofocus: true,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: isDark ? Colors.white : Colors.black87,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: _t('Private Note', 'نجی نوٹ'),
+                      hintText: _t('e.g. Imam available after Asr, President Mr. XYZ', 'مثلاً امام صاحب عصر کے بعد ملیں گے، صدر صاحب فلاں'),
+                      prefixIcon: const Icon(Icons.edit_note_rounded, size: 20, color: Color(0xFFF59E0B)),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      suffixIcon: noteController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear_rounded),
+                              onPressed: () => setDialogState(() => noteController.clear()),
+                            )
+                          : null,
+                    ),
+                    onChanged: (_) => setDialogState(() {}),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                  child: Text(_t('Cancel', 'منسوخ'), style: TextStyle(fontFamily: urduFont)),
+                ),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1B4332),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  icon: isSaving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.save_rounded, size: 18),
+                  label: Text(
+                    isSaving
+                        ? _t('Saving...', 'محفوظ ہو رہا ہے...')
+                        : _t('Save & Sync Gist', 'محفوظ اور سنک کریں'),
+                    style: TextStyle(fontFamily: urduFont),
+                  ),
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          final newNote = noteController.text.trim();
+                          setDialogState(() => isSaving = true);
+                          final result = await JamaatTimesService.instance.updateMasjidDevNote(
+                            masjidId: masjid.id,
+                            newNote: newNote,
+                          );
+
+                          if (context.mounted) {
+                            Navigator.pop(ctx);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  result.success
+                                      ? (isUrdu
+                                          ? (newNote.isNotEmpty ? '$masjidName کا نجی نوٹ محفوظ اور سنک ہو گیا' : '$masjidName کا نجی نوٹ صاف کر دیا گیا')
+                                          : (newNote.isNotEmpty ? 'Private note updated & synced to Gist for ${masjid.nameKey}' : 'Private note cleared for ${masjid.nameKey}'))
                                       : (isUrdu ? 'مقامی طور پر محفوظ ہو گیا۔ گسٹ: ${result.message}' : 'Saved locally. Gist update: ${result.message}'),
                                   style: TextStyle(fontFamily: urduFont),
                                 ),

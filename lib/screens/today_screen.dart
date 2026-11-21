@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../l10n/world_translations.dart';
+import '../l10n/world_translations_extra.dart';
 import '../widgets/sukkur_header.dart';
 import '../data/timings_data.dart';
 import '../models/namaz_timing.dart';
@@ -14,6 +16,7 @@ import '../services/widget_service.dart';
 import '../widgets/suhoor_iftar_card.dart';
 import '../utils/urdu_strings.dart';
 import '../widgets/timings_share_card.dart';
+import '../widgets/live_prayer_sky_banner.dart';
 
 class TodayScreen extends StatefulWidget {
   const TodayScreen({super.key});
@@ -196,40 +199,39 @@ class _TodayScreenState extends State<TodayScreen> {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        RichText(
+                        Text(
+                          DateUtils.isSameDay(_selectedDate, DateTime.now())
+                              ? HijriConverter.todayHijri(
+                                  adjustment: hijriAdj,
+                                  language: settings.language,
+                                  maghribTime: _today?.allTimings
+                                      .where((p) => p.name == 'Maghrib')
+                                      .map((p) => p.toDateTime(date: _now))
+                                      .firstOrNull,
+                                )
+                              : HijriConverter.hijriForDate(_selectedDate, adjustment: hijriAdj, language: settings.language),
                           textDirection: settings.isRtl
                               ? TextDirection.rtl
                               : TextDirection.ltr,
-                          text: TextSpan(
-                            children: [
-                              TextSpan(
-                                text: DateUtils.isSameDay(_selectedDate, DateTime.now())
-                                    ? HijriConverter.todayHijri(
-                                        adjustment: hijriAdj,
-                                        language: settings.language,
-                                        maghribTime: _today?.allTimings
-                                            .where((p) => p.name == 'Maghrib')
-                                            .map((p) => p.toDateTime(date: _now))
-                                            .firstOrNull,
-                                      )
-                                    : HijriConverter.hijriForDate(_selectedDate, adjustment: hijriAdj, language: settings.language),
-                                style: TextStyle(
-                                  fontFamily: appFont,
-                                  fontSize: settings.isRtl ? 16 : 13,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppTheme.accent,
-                                ),
-                              ),
-                              TextSpan(
-                                text: ' (${settings.translate('Hijri date updates after Maghrib', 'ہجری تاریخ مغرب کے بعد تبدیل ہوگی', 'هجري تاريخ مغرب کان پوءِ بدلجندي', 'يتغير التاریخ الهجري بعد المغرب')})',
-                                style: TextStyle(
-                                  fontFamily: appFont,
-                                  fontSize: settings.isRtl ? 11 : 10,
-                                  fontWeight: FontWeight.w400,
-                                  color: isDark ? Colors.white38 : Colors.black38,
-                                ),
-                              ),
-                            ],
+                          style: TextStyle(
+                            fontFamily: appFont,
+                            fontSize: settings.isRtl ? 16 : 13,
+                            fontWeight: FontWeight.w500,
+                            color: AppTheme.accent,
+                          ),
+                        ),
+                        Text(
+                          additionalTranslations[settings.language]?['(Hijri date updates after Maghrib)'] ??
+                              worldTranslations[settings.language]?['(Hijri date updates after Maghrib)'] ??
+                              '(${settings.translate('Hijri date updates after Maghrib', 'ہجری تاریخ مغرب کے بعد تبدیل ہوگی', 'هجري تاريخ مغرب کان پوءِ بدلجندي', 'يتغير التاريخ الهجري بعد المغرب')})',
+                          textDirection: settings.isRtl
+                              ? TextDirection.rtl
+                              : TextDirection.ltr,
+                          style: TextStyle(
+                            fontFamily: appFont,
+                            fontSize: settings.isRtl ? 11 : 10,
+                            fontWeight: FontWeight.w400,
+                            color: isDark ? Colors.white38 : Colors.black38,
                           ),
                         ),
                         const SizedBox(height: 1),
@@ -305,9 +307,14 @@ class _TodayScreenState extends State<TodayScreen> {
               SizedBox(height: isSmall ? 4 : 8),
             ],
 
-            // ── Live Prayer Countdown Banner ──────────────────────────────
+            // ── Live Prayer Sky & Dynamic Countdown Header ───────────────
             if (isTodaySelected && _state != null && _today != null) ...[
-              _buildLiveCountdownBanner(context, settings, isDark),
+              LivePrayerSkyBanner(
+                dayTiming: _today!,
+                prayerState: _state!,
+                now: _now,
+                settings: settings,
+              ),
               SizedBox(height: isSmall ? 4 : 8),
             ],
 
@@ -328,141 +335,6 @@ class _TodayScreenState extends State<TodayScreen> {
       ),
     );
   }
-
-  Widget _buildLiveCountdownBanner(BuildContext context, SettingsProvider settings, bool isDark) {
-    if (_state == null || _today == null) return const SizedBox.shrink();
-
-    final state = _state!;
-    final prayer = state.prayer;
-    final isElapsed = state.isElapsed;
-    final duration = state.duration;
-
-    // Calculate progress between previous and next prayer
-    final allTimings = _today!.allTimings;
-    final currentIndex = allTimings.indexWhere((p) => p.name == prayer.name);
-
-    double progress = 0.0;
-    if (currentIndex != -1) {
-      final currentDt = prayer.toDateTime(date: _now);
-      if (!isElapsed) {
-        // Countdown to next prayer
-        DateTime prevDt;
-        if (currentIndex > 0) {
-          prevDt = allTimings[currentIndex - 1].toDateTime(date: _now);
-        } else {
-          prevDt = DateTime(_now.year, _now.month, _now.day, 0, 0, 0);
-        }
-        final totalMs = currentDt.difference(prevDt).inMilliseconds;
-        final elapsedMs = _now.difference(prevDt).inMilliseconds;
-        if (totalMs > 0) {
-          progress = (elapsedMs / totalMs).clamp(0.0, 1.0);
-        }
-      } else {
-        // Counting up elapsed time since prayer started
-        DateTime nextDt;
-        if (currentIndex < allTimings.length - 1) {
-          nextDt = allTimings[currentIndex + 1].toDateTime(date: _now);
-        } else {
-          nextDt = DateTime(_now.year, _now.month, _now.day, 23, 59, 59);
-        }
-        final totalMs = nextDt.difference(currentDt).inMilliseconds;
-        final elapsedMs = _now.difference(currentDt).inMilliseconds;
-        if (totalMs > 0) {
-          progress = (elapsedMs / totalMs).clamp(0.0, 1.0);
-        }
-      }
-    }
-
-    final accent = AppTheme.accent;
-
-    final ms = duration.inMilliseconds;
-    final secCount = !isElapsed && ms > 0 ? (ms / 1000).ceil() : (ms / 1000).floor();
-    final d = Duration(seconds: secCount < 0 ? 0 : secCount);
-
-    final hours = d.inHours;
-    final minutes = d.inMinutes.remainder(60);
-    final seconds = d.inSeconds.remainder(60);
-
-    final String timeStr;
-    if (hours > 0) {
-      timeStr = '${hours.toString().padLeft(2, '0')}h ${minutes.toString().padLeft(2, '0')}m ${seconds.toString().padLeft(2, '0')}s';
-    } else {
-      timeStr = '${minutes.toString().padLeft(2, '0')}m ${seconds.toString().padLeft(2, '0')}s';
-    }
-
-    final prayerDisplayName = prayer.localizedName(settings.language);
-
-    final String statusPrefix = isElapsed
-        ? settings.translate('Current', 'جاری', 'جاري', 'الحالي')
-        : settings.translate('Next', 'اگلی', 'اگلي', 'القادم');
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: isDark ? accent.withValues(alpha: 0.15) : accent.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: accent.withValues(alpha: isDark ? 0.35 : 0.25),
-            width: 1,
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.2),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    isElapsed ? Icons.access_time_filled_rounded : Icons.timer_rounded,
-                    size: 16,
-                    color: accent,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '$statusPrefix: $prayerDisplayName',
-                  style: TextStyle(
-                    fontSize: settings.isRtl ? 15 : 13,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : Colors.black87,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  '${isElapsed ? "+" : "−"}$timeStr',
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: accent,
-                    fontFamily: 'sans-serif',
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 5,
-                backgroundColor: accent.withValues(alpha: 0.15),
-                valueColor: AlwaysStoppedAnimation<Color>(accent),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
 
   Widget _buildPrayerList(BuildContext context, String language, bool isDark) {
     if (_today == null) {

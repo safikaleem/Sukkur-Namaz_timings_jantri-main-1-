@@ -238,7 +238,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
         backgroundColor: const Color(0xFFC05621),
         duration: const Duration(seconds: 3),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
     );
   }
@@ -344,7 +344,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
         backgroundColor: isPinned ? const Color(0xFF1B4332) : const Color(0xFF4A5568),
         duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
     );
   }
@@ -1105,9 +1105,9 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                               color: _pinnedMasjidIds.contains(masjid.id)
                                   ? const Color(0xFFFFD54F).withValues(alpha: 0.22)
                                   : Colors.white.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(18),
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(18),
                                 onTap: () {
                                   _togglePinMasjid(masjid, settings);
                                   setModalState(() {});
@@ -1137,9 +1137,9 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                             message: _getRefreshTimingsTooltip(settings),
                             child: Material(
                               color: Colors.white.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(18),
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(18),
                                 onTap: isRefreshing
                                     ? null
                                     : () async {
@@ -1212,9 +1212,9 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                               color: settings.favoriteMasjidId == masjid.id
                                   ? const Color(0xFFE5C158).withValues(alpha: 0.22)
                                   : Colors.white.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(18),
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(18),
                                 onTap: () {
                                   final isRemoving = settings.favoriteMasjidId == masjid.id;
                                   settings.setFavoriteMasjidId(masjid.id);
@@ -1273,9 +1273,9 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                             ),
                             child: Material(
                               color: Colors.white.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(18),
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(18),
                                 onTap: () {
                                   TimingsShareService.showMasjidShareModal(
                                     context: context,
@@ -1314,14 +1314,14 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                   color: Colors.transparent,
                   child: InkWell(
                     onTap: () => _reportTimingUpdate(context, settings, masjid, timing),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(18),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
                         color: isDark
                             ? const Color(0xFF1E282A)
                             : const Color(0xFFF0FDF4),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(
                           color: isDark
                               ? _getJamaatAccent(settings).withValues(alpha: 0.4)
@@ -1408,7 +1408,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                         color: isDark
                             ? const Color(0xFF1E282A).withValues(alpha: 0.7)
                             : const Color(0xFFF4F8F5),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(
                           color: isDark
                               ? const Color(0xFF81C784).withValues(alpha: 0.25)
@@ -1634,14 +1634,14 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                         if (mounted) setState(() {});
                       },
                     ),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(18),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       decoration: BoxDecoration(
                         color: isDark
                             ? const Color(0xFF1B382B).withValues(alpha: 0.6)
                             : const Color(0xFFE8F5E9),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(
                           color: isDark
                               ? const Color(0xFF81C784).withValues(alpha: 0.5)
@@ -1846,7 +1846,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                   const SizedBox(height: 14),
                   InkWell(
                     onTap: () => focusNode.requestFocus(),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(18),
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
@@ -1854,7 +1854,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                           decoration: BoxDecoration(
                             color: isDark ? const Color(0xFF1A2224) : const Color(0xFFF4F6F6),
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(18),
                             border: Border.all(
                               color: errorText != null
                                   ? Colors.redAccent
@@ -1997,7 +1997,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF1B4332),
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                   ),
                   onPressed: submitPin,
                   child: Text(
@@ -2233,7 +2233,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                     ),
                   ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(18),
                     side: BorderSide(color: isDark ? Colors.white12 : Colors.black12),
                   ),
                   onTap: () {
@@ -2266,7 +2266,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                     ),
                   ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(18),
                     side: BorderSide(color: isDark ? Colors.white12 : Colors.black12),
                   ),
                   onTap: () {
@@ -2303,7 +2303,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                     ),
                   ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(18),
                     side: BorderSide(color: isDark ? Colors.white12 : Colors.black12),
                   ),
                   onTap: () {
@@ -2340,7 +2340,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                     ),
                   ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(18),
                     side: BorderSide(color: isDark ? Colors.white12 : Colors.black12),
                   ),
                   onTap: () {
@@ -2459,7 +2459,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                           padding: const EdgeInsets.all(7),
                           decoration: BoxDecoration(
                             color: const Color(0xFF1B4332).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(18),
                           ),
                           child: Icon(
                             Icons.edit_calendar_rounded,
@@ -2623,7 +2623,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                               side: BorderSide(
                                 color: isDark ? Colors.white24 : Colors.black12,
                               ),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                             ),
                             onPressed: isSaving ? null : () => Navigator.of(sCtx).pop(),
                             child: Text(
@@ -2643,7 +2643,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               backgroundColor: const Color(0xFF1B4332),
                               foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                             ),
                             icon: isSaving
                                 ? const SizedBox(
@@ -2819,12 +2819,12 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                 );
               }
             : onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF222C2E) : const Color(0xFFF7F9FA),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.06),
             ),
@@ -3110,7 +3110,7 @@ JazakAllah Khair''';
                       color: isTimeSet
                           ? const Color(0xFF1B4332).withValues(alpha: isDark ? 0.25 : 0.08)
                           : (isDark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.04)),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(18),
                       border: Border.all(
                         color: isTimeSet
                             ? const Color(0xFF1B4332).withValues(alpha: 0.2)
@@ -3390,7 +3390,7 @@ JazakAllah Khair''';
                           color: _selectedTabIndex == 0
                               ? accent
                               : Colors.transparent,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(18),
                           boxShadow: _selectedTabIndex == 0
                               ? [
                                   BoxShadow(
@@ -3427,7 +3427,7 @@ JazakAllah Khair''';
                           color: _selectedTabIndex == 1
                               ? accent
                               : Colors.transparent,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(18),
                           boxShadow: _selectedTabIndex == 1
                               ? [
                                   BoxShadow(
@@ -4195,7 +4195,7 @@ JazakAllah Khair''';
                           horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(18),
                       ),
                       child: Text(
                         '${allMasajid.length} ${_getMasajidLabel(settings)}',
@@ -4223,7 +4223,7 @@ JazakAllah Khair''';
                           color: isDark
                               ? const Color(0xFF141A1C)
                               : const Color(0xFFF7F9FA),
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(18),
                           border: Border.all(
                             color: isDark
                                 ? Colors.white.withValues(alpha: 0.08)
@@ -4242,7 +4242,7 @@ JazakAllah Khair''';
                                   decoration: BoxDecoration(
                                     color: const Color(0xFF1B4332)
                                         .withValues(alpha: isDark ? 0.3 : 0.12),
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius: BorderRadius.circular(18),
                                     border: Border.all(
                                       color: const Color(0xFF1B4332)
                                           .withValues(alpha: 0.25),
@@ -4418,7 +4418,7 @@ JazakAllah Khair''';
               width: 48,
               height: 48,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(18),
                 color: const Color(0xFF1B4332).withValues(alpha: 0.15),
                 border: Border.all(
                   color: isPinned

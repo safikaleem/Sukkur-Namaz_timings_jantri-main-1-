@@ -278,6 +278,11 @@ class TimingsData {
     }
   }
 
+  /// Always returns the official Sukkur Jantri timing regardless of selected location mode.
+  DayTiming? sukkurTimingFor(DateTime date) {
+    return _months[date.month]?.dayTiming(date.day);
+  }
+
   List<MonthData> get allMonths {
     return List.generate(12, (i) => month(i + 1)).whereType<MonthData>().toList();
   }

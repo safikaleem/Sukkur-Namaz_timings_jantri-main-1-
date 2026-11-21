@@ -6,6 +6,11 @@ import '../utils/app_theme.dart';
 class DrSloganFooter extends StatelessWidget {
   const DrSloganFooter({super.key});
 
+  /// Real height of the footer note as last drawn. The floating Ask AI button
+  /// reads this so it can sit a constant small gap above the footer line in
+  /// every language, whatever height the footer text happens to need.
+  static final ValueNotifier<double> heightNotifier = ValueNotifier<double>(0);
+
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
@@ -94,7 +99,8 @@ class DrSloganFooter extends StatelessWidget {
         break;
     }
 
-    return Container(
+    return _FooterHeightReporter(
+      child: Container(
       width: double.infinity,
       padding: EdgeInsets.symmetric(
         horizontal: screenWidth < 360 ? 8.0 : 12.0,
@@ -148,7 +154,32 @@ class DrSloganFooter extends StatelessWidget {
           );
         },
       ),
+      ),
     );
+  }
+}
+
+/// Publishes the wrapped footer's laid-out height to
+/// [DrSloganFooter.heightNotifier] after each frame in which it changed.
+class _FooterHeightReporter extends StatefulWidget {
+  final Widget child;
+  const _FooterHeightReporter({required this.child});
+
+  @override
+  State<_FooterHeightReporter> createState() => _FooterHeightReporterState();
+}
+
+class _FooterHeightReporterState extends State<_FooterHeightReporter> {
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final h = context.size?.height;
+      if (h != null && h > 0 && h != DrSloganFooter.heightNotifier.value) {
+        DrSloganFooter.heightNotifier.value = h;
+      }
+    });
+    return widget.child;
   }
 }
 

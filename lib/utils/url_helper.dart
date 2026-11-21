@@ -113,7 +113,8 @@ class UrlHelper {
   }
 
   /// Safely opens WhatsApp chat with [phoneNumber] and pre-filled [message].
-  /// Sanitizes phone numbers by stripping non-digit characters and leading 00.
+  /// Sanitizes phone numbers by stripping non-digit characters and leading 00,
+  /// and automatically prefixes Pakistani local numbers (03xx) with 92.
   static Future<bool> safeLaunchWhatsApp({
     required String phoneNumber,
     String? message,
@@ -121,6 +122,8 @@ class UrlHelper {
     String cleanNumber = phoneNumber.replaceAll(RegExp(r'[^0-9]'), '');
     if (cleanNumber.startsWith('00')) {
       cleanNumber = cleanNumber.substring(2);
+    } else if (cleanNumber.startsWith('03') && cleanNumber.length == 11) {
+      cleanNumber = '92${cleanNumber.substring(1)}';
     }
 
     final queryParameters = <String, String>{};
@@ -146,6 +149,46 @@ class UrlHelper {
     }
 
     return launched;
+  }
+
+  /// Safely opens native SMS messaging app with [phoneNumber] and pre-filled [message].
+  static Future<bool> safeLaunchSms({
+    required String phoneNumber,
+    String? message,
+  }) async {
+    final cleanDigits = phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
+    final queryParameters = <String, String>{};
+    if (message != null && message.isNotEmpty) {
+      queryParameters['body'] = message;
+    }
+
+    final smsUri = Uri(
+      scheme: 'sms',
+      path: cleanDigits,
+      queryParameters: queryParameters.isEmpty ? null : queryParameters,
+    );
+
+    return safeLaunch(smsUri, mode: LaunchMode.externalApplication);
+  }
+
+  /// Safely opens WhatsApp chat with [phoneNumber]. If WhatsApp is not present or
+  /// fails to launch, automatically falls back to native SMS.
+  static Future<bool> safeLaunchWhatsAppOrSms({
+    required String phoneNumber,
+    String? message,
+  }) async {
+    final launchedWa = await safeLaunchWhatsApp(
+      phoneNumber: phoneNumber,
+      message: message,
+    );
+    if (!launchedWa) {
+      debugPrint('UrlHelper: WhatsApp unavailable or failed to launch. Falling back to SMS.');
+      return safeLaunchSms(
+        phoneNumber: phoneNumber,
+        message: message,
+      );
+    }
+    return true;
   }
 }
 

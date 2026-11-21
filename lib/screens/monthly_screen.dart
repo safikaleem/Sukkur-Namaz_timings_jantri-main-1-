@@ -161,7 +161,7 @@ class _MonthlyScreenState extends State<MonthlyScreen> {
                           AppTheme.accent.withValues(alpha: 0.04),
                         ],
                 ),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: AppTheme.accent.withValues(alpha: 0.2),
                   width: 0.8,
@@ -436,7 +436,7 @@ class _MonthlyScreenState extends State<MonthlyScreen> {
       margin: const EdgeInsets.symmetric(horizontal: 0.5, vertical: 4.0),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E1E2E) : Colors.white,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
             color: isDark
@@ -491,7 +491,7 @@ class _MonthlyScreenState extends State<MonthlyScreen> {
       margin: const EdgeInsets.symmetric(horizontal: 0.5, vertical: 4.0),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E1E2E) : Colors.white,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
             color: isDark
