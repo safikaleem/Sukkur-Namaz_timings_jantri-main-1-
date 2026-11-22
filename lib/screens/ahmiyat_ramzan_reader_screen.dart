@@ -189,7 +189,7 @@ class _AhmiyatRamzanReaderScreenState extends State<AhmiyatRamzanReaderScreen> {
     final headerHeight = kToolbarHeight + 48.0 + topPadding;
 
     return PopScope(
-      canPop: false,
+      canPop: _errorMessage != null,
       onPopInvokedWithResult: (bool didPop, dynamic result) {
         if (didPop) return;
         final now = DateTime.now();
@@ -221,14 +221,40 @@ class _AhmiyatRamzanReaderScreenState extends State<AhmiyatRamzanReaderScreen> {
         body: _isLoading
             ? const Center(child: CircularProgressIndicator())
             : _errorMessage != null
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24.0),
-                      child: Text(
-                        _errorMessage!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 16, color: Colors.red),
-                      ),
+                ? SafeArea(
+                    child: Column(
+                      children: [
+                        _buildAppBar(context, settings, isDark, isRtl),
+                        Expanded(
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24.0),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _errorMessage!,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 16, color: Colors.red),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  FilledButton.icon(
+                                    onPressed: () {
+                                      setState(() {
+                                        _isLoading = true;
+                                        _errorMessage = null;
+                                      });
+                                      _initPdf();
+                                    },
+                                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                                    label: Text(settings.translate('Retry', 'دوبارہ کوشش کریں', 'ٻيهر ڪوشش ڪريو', 'إعادة المحاولة')),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   )
                 : Column(

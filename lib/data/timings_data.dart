@@ -320,6 +320,8 @@ class TimingsData {
         }
       }
       monthsMap[m.toString()] = { 'days': daysList };
+      // Yield between months so 365 days of astronomical calculations never drop a UI frame.
+      await Future<void>.delayed(Duration.zero);
     }
 
     // The bundled Jantri asset this cache stands in for holds 12-hour strings

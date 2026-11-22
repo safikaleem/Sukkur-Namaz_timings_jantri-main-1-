@@ -4,6 +4,8 @@ import '../providers/settings_provider.dart';
 import '../services/offline_assistant_service.dart';
 import '../services/jamaat_times_service.dart';
 import '../services/quran_download_service.dart';
+import '../services/munajat_download_service.dart';
+import '../services/ahmiyat_ramzan_download_service.dart';
 import '../data/quran_data.dart';
 import '../data/quran_data_15_line.dart';
 import '../screens/quran_reader_screen.dart';
@@ -190,40 +192,57 @@ class _OfflineAssistantSheetState extends State<OfflineAssistantSheet> {
     });
   }
 
-  void _handleAction(AssistantResult res) {
-    Navigator.pop(context);
+  Future<void> _handleAction(AssistantResult res) async {
+    final navigator = Navigator.of(context);
+    final settings = context.read<SettingsProvider>();
+    final isUrdu = settings.isUrdu;
+
     if (res.routeName == 'munajat_manzil') {
+      final ready = await MunajatDownloadService.instance.isMunajatAvailable() ||
+          (await MunajatDownloadService.instance.downloadMunajat()) != null;
+      if (!mounted) return;
       if (widget.onSelectTab != null) {
         widget.onSelectTab!(5);
       }
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => MunajatReaderScreen(
-            initialPage: res.bookPageNumber ?? 10,
-            title: res.bookTitle ?? 'Munajat-e-Maqbool',
+      navigator.pop();
+      if (ready) {
+        navigator.push(
+          MaterialPageRoute(
+            builder: (_) => MunajatReaderScreen(
+              initialPage: res.bookPageNumber ?? 10,
+              title: res.bookTitle ?? 'Munajat-e-Maqbool',
+            ),
           ),
-        ),
-      );
+        );
+      }
+      return;
     } else if (res.routeName == 'ahmiyat_ramzan_topic') {
+      final ready = await AhmiyatRamzanDownloadService.instance.isPdfAvailable() ||
+          (await AhmiyatRamzanDownloadService.instance.downloadPdf()) != null;
+      if (!mounted) return;
       if (widget.onSelectTab != null) {
         widget.onSelectTab!(5);
       }
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => AhmiyatRamzanReaderScreen(
-            initialPage: res.bookPageNumber ?? 5,
-            title: res.bookTitle ?? 'Ahmiyat-e-Ramzan',
+      navigator.pop();
+      if (ready) {
+        navigator.push(
+          MaterialPageRoute(
+            builder: (_) => AhmiyatRamzanReaderScreen(
+              initialPage: res.bookPageNumber ?? 5,
+              title: res.bookTitle ?? 'Ahmiyat-e-Ramzan',
+            ),
           ),
-        ),
-      );
-    } else if (res.routeName == 'munajat_index') {
+        );
+      }
+      return;
+    }
+
+    navigator.pop();
+    if (res.routeName == 'munajat_index') {
       if (widget.onSelectTab != null) {
         widget.onSelectTab!(5);
       }
-      Navigator.push(
-        context,
+      navigator.push(
         MaterialPageRoute(
           builder: (_) => const MunajatScreen(initialShowManzils: true),
         ),
@@ -232,8 +251,7 @@ class _OfflineAssistantSheetState extends State<OfflineAssistantSheet> {
       if (widget.onSelectTab != null) {
         widget.onSelectTab!(5);
       }
-      Navigator.push(
-        context,
+      navigator.push(
         MaterialPageRoute(
           builder: (_) => const MunajatScreen(initialShowAhmiyatRamzan: true),
         ),
@@ -241,65 +259,56 @@ class _OfflineAssistantSheetState extends State<OfflineAssistantSheet> {
     } else if (res.targetTabIndex != null && widget.onSelectTab != null) {
       widget.onSelectTab!(res.targetTabIndex!);
     } else if (res.routeName == 'auto_silent') {
-      Navigator.push(
-        context,
+      navigator.push(
         MaterialPageRoute(builder: (_) => const AutoSilentSettingsScreen()),
       );
     } else if (res.routeName == 'mosque_finder') {
-      Navigator.push(
-        context,
+      navigator.push(
         MaterialPageRoute(builder: (_) => const MosqueFinderScreen()),
       );
     } else if (res.routeName == 'clock_styles') {
-      Navigator.push(
-        context,
+      navigator.push(
         MaterialPageRoute(builder: (_) => const ClockStyleScreen()),
       );
     } else if (res.routeName == 'date_time') {
-      Navigator.push(
-        context,
+      navigator.push(
         MaterialPageRoute(builder: (_) => const DateTimeSettingsScreen()),
       );
     } else if (res.routeName == 'settings') {
-      Navigator.push(
-        context,
+      navigator.push(
         MaterialPageRoute(builder: (_) => const SettingsScreen()),
       );
     } else if (res.routeName == 'city_search') {
-      Navigator.push(
-        context,
+      navigator.push(
         MaterialPageRoute(builder: (_) => const CitySearchScreen()),
       );
     } else if (res.routeName == 'hijri_calendar') {
-      Navigator.push(
-        context,
+      navigator.push(
         MaterialPageRoute(builder: (_) => const HijriCalendarScreen()),
       );
     } else if (res.routeName == 'notif_health') {
-      Navigator.push(
-        context,
+      navigator.push(
         MaterialPageRoute(builder: (_) => const NotificationHealthScreen()),
       );
     } else if (res.routeName == 'hidayat') {
-      Navigator.push(
-        context,
+      navigator.push(
         MaterialPageRoute(builder: (_) => const HidayatScreen()),
       );
     } else if (res.routeName == 'about') {
-      Navigator.push(
-        context,
+      navigator.push(
         MaterialPageRoute(builder: (_) => const AboutScreen()),
       );
     } else if (res.routeName == 'azan_sound') {
-      final isUrdu = context.read<SettingsProvider>().isUrdu;
       showModalBottomSheet(
-        context: context,
+        context: navigator.context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (_) => AzanPreviewSheet(isUrdu: isUrdu),
       );
     } else if (res.routeName == 'drawer' && widget.onOpenDrawer != null) {
       widget.onOpenDrawer!();
+    } else if (res.routeName == 'play_store') {
+      UrlHelper.safeLaunchPlayStore('pk.sukkur.salah');
     } else if (res.routeName == 'contact_whatsapp') {
       final uri = Uri.parse('https://wa.me/923317127861');
       UrlHelper.safeLaunch(uri);

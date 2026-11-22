@@ -39,7 +39,9 @@ class AhmiyatRamzanDownloadService {
     try {
       final assetData = await rootBundle.load('assets/quran_pdfs/$pdfFileName');
       if (assetData.lengthInBytes > 0) {
-        _cachedBytes = assetData.buffer.asUint8List(assetData.offsetInBytes, assetData.lengthInBytes);
+        if (kIsWeb) {
+          _cachedBytes = assetData.buffer.asUint8List(assetData.offsetInBytes, assetData.lengthInBytes);
+        }
         return true;
       }
     } catch (_) {}
@@ -100,14 +102,19 @@ class AhmiyatRamzanDownloadService {
     if (!kIsWeb) {
       final local = await getExistingLocalFile();
       if (local != null) {
-        final bytes = await local.readAsBytes();
-        _cachedBytes = bytes;
-        return bytes;
+        return await local.readAsBytes();
       }
     }
-    if (await isPdfAvailable()) {
-      return _cachedBytes;
-    }
+    try {
+      final assetData = await rootBundle.load('assets/quran_pdfs/$pdfFileName');
+      if (assetData.lengthInBytes > 0) {
+        final bytes = assetData.buffer.asUint8List(assetData.offsetInBytes, assetData.lengthInBytes);
+        if (kIsWeb) {
+          _cachedBytes = bytes;
+        }
+        return bytes;
+      }
+    } catch (_) {}
     return null;
   }
 
@@ -128,6 +135,10 @@ class AhmiyatRamzanDownloadService {
     }
 
     if (await isPdfAvailable()) {
+      if (!kIsWeb) {
+        onProgress?.call(100, 100, 1.0);
+        return Uint8List(1);
+      }
       final bytes = await getPdfBytes();
       if (bytes != null && bytes.isNotEmpty) {
         onProgress?.call(bytes.length, bytes.length, 1.0);
@@ -170,7 +181,7 @@ class AhmiyatRamzanDownloadService {
         try {
           debugPrint('Downloading Ahmiyat-e-Ramzan PDF from: $urlStr');
           final request = http.Request('GET', Uri.parse(urlStr));
-          request.headers['User-Agent'] = 'SukkurSalah-Android/1.5.2';
+          request.headers['User-Agent'] = 'SukkurSalah-Android/1.5.4';
           http.StreamedResponse response = await client.send(request).timeout(const Duration(seconds: 25));
 
           // Follow redirect if not automatically resolved
@@ -182,7 +193,7 @@ class AhmiyatRamzanDownloadService {
             final redirectUrl = response.headers['location']!;
             debugPrint('Following redirect to: $redirectUrl');
             final redirectRequest = http.Request('GET', Uri.parse(redirectUrl));
-            redirectRequest.headers['User-Agent'] = 'SukkurSalah-Android/1.5.2';
+            redirectRequest.headers['User-Agent'] = 'SukkurSalah-Android/1.5.4';
             response = await client.send(redirectRequest).timeout(const Duration(seconds: 25));
           }
 
@@ -219,12 +230,10 @@ class AhmiyatRamzanDownloadService {
                   await file.delete();
                 }
                 await partFile.rename(file.path);
-                final bytes = await file.readAsBytes();
-                if (bytes.isNotEmpty) {
-                  _cachedBytes = bytes;
-                  resultBytes = bytes;
-                  break;
-                }
+                // On native Android/Desktop, PdfDocument.openFile reads directly from disk;
+                // return a lightweight marker instead of pinning 17 MB in the Dart heap.
+                resultBytes = Uint8List(1);
+                break;
               }
             } catch (e) {
               await sink.close();

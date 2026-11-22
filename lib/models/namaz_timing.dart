@@ -22,8 +22,9 @@ class DayTiming {
   /// Fajar = Subah Sadiq + 6 minutes
   String get fajar {
     final parts = subahSadiq.split(':');
-    final h = int.parse(parts[0]);
-    final m = int.parse(parts[1]);
+    if (parts.length < 2) return subahSadiq;
+    final h = int.tryParse(parts[0]) ?? 0;
+    final m = int.tryParse(parts[1]) ?? 0;
     final totalMins = h * 60 + m + 6;
     final fh = (totalMins ~/ 60).toString().padLeft(2, '0');
     final fm = (totalMins % 60).toString().padLeft(2, '0');
@@ -33,8 +34,9 @@ class DayTiming {
   /// Zuhar = Zawal + 5 minutes
   String get zuhar {
     final parts = zawalAftab.split(':');
-    final h = int.parse(parts[0]);
-    final m = int.parse(parts[1]);
+    if (parts.length < 2) return zawalAftab;
+    final h = int.tryParse(parts[0]) ?? 0;
+    final m = int.tryParse(parts[1]) ?? 0;
     final totalMins = h * 60 + m + 5;
     final zh = (totalMins ~/ 60).toString().padLeft(2, '0');
     final zm = (totalMins % 60).toString().padLeft(2, '0');
@@ -81,9 +83,10 @@ class DayTiming {
   DateTime prayerDateTime(String timeStr) {
     final now = DateTime.now();
     final parts = timeStr.split(':');
+    if (parts.length < 2) return DateTime(now.year, now.month, now.day);
     return DateTime(
       now.year, now.month, now.day,
-      int.parse(parts[0]), int.parse(parts[1]),
+      int.tryParse(parts[0]) ?? 0, int.tryParse(parts[1]) ?? 0,
     );
   }
 
@@ -228,8 +231,9 @@ class PrayerTime {
   DateTime toDateTime({DateTime? date, bool isPm = false}) {
     final base = date ?? DateTime.now();
     final parts = time.split(':');
-    int hour = int.parse(parts[0]);
-    final minute = int.parse(parts[1]);
+    if (parts.length < 2) return DateTime(base.year, base.month, base.day);
+    int hour = int.tryParse(parts[0]) ?? 0;
+    final minute = int.tryParse(parts[1]) ?? 0;
     // A 24-hour time already says which half of the day it is in; coercing it
     // would push an after-midnight Isha to lunchtime.
     if (!is24Hour) {

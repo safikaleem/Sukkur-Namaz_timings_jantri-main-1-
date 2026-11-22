@@ -112,6 +112,14 @@ class UrlHelper {
     return true;
   }
 
+  /// Convenience alias for opening the app store listing.
+  static Future<bool> openStoreListing({
+    required String appId,
+    String? webFallbackUrl,
+  }) {
+    return safeLaunchPlayStore(appId, webFallbackUrl: webFallbackUrl);
+  }
+
   /// Safely opens WhatsApp chat with [phoneNumber] and pre-filled [message].
   /// Sanitizes phone numbers by stripping non-digit characters and leading 00,
   /// and automatically prefixes Pakistani local numbers (03xx) with 92.

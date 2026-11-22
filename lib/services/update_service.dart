@@ -18,7 +18,7 @@ import '../utils/url_helper.dart';
 class UpdateService {
   // Optional remote fallback JSON url (if needed)
   static const String updateUrl =
-      'https://gist.githubusercontent.com/safikaleem/REPLACE_ME/raw/update.json';
+      'https://gist.githubusercontent.com/safikaleem/2afecaa5e4b86ab5227ee00a7416646a/raw/update.json';
 
   static const String _defaultStoreUrl =
       'https://play.google.com/store/apps/details?id=pk.sukkur.salah';

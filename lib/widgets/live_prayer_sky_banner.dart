@@ -193,11 +193,11 @@ class LivePrayerSkyBanner extends StatelessWidget {
     final tuluDt = timeOf('Tulu Aftab');
     final ishraqDt = timeOf('Ishraq');
 
-    // 1. Sukkur Mode Advisories in all 10 languages
-    if (isSukkur) {
-      // Intiha e Sehar advisory ONLY from start of Intiha e Sehar until start of Fajar time
-      final isDuringIntihaSehar = (subahDt != null && fajarDt != null && !now.isBefore(subahDt) && now.isBefore(fajarDt)) ||
-          (prayer.name == 'Intiha e Sehar' && prayerState.isElapsed);
+    // 1. Advisories in all 10 languages
+    // Intiha e Sehar advisory in Sukkur mode ONLY from start of Intiha e Sehar until start of Fajar time
+    final isDuringIntihaSehar = isSukkur &&
+        ((subahDt != null && fajarDt != null && !now.isBefore(subahDt) && now.isBefore(fajarDt)) ||
+            (prayer.name == 'Intiha e Sehar' && prayerState.isElapsed));
 
       if (isDuringIntihaSehar) {
         final advisory = switch (lang) {
@@ -215,9 +215,13 @@ class LivePrayerSkyBanner extends StatelessWidget {
         return (advisory, null, null);
       }
 
-      // Tulu Aftab advisory ONLY when Tulu Aftab has started until Ishraq
-      final isDuringTuluAftab = (tuluDt != null && ishraqDt != null && !now.isBefore(tuluDt) && now.isBefore(ishraqDt)) ||
-          (prayer.name == 'Tulu Aftab' && prayerState.isElapsed);
+    // Tulu Aftab advisory:
+    // - In Sukkur mode: from Tulu Aftab until Ishraq
+    // - In World mode: exactly 12 minutes from start of sunrise
+    final isDuringTuluAftab = isSukkur
+        ? ((tuluDt != null && ishraqDt != null && !now.isBefore(tuluDt) && now.isBefore(ishraqDt)) ||
+            (prayer.name == 'Tulu Aftab' && prayerState.isElapsed))
+        : (tuluDt != null && !now.isBefore(tuluDt) && now.isBefore(tuluDt.add(const Duration(minutes: 12))));
 
       if (isDuringTuluAftab) {
         final advisory = switch (lang) {
@@ -234,6 +238,10 @@ class LivePrayerSkyBanner extends StatelessWidget {
         };
         return (advisory, null, null);
       }
+
+    // Ishraq in Sukkur: no start/end time and no advisory sentence
+    if (isSukkur && prayer.name == 'Ishraq') {
+      return (null, null, null);
     }
 
     String? startStr;
@@ -255,40 +263,80 @@ class LivePrayerSkyBanner extends StatelessWidget {
               endStr = formatPt(findPrayer('Tulu Aftab'));
             }
             break;
+          case 'Tulu Aftab':
+            if (!prayerState.isElapsed) {
+              // Counting down to Tulu Aftab: active prayer is still Fajar
+              startStr = formatPt(findPrayer('Fajar'));
+              endStr = formatPt(findPrayer('Tulu Aftab'));
+            }
+            // If elapsed: advisory shown above, no start/end times
+            break;
           case 'Zawal':
-            startStr = formatPt(findPrayer('Zawal'));
-            endStr = formatPt(findPrayer('Zuhar'));
+            if (prayerState.isElapsed) {
+              startStr = formatPt(findPrayer('Zawal'));
+              endStr = formatPt(findPrayer('Zuhar'));
+            }
             break;
           case 'Zuhar':
-            startStr = formatPt(findPrayer('Zuhar'));
-            endStr = formatPt(findPrayer('Misl Awwal'));
+            if (!prayerState.isElapsed) {
+              // Counting down to Zuhar (after Zawal): Zawal was active
+              startStr = formatPt(findPrayer('Zawal'));
+              endStr = formatPt(findPrayer('Zuhar'));
+            } else {
+              startStr = formatPt(findPrayer('Zuhar'));
+              endStr = formatPt(findPrayer('Misl Awwal'));
+            }
             break;
           case 'Misl Awwal':
-            startStr = formatPt(findPrayer('Misl Awwal'));
-            endStr = formatPt(findPrayer('Asr Hanafi'));
+            if (!prayerState.isElapsed) {
+              // Counting down to Misl Awwal: active prayer is still Zuhar
+              startStr = formatPt(findPrayer('Zuhar'));
+              endStr = formatPt(findPrayer('Misl Awwal'));
+            } else {
+              startStr = formatPt(findPrayer('Misl Awwal'));
+              endStr = formatPt(findPrayer('Asr Hanafi'));
+            }
             break;
           case 'Asr Hanafi':
-            startStr = formatPt(findPrayer('Asr Hanafi'));
-            endStr = formatPt(findPrayer('Maghrib'));
+            if (!prayerState.isElapsed) {
+              // Counting down to Asr Hanafi: active prayer is still Misl Awwal
+              startStr = formatPt(findPrayer('Misl Awwal'));
+              endStr = formatPt(findPrayer('Asr Hanafi'));
+            } else {
+              startStr = formatPt(findPrayer('Asr Hanafi'));
+              endStr = formatPt(findPrayer('Maghrib'));
+            }
             break;
           case 'Maghrib':
-            startStr = formatPt(findPrayer('Maghrib'));
-            endStr = formatPt(findPrayer('Isha'));
+            if (!prayerState.isElapsed) {
+              // Counting down to Maghrib: active prayer is still Asr Hanafi
+              startStr = formatPt(findPrayer('Asr Hanafi'));
+              endStr = formatPt(findPrayer('Maghrib'));
+            } else {
+              startStr = formatPt(findPrayer('Maghrib'));
+              endStr = formatPt(findPrayer('Isha'));
+            }
             break;
           case 'Isha':
-            startStr = formatPt(findPrayer('Isha'));
-            // End time is tomorrow's Intiha e Sehar
-            final tomorrowTiming = TimingsData.instance.timingFor(now.add(const Duration(days: 1)));
-            PrayerTime? tomorrowSubah;
-            if (tomorrowTiming != null) {
-              for (final p in tomorrowTiming.allTimings) {
-                if (p.name == 'Intiha e Sehar') {
-                  tomorrowSubah = p;
-                  break;
+            if (!prayerState.isElapsed) {
+              // Counting down to Isha: active prayer is still Maghrib
+              startStr = formatPt(findPrayer('Maghrib'));
+              endStr = formatPt(findPrayer('Isha'));
+            } else {
+              startStr = formatPt(findPrayer('Isha'));
+              // End time is tomorrow's Intiha e Sehar
+              final tomorrowTiming = TimingsData.instance.timingFor(now.add(const Duration(days: 1)));
+              PrayerTime? tomorrowSubah;
+              if (tomorrowTiming != null) {
+                for (final p in tomorrowTiming.allTimings) {
+                  if (p.name == 'Intiha e Sehar') {
+                    tomorrowSubah = p;
+                    break;
+                  }
                 }
               }
+              endStr = formatPt(tomorrowSubah ?? findPrayer('Intiha e Sehar'));
             }
-            endStr = formatPt(tomorrowSubah ?? findPrayer('Intiha e Sehar'));
             break;
         }
       }
@@ -306,36 +354,61 @@ class LivePrayerSkyBanner extends StatelessWidget {
             endStr = formatPt(findPrayer('Tulu Aftab'));
           }
           break;
+        case 'Tulu Aftab':
+          if (!prayerState.isElapsed) {
+            // Counting down to Sunrise: active prayer is still Fajar
+            startStr = formatPt(findPrayer('Fajar'));
+            endStr = formatPt(findPrayer('Tulu Aftab'));
+          }
+          // If elapsed: no start/end times (advisory handles first 12 min)
+          break;
         case 'Zuhar':
-          startStr = formatPt(findPrayer('Zuhar'));
-          endStr = formatPt(findPrayer('Asr Hanafi') ?? findPrayer('Asr'));
+          if (prayerState.isElapsed) {
+            startStr = formatPt(findPrayer('Zuhar'));
+            endStr = formatPt(findPrayer('Asr Hanafi') ?? findPrayer('Asr'));
+          }
+          // If !isElapsed (counting down to Zuhar in the morning): no prayer active, so null/null
           break;
         case 'Asr Hanafi':
         case 'Asr':
-          startStr = formatPt(findPrayer('Asr Hanafi') ?? findPrayer('Asr'));
-          endStr = formatPt(findPrayer('Maghrib'));
+          if (!prayerState.isElapsed) {
+            // Counting down to Asr: active prayer is still Zuhar
+            startStr = formatPt(findPrayer('Zuhar'));
+            endStr = formatPt(findPrayer('Asr Hanafi') ?? findPrayer('Asr'));
+          } else {
+            startStr = formatPt(findPrayer('Asr Hanafi') ?? findPrayer('Asr'));
+            endStr = formatPt(findPrayer('Maghrib'));
+          }
           break;
         case 'Maghrib':
-          startStr = formatPt(findPrayer('Maghrib'));
-          endStr = formatPt(findPrayer('Isha'));
+          if (!prayerState.isElapsed) {
+            // Counting down to Maghrib: active prayer is still Asr
+            startStr = formatPt(findPrayer('Asr Hanafi') ?? findPrayer('Asr'));
+            endStr = formatPt(findPrayer('Maghrib'));
+          } else {
+            startStr = formatPt(findPrayer('Maghrib'));
+            endStr = formatPt(findPrayer('Isha'));
+          }
           break;
         case 'Isha':
-          startStr = formatPt(findPrayer('Isha'));
-          final tomorrowTiming = TimingsData.instance.timingFor(now.add(const Duration(days: 1)));
-          PrayerTime? tomorrowFajr;
-          if (tomorrowTiming != null) {
-            for (final p in tomorrowTiming.allTimings) {
-              if (p.name == 'Fajar') {
-                tomorrowFajr = p;
-                break;
+          if (!prayerState.isElapsed) {
+            // Counting down to Isha: active prayer is still Maghrib
+            startStr = formatPt(findPrayer('Maghrib'));
+            endStr = formatPt(findPrayer('Isha'));
+          } else {
+            startStr = formatPt(findPrayer('Isha'));
+            final tomorrowTiming = TimingsData.instance.timingFor(now.add(const Duration(days: 1)));
+            PrayerTime? tomorrowFajr;
+            if (tomorrowTiming != null) {
+              for (final p in tomorrowTiming.allTimings) {
+                if (p.name == 'Fajar') {
+                  tomorrowFajr = p;
+                  break;
+                }
               }
             }
+            endStr = formatPt(tomorrowFajr ?? findPrayer('Fajar'));
           }
-          endStr = formatPt(tomorrowFajr ?? findPrayer('Fajar'));
-          break;
-        case 'Tulu Aftab':
-          startStr = formatPt(findPrayer('Tulu Aftab'));
-          endStr = formatPt(findPrayer('Zuhar'));
           break;
       }
     }

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../data/country_names.dart';
@@ -47,12 +47,15 @@ class CitySearch {
 
   bool get isLoaded => _cities != null;
 
-  /// Parses the asset once. Around 235k rows, so it is deliberately a plain
-  /// split rather than anything that allocates per field.
+  /// Parses the asset once in a background isolate so 235k rows never freeze the UI thread.
   Future<void> load() async {
     if (_cities != null) return;
     final raw = await rootBundle.loadString(_assetPath);
-    _cities = parseRows(raw);
+    try {
+      _cities = await compute(parseRows, raw);
+    } catch (_) {
+      _cities = parseRows(raw);
+    }
   }
 
   @visibleForTesting

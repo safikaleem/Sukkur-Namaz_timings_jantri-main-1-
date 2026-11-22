@@ -415,5 +415,133 @@ void main() {
       expect(find.text('12:20 PM'), findsOneWidget);
       expect(find.text('04:00 PM'), findsOneWidget);
     });
+
+    testWidgets('World mode countdown to Maghrib shows current Asr window (not Maghrib to Isha)',
+        (tester) async {
+      final timing = buildWorldTiming();
+      final maghribPrayer = timing.allTimings.firstWhere((p) => p.name == 'Maghrib');
+      final settings = SettingsProvider();
+
+      // Countdown to Maghrib
+      await tester.pumpWidget(wrapBanner(
+        dayTiming: timing,
+        now: DateTime(2026, 11, 21, 17, 20),
+        prayerState: PrayerStateResult(
+          prayer: maghribPrayer,
+          isElapsed: false,
+          duration: const Duration(minutes: 20),
+        ),
+        settings: settings,
+      ));
+
+      // Current running Asr times: Start = 04:00 PM, End = 05:40 PM
+      expect(find.text('04:00 PM'), findsOneWidget);
+      expect(find.text('05:40 PM'), findsOneWidget);
+      // Future Isha time must NOT be shown
+      expect(find.text('07:00 PM'), findsNothing);
+    });
+
+    testWidgets('World mode Sunrise advisory shows during first 12 minutes only',
+        (tester) async {
+      final timing = buildWorldTiming();
+      final tuluPrayer = timing.allTimings.firstWhere((p) => p.name == 'Tulu Aftab');
+      final settings = SettingsProvider();
+
+      // Sunrise is at 06:50 AM. At 06:58 AM (8 min after sunrise): advisory is shown
+      await tester.pumpWidget(wrapBanner(
+        dayTiming: timing,
+        now: DateTime(2026, 11, 21, 6, 58),
+        prayerState: PrayerStateResult(
+          prayer: tuluPrayer,
+          isElapsed: true,
+          duration: const Duration(minutes: 8),
+        ),
+        settings: settings,
+      ));
+
+      expect(find.text('(Forbidden time for prayer)'), findsOneWidget);
+
+      // At 07:03 AM (13 min after sunrise, >12 min): advisory disappears
+      await tester.pumpWidget(wrapBanner(
+        dayTiming: timing,
+        now: DateTime(2026, 11, 21, 7, 3),
+        prayerState: PrayerStateResult(
+          prayer: tuluPrayer,
+          isElapsed: true,
+          duration: const Duration(minutes: 13),
+        ),
+        settings: settings,
+      ));
+
+      expect(find.text('(Forbidden time for prayer)'), findsNothing);
+    });
+
+    testWidgets('Sukkur mode countdown to Maghrib shows Asr Hanafi start and Maghrib end',
+        (tester) async {
+      final timing = buildSukkurTiming();
+      final maghribPrayer = timing.allTimings.firstWhere((p) => p.name == 'Maghrib');
+      final settings = SettingsProvider();
+
+      await tester.pumpWidget(wrapBanner(
+        dayTiming: timing,
+        now: DateTime(2026, 11, 21, 17, 10),
+        prayerState: PrayerStateResult(
+          prayer: maghribPrayer,
+          isElapsed: false, // Next: Maghrib countdown
+          duration: const Duration(minutes: 24),
+        ),
+        settings: settings,
+      ));
+
+      // Current running Asr Hanafi: Start = 03:55 PM, End = 05:34 PM
+      expect(find.text('03:55 PM'), findsOneWidget);
+      expect(find.text('05:34 PM'), findsOneWidget);
+      // Future Isha time must NOT be shown
+      expect(find.text('06:53 PM'), findsNothing);
+    });
+
+    testWidgets('Sukkur mode Ishraq shows NO start/end time and NO advisory sentence',
+        (tester) async {
+      final timing = buildSukkurTiming();
+      final ishraqPrayer = timing.allTimings.firstWhere((p) => p.name == 'Ishraq');
+      final settings = SettingsProvider();
+
+      await tester.pumpWidget(wrapBanner(
+        dayTiming: timing,
+        now: DateTime(2026, 11, 21, 7, 15),
+        prayerState: PrayerStateResult(
+          prayer: ishraqPrayer,
+          isElapsed: true,
+          duration: const Duration(minutes: 13),
+        ),
+        settings: settings,
+      ));
+
+      // No start or end time
+      expect(find.text('07:02 AM'), findsNothing);
+      expect(find.text('(Forbidden time for prayer)'), findsNothing);
+    });
+
+    testWidgets('Other cities (World Mode) NEVER shows Intiha e Sehar note',
+        (tester) async {
+      final timing = buildWorldTiming();
+      final fajarPrayer = timing.allTimings.firstWhere((p) => p.name == 'Fajar');
+      final settings = SettingsProvider();
+
+      // At 05:25 AM in World Mode (before Fajr at 05:30)
+      await tester.pumpWidget(wrapBanner(
+        dayTiming: timing,
+        now: DateTime(2026, 11, 21, 5, 25),
+        prayerState: PrayerStateResult(
+          prayer: fajarPrayer,
+          isElapsed: false,
+          duration: const Duration(minutes: 5),
+        ),
+        settings: settings,
+      ));
+
+      expect(find.text('(Please close your fast / stop eating)'), findsNothing);
+      expect(find.text('(روزہ بند کر لیجیے)'), findsNothing);
+    });
   });
 }

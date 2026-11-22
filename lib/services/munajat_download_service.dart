@@ -39,7 +39,9 @@ class MunajatDownloadService {
     try {
       final assetData = await rootBundle.load('assets/quran_pdfs/MUNAJAT_E_MAQBOOL.pdf');
       if (assetData.lengthInBytes > 0) {
-        _cachedBytes = assetData.buffer.asUint8List(assetData.offsetInBytes, assetData.lengthInBytes);
+        if (kIsWeb) {
+          _cachedBytes = assetData.buffer.asUint8List(assetData.offsetInBytes, assetData.lengthInBytes);
+        }
         return true;
       }
     } catch (e) {
@@ -96,14 +98,19 @@ class MunajatDownloadService {
     if (!kIsWeb) {
       final local = await getExistingLocalFile();
       if (local != null) {
-        final bytes = await local.readAsBytes();
-        _cachedBytes = bytes;
-        return bytes;
+        return await local.readAsBytes();
       }
     }
-    if (await isMunajatAvailable()) {
-      return _cachedBytes;
-    }
+    try {
+      final assetData = await rootBundle.load('assets/quran_pdfs/MUNAJAT_E_MAQBOOL.pdf');
+      if (assetData.lengthInBytes > 0) {
+        final bytes = assetData.buffer.asUint8List(assetData.offsetInBytes, assetData.lengthInBytes);
+        if (kIsWeb) {
+          _cachedBytes = bytes;
+        }
+        return bytes;
+      }
+    } catch (_) {}
     return null;
   }
 
@@ -124,6 +131,10 @@ class MunajatDownloadService {
     }
 
     if (await isMunajatAvailable()) {
+      if (!kIsWeb) {
+        onProgress?.call(100, 100, 1.0);
+        return Uint8List(1);
+      }
       final bytes = await getPdfBytes();
       if (bytes != null && bytes.isNotEmpty) {
         onProgress?.call(bytes.length, bytes.length, 1.0);
@@ -200,12 +211,10 @@ class MunajatDownloadService {
                   await file.delete();
                 }
                 await partFile.rename(file.path);
-                final bytes = await file.readAsBytes();
-                if (bytes.isNotEmpty) {
-                  _cachedBytes = bytes;
-                  resultBytes = bytes;
-                  break;
-                }
+                // On native Android/Desktop, PdfDocument.openFile reads directly from disk;
+                // return a lightweight marker instead of pinning 28 MB in the Dart heap.
+                resultBytes = Uint8List(1);
+                break;
               }
             } catch (e) {
               await sink.close();

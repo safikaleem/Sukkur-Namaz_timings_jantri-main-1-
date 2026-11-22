@@ -404,8 +404,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final settings = context.watch<SettingsProvider>();
     final isRtl = settings.isRtl;
     final screens = [
-      const ClockScreen(),      // 0 - Clock (1)
-      const TodayScreen(),      // 1 - Today (2)
+      ClockScreen(isActive: _currentIndex == 0), // 0 - Clock (1)
+      TodayScreen(isActive: _currentIndex == 1), // 1 - Today (2)
       const MonthlyScreen(),    // 2 - Monthly (3)
       const RemindersScreen(),  // 3 - Reminders (4)
       const QuranScreen(),      // 4 - Quran (5)
@@ -446,6 +446,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         onTapKarachi: () async {
           Navigator.pop(context);
           await settings.useKarachiCity();
+          if (!mounted) return;
           setState(() {
             _visitedIndices.add(0);
             _currentIndex = 0;

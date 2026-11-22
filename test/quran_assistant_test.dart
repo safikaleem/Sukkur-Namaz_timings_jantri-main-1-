@@ -177,5 +177,128 @@ void main() {
       expect(r3.conversationalReply, contains('00923317127861'));
       expect(r3.conversationalReply, contains('mmsafiullah@yahoo.com'));
     });
+
+    test('Replies in the user\'s asked language across all 10 languages even when app UI is in English', () async {
+      // 1. French
+      final rFr = await assistant.processQuery(rawQuery: 'comment trouver une mosquée', settings: settings);
+      expect(rFr.conversationalReply, anyOf([
+        contains('Pour connaître les horaires'),
+        contains('Désolé'),
+        contains('mosquée'),
+        contains('Mosquées'),
+      ]));
+
+      // 2. Turkish
+      final rTr = await assistant.processQuery(rawQuery: 'namaz vakitleri ve cami nasıl bulunur', settings: settings);
+      expect(rTr.conversationalReply, anyOf([
+        contains('camilerin cemaat vakitlerini'),
+        contains('Üzgünüm'),
+        contains('Camileri'),
+      ]));
+
+      // 3. Indonesian
+      final rId = await assistant.processQuery(rawQuery: 'bagaimana cara mencari masjid terdekat', settings: settings);
+      expect(rId.conversationalReply, anyOf([
+        contains('jadwal salat berjamaah'),
+        contains('Maaf'),
+        contains('Untuk mencari'),
+      ]));
+
+      // 4. Arabic
+      final rAr = await assistant.processQuery(rawQuery: 'متى صلاة الفجر ومواقيت الصلاة', settings: settings);
+      expect(rAr.conversationalReply, anyOf([contains('سکھر'), contains('سكر'), contains('وفقاً'), contains('الفجر')]));
+
+      // 5. Persian
+      final rFa = await assistant.processQuery(rawQuery: 'زمان نماز ظهر و اوقات شرعی', settings: settings);
+      expect(rFa.conversationalReply, anyOf([contains('طبق'), contains('ساعت'), contains('نماز')]));
+
+      // 6. Hindi
+      final rHi = await assistant.processQuery(rawQuery: 'नमाज़ का समय और मस्जिद कैसे खोजें', settings: settings);
+      expect(rHi.conversationalReply, anyOf([contains('मस्जिद'), contains('सुक्कुर'), contains('समय')]));
+
+      // 7. Bengali
+      final rBn = await assistant.processQuery(rawQuery: 'নামাজের সময় এবং মসজিদ কোথায়', settings: settings);
+      expect(rBn.conversationalReply, anyOf([contains('মসজিদ'), contains('সময়সূচি'), contains('সুক্কুর')]));
+
+      // 8. Urdu
+      final rUr = await assistant.processQuery(rawQuery: 'مسجد کیسے تلاش کریں', settings: settings);
+      expect(rUr.conversationalReply, anyOf([contains('مسجد'), contains('مساجد')]));
+
+      // 9. Sindhi
+      final rSd = await assistant.processQuery(rawQuery: 'مسجد ڪيئن ڳولجي', settings: settings);
+      expect(rSd.conversationalReply, anyOf([contains('ڳولڻ لاءِ'), contains('مسجد')]));
+
+      // 10. English
+      final rEn = await assistant.processQuery(rawQuery: 'how to search mosque', settings: settings);
+      expect(rEn.conversationalReply, anyOf([contains('mosque'), contains('Mosque'), contains('To search')]));
+    });
+
+    test('Where to download / install Sukkur Salah replies with Play Store in all 10 languages', () async {
+      // 1. English
+      final rEn = await assistant.processQuery(rawQuery: 'where to download sukkur salah', settings: settings);
+      expect(rEn.routeName, 'play_store');
+      expect(rEn.conversationalReply, contains('Google Play Store'));
+      expect(rEn.conversationalReply, contains('download and install'));
+
+      // 2. Urdu
+      final rUr = await assistant.processQuery(rawQuery: 'سکھر صلاۃ کہاں سے ڈاؤن لوڈ کریں', settings: settings);
+      expect(rUr.routeName, 'play_store');
+      expect(rUr.conversationalReply, contains('گوگل پلے اسٹور'));
+      expect(rUr.conversationalReply, contains('ڈاؤن لوڈ اور انسٹال'));
+
+      // 3. Sindhi
+      final rSd = await assistant.processQuery(rawQuery: 'سکر صلاۃ ڪٿان ڊائون لوڊ ڪجي', settings: settings);
+      expect(rSd.routeName, 'play_store');
+      expect(rSd.conversationalReply, contains('گوگل پلي اسٽور'));
+      expect(rSd.conversationalReply, contains('ڊائون لوڊ ۽ انسٽال'));
+
+      // 4. Arabic
+      final rAr = await assistant.processQuery(rawQuery: 'من أين يمكنني تنزيل تطبيق سكر صلاة', settings: settings);
+      expect(rAr.routeName, 'play_store');
+      expect(rAr.conversationalReply, contains('متجر جوجل بلاي'));
+      expect(rAr.conversationalReply, contains('تنزيل وتثبيت'));
+
+      // 5. Persian
+      final rFa = await assistant.processQuery(rawQuery: 'برنامه سکر صلاة را از کجا دانلود کنم', settings: settings);
+      expect(rFa.routeName, 'play_store');
+      expect(rFa.conversationalReply, contains('گوگل پلی'));
+      expect(rFa.conversationalReply, contains('دانلود و نصب'));
+
+      // 6. Hindi
+      final rHi = await assistant.processQuery(rawQuery: 'सुक्कुर सलाह कहाँ से डाउनलोड करें', settings: settings);
+      expect(rHi.routeName, 'play_store');
+      expect(rHi.conversationalReply, contains('प्ले स्टोर'));
+      expect(rHi.conversationalReply, contains('डाउनलोड और इंस्टॉल'));
+
+      // 7. Bengali
+      final rBn = await assistant.processQuery(rawQuery: 'সুক্কুর সালাহ কোথা থেকে ডাউনলোড করব', settings: settings);
+      expect(rBn.routeName, 'play_store');
+      expect(rBn.conversationalReply, contains('গুগল প্লে'));
+      expect(rBn.conversationalReply, contains('ডাউনলোড'));
+
+      // 8. Turkish
+      final rTr = await assistant.processQuery(rawQuery: 'Sukkur Salah nereden indirilir', settings: settings);
+      expect(rTr.routeName, 'play_store');
+      expect(rTr.conversationalReply, contains('Google Play Store'));
+      expect(rTr.conversationalReply, contains('indirip yükleyebilirsiniz'));
+
+      // 9. Indonesian
+      final rId = await assistant.processQuery(rawQuery: 'di mana mengunduh aplikasi sukkur salah', settings: settings);
+      expect(rId.routeName, 'play_store');
+      expect(rId.conversationalReply, contains('Google Play Store'));
+      expect(rId.conversationalReply, contains('mengunduh dan menginstal'));
+
+      // 10. French
+      final rFr = await assistant.processQuery(rawQuery: 'où télécharger sukkur salah', settings: settings);
+      expect(rFr.routeName, 'play_store');
+      expect(rFr.conversationalReply, contains('Google Play Store'));
+      expect(rFr.conversationalReply, contains('télécharger et installer'));
+
+      // 11. Roman Urdu
+      final rRo = await assistant.processQuery(rawQuery: 'sukkur salah kahan se download karein', settings: settings);
+      expect(rRo.routeName, 'play_store');
+      expect(rRo.conversationalReply, contains('Google Play Store'));
+      expect(rRo.conversationalReply, contains('download aur install'));
+    });
   });
 }

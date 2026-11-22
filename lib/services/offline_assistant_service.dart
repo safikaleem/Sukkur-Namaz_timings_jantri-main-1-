@@ -213,7 +213,7 @@ class OfflineAssistantService {
     DateTime? customDate,
   }) async {
     final query = normalizeQuery(rawQuery);
-    _currentQuery = query;
+    _currentQuery = rawQuery;
     if (query.isEmpty) {
       return _buildGeneralHelp(settings);
     }
@@ -360,27 +360,28 @@ class OfflineAssistantService {
     if (upcoming.isNotEmpty) {
       final buffer = StringBuffer();
       final count = upcoming.length;
-      buffer.writeln(settings.translate(
+      buffer.writeln(_t(settings, 
         'Current time: $currentTimeStr. Here are $count upcoming $prayerLabel Jama\'ats you can catch in $cityLabelEn:',
         'اس وقت $currentTimeStr ہے۔ $cityLabelUr کی درج ذیل $count مساجد میں $prayerLabel کی جماعت ابھی ادا کی جائے گی:',
         'هن وقت $currentTimeStr آهي. $cityLabelSd جي هيٺين مساجد ۾ $prayerLabel جي جماعت ملي سگهي ٿي:',
         'الوقت الحالي: $currentTimeStr. إليك $count مساجد تقام فيها صلاة $prayerLabel قريباً في $cityLabelAr:',
       ));
 
+      final qLang = detectQueryLanguage(_currentQuery, settings: settings);
       for (int i = 0; i < upcoming.take(6).length; i++) {
         final item = upcoming[i];
         final m = item['masjid'] as JamaatMasjidInfo;
-        final name = m.localizedNames[settings.language] ?? m.nameKey;
+        final name = m.localizedNames[qLang] ?? m.localizedNames[settings.language] ?? m.nameKey;
         final timeStr = item['timeStr'] as String;
         final diff = item['diff'] as int;
 
         String diffText;
         if (diff < 0) {
-          diffText = settings.translate('just started', 'ابھی شروع ہوئی', 'هاڻي شروع ٿي', 'بدأت للتو');
+          diffText = _t(settings, 'just started', 'ابھی شروع ہوئی', 'هاڻي شروع ٿي', 'بدأت للتو');
         } else if (diff == 0) {
-          diffText = settings.translate('starting now', 'ابھی شروع ہو رہی ہے', 'هاڻي شروع ٿي رهي آهي', 'تبدأ الآن');
+          diffText = _t(settings, 'starting now', 'ابھی شروع ہو رہی ہے', 'هاڻي شروع ٿي رهي آهي', 'تبدأ الآن');
         } else {
-          diffText = settings.translate('in $diff mins', '$diff منٹ بعد', '$diff منٽن ۾', 'بعد $diff دقيقة');
+          diffText = _t(settings, 'in $diff mins', '$diff منٹ بعد', '$diff منٽن ۾', 'بعد $diff دقيقة');
         }
 
         buffer.writeln('• $name: $timeStr ($diffText)');
@@ -403,14 +404,14 @@ class OfflineAssistantService {
         type: AssistantResultType.masjidList,
         title: 'Next $prayerLabel Jama\'at in Sukkur',
         subtitle: 'Current time: $currentTimeStr',
-        conversationalReply: settings.translate(
+        conversationalReply: _t(settings, 
           'It is currently $currentTimeStr. Most Jama\'ats for $prayerLabel have concluded or are not within the next 2 hours. Tap below to browse all Sukkur mosques and schedules.',
           'اس وقت $currentTimeStr ہے۔ $prayerLabel کی جماعتیں مکمل ہو چکی ہیں یا اگلے 2 گھنٹوں میں نہیں۔ تمام مساجد دیکھنے کے لیے نیچے ٹیپ کریں۔',
           'هن وقت $currentTimeStr آهي. $prayerLabel جون جماعتون مڪمل ٿي چڪيون آهن.',
           'الوقت الحالي $currentTimeStr. معظم جماعات صلاة $prayerLabel قد انتهت. اضغط أدناه لاستعراض المساجد.',
         ),
         masjids: const [],
-        actionLabel: settings.translate('View All Sukkur Masajid', 'تمام مساجد دیکھیں', 'سموريون مسجدون ڏسو', 'استعراض مساجد سكر'),
+        actionLabel: _t(settings, 'View All Sukkur Masajid', 'تمام مساجد دیکھیں', 'سموريون مسجدون ڏسو', 'استعراض مساجد سكر'),
         targetTabIndex: 8,
         icon: Icons.timer_rounded,
       );
@@ -572,7 +573,7 @@ class OfflineAssistantService {
     final formattedDisplay = '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
 
     if (matching.isNotEmpty) {
-      final reply = settings.translate(
+      final reply = _t(settings, 
         'Here are the ${matching.length} mosques in $cityLabelEn offering $prayerLabel Jama\'at at $formattedDisplay:',
         '$cityLabelUr کی درج ذیل ${matching.length} مساجد میں $prayerLabel کی جماعت $formattedDisplay پر ادا کی جاتی ہے:',
         '$cityLabelSd جون هيٺيون ${matching.length} مسجدون $formattedDisplay تي جماعت ڪنديون آهن:',
@@ -622,13 +623,13 @@ class OfflineAssistantService {
         : allMasjids.take(5).toList();
 
     final noExactReply = nearList.isNotEmpty
-        ? settings.translate(
+        ? _t(settings, 
             'No mosques in $cityLabelEn have $prayerLabel Jama\'at at exactly $formattedDisplay. Here are the closest $prayerLabel Jama\'at mosques in $cityLabelEn:',
             '$cityLabelUr میں ٹھیک $formattedDisplay پر $prayerLabel کی جماعت کسی مسجد میں نہیں ہے۔ قریب ترین اوقات والی مساجد درج ذیل ہیں:',
             '$cityLabelSd ۾ ٺيڪ $formattedDisplay تي $prayerLabel جي جماعت ناهي. ويجهي وقت واريون مسجدون هيٺ ڏنل آهن:',
             'لا توجد مساجد في $cityLabelAr تقام فيها صلاة $prayerLabel تمام الساعة $formattedDisplay. إليك أقرب المواقيت:',
           )
-        : settings.translate(
+        : _t(settings, 
             'No mosques in $cityLabelEn have $prayerLabel Jama\'at at $formattedDisplay. Here are the registered mosques in $cityLabelEn:',
             '$cityLabelUr میں $formattedDisplay پر $prayerLabel کی جماعت نہیں ہے۔ $cityLabelUr کی رجسٹرڈ مساجد درج ذیل ہیں:',
             '$cityLabelSd ۾ $formattedDisplay تي جماعت ناهي. رجسٽرڊ مسجدون هيٺ ڏنل آهن:',
@@ -723,7 +724,7 @@ class OfflineAssistantService {
           type: AssistantResultType.masjidList,
           title: 'Karachi Mosques (${karachiList.length})',
           subtitle: '${karachiList.length} verified mosques in Karachi',
-          conversationalReply: settings.translate(
+          conversationalReply: _t(settings, 
             'Here are the ${karachiList.length} verified mosques in Karachi with their Jama\'at timings:',
             'کراچی کی ${karachiList.length} مساجد اور ان کے اوقاتِ جماعت درج ذیل ہیں:',
             'ڪراچي جون ${karachiList.length} مسجدون ۽ جماعت جا وقت هيٺ ڏنل آهن:',
@@ -772,7 +773,7 @@ class OfflineAssistantService {
 
         if (matching.isNotEmpty) {
           final areaTitle = matchedAlias.toUpperCase();
-          final reply = settings.translate(
+          final reply = _t(settings, 
             'Found ${matching.length} verified mosques in $matchedAlias with their Jama\'at timings:',
             '$matchedAlias میں واقع ${matching.length} مساجد اور ان کے اوقاتِ جماعت درج ذیل ہیں:',
             '$matchedAlias ۾ موجود ${matching.length} مسجدون ۽ نماز جا وقت هيٺ ڏنل آهن:',
@@ -793,7 +794,7 @@ class OfflineAssistantService {
             type: AssistantResultType.masjidList,
             title: 'Mosques in ${matchedAlias.toUpperCase()}',
             subtitle: 'No registered mosques found yet',
-            conversationalReply: settings.translate(
+            conversationalReply: _t(settings, 
               'Currently, no mosques in "$matchedAlias" are registered in our directory. You can view all Sukkur mosques or register a new one!',
               'فی الوقت "$matchedAlias" کی کوئی مسجد رجسٹرڈ نہیں ہے۔ آپ تمام مساجد دیکھ سکتے ہیں یا نئی مسجد شامل کر سکتے ہیں۔',
               'هن وقت "$matchedAlias" جي ڪا به مسجد درج ناهي. اوهان سموريون مسجدون ڏسي سگهو ٿا.',
@@ -801,7 +802,7 @@ class OfflineAssistantService {
             ),
             masjids: const [],
             badgeText: '0 Mosques',
-            actionLabel: settings.translate('Open Masajid Directory', 'مساجد کی فہرست کھولیں', 'مساجد جي فهرست کوليو', 'عرض المساجد'),
+            actionLabel: _t(settings, 'Open Masajid Directory', 'مساجد کی فہرست کھولیں', 'مساجد جي فهرست کوليو', 'عرض المساجد'),
             targetTabIndex: 2,
             icon: Icons.location_on_rounded,
           );
@@ -846,7 +847,7 @@ class OfflineAssistantService {
             type: AssistantResultType.masjidList,
             title: '${matches.length} Mosques Found',
             subtitle: 'Matching your area search',
-            conversationalReply: settings.translate(
+            conversationalReply: _t(settings, 
               'Here are the ${matches.length} mosques matching your search in Sukkur:',
               'سکھر میں آپ کی تلاش کے مطابق ${matches.length} مساجد درج ذیل ہیں:',
               'سکر ۾ اوهان جي تلاش مطابق ${matches.length} مسجدون هيٺ ڏنل آهن:',
@@ -933,9 +934,10 @@ class OfflineAssistantService {
     }
 
     if (bestMatch != null && bestScore >= 4) {
+      final qLang = detectQueryLanguage(_currentQuery, settings: settings);
       final t = JamaatTimesService.instance.getTimingForId(bestMatch.id) ?? bestMatch.defaultTimings;
-      final localizedName = bestMatch.localizedNames[settings.language] ?? bestMatch.nameKey;
-      final localizedAddress = bestMatch.localizedAddresses[settings.language] ?? bestMatch.addressKey;
+      final localizedName = bestMatch.localizedNames[qLang] ?? bestMatch.localizedNames[settings.language] ?? bestMatch.nameKey;
+      final localizedAddress = bestMatch.localizedAddresses[qLang] ?? bestMatch.localizedAddresses[settings.language] ?? bestMatch.addressKey;
 
       String? specificTime;
       if (prayerTarget != null) {
@@ -943,8 +945,34 @@ class OfflineAssistantService {
       }
 
       final reply = specificTime != null && specificTime.isNotEmpty
-          ? '$localizedName ($localizedAddress) me ${prayerTarget!.toUpperCase()} ki jama\'at $specificTime par hoti hai.'
-          : '$localizedName ($localizedAddress) ke tamaam auqat-e-jama\'at darj zail hain:';
+          ? _l10n(
+              settings,
+              en: 'At $localizedName ($localizedAddress), ${prayerTarget!.toUpperCase()} Jama\'at is at $specificTime.',
+              ur: '$localizedName ($localizedAddress) میں ${prayerTarget!.toUpperCase()} کی جماعت کا وقت $specificTime ہے۔',
+              sd: '$localizedName ($localizedAddress) ۾ ${prayerTarget!.toUpperCase()} جي جماعت جو وقت $specificTime آهي.',
+              ar: 'في $localizedName ($localizedAddress)، تقام صلاة الجماعة لـ ${prayerTarget!.toUpperCase()} في تمام $specificTime.',
+              bn: '$localizedName ($localizedAddress) এ ${prayerTarget!.toUpperCase()} এর জামাত $specificTime এ হয়।',
+              id: 'Di $localizedName ($localizedAddress), salat berjamaah ${prayerTarget!.toUpperCase()} adalah pukul $specificTime.',
+              tr: '$localizedName ($localizedAddress) camisinde ${prayerTarget!.toUpperCase()} cemaat vakti $specificTime.',
+              fr: 'À $localizedName ($localizedAddress), la prière en congrégation de ${prayerTarget!.toUpperCase()} est à $specificTime.',
+              hi: '$localizedName ($localizedAddress) में ${prayerTarget!.toUpperCase()} की जमाअत का समय $specificTime है।',
+              fa: 'در $localizedName ($localizedAddress)، نماز جماعت ${prayerTarget!.toUpperCase()} در ساعت $specificTime برگزار می‌شود.',
+              roman: '$localizedName ($localizedAddress) me ${prayerTarget!.toUpperCase()} ki jama\'at $specificTime par hoti hai.',
+            )
+          : _l10n(
+              settings,
+              en: 'Here are all Jama\'at prayer timings for $localizedName ($localizedAddress):',
+              ur: '$localizedName ($localizedAddress) کے تمام اوقاتِ جماعت درج ذیل ہیں:',
+              sd: '$localizedName ($localizedAddress) جا سمورا جماعت جا وقت هيٺ ڏنل آهن:',
+              ar: 'إليك جميع مواقيت صلاة الجماعة في $localizedName ($localizedAddress):',
+              bn: '$localizedName ($localizedAddress) এর সকল জামাতের সময়সূচি:',
+              id: 'Berikut semua jadwal salat berjamaah untuk $localizedName ($localizedAddress):',
+              tr: '$localizedName ($localizedAddress) için tüm cemaat namaz vakitleri:',
+              fr: 'Voici tous les horaires de prière en congrégation pour $localizedName ($localizedAddress) :',
+              hi: '$localizedName ($localizedAddress) के सभी जमाअत کے وقت:',
+              fa: 'تمام اوقات نماز جماعت برای $localizedName ($localizedAddress):',
+              roman: '$localizedName ($localizedAddress) ke tamaam auqat-e-jama\'at darj zail hain:',
+            );
 
       return AssistantResult(
         type: AssistantResultType.masjidDetail,
@@ -964,7 +992,7 @@ class OfflineAssistantService {
           'Jummah': t.jummah,
         },
         badgeText: bestMatch.city == 'karachi' ? 'Karachi Mosque' : 'Sukkur Mosque',
-        note: prayerTarget != null ? t.getNoteFor(prayerTarget, settings.language) : '',
+        note: prayerTarget != null ? t.getNoteFor(prayerTarget, qLang) : '',
         lastUpdated: t.fajrUpdated.isNotEmpty ? t.fajrUpdated : 'Recently verified',
         icon: Icons.mosque_rounded,
       );
@@ -976,7 +1004,7 @@ class OfflineAssistantService {
   String? _currentQuery;
 
   // ───────────────────────────────────────────────────────────────────────────
-  // 10-LANGUAGE LOCALIZATION HELPER
+  // 10-LANGUAGE LOCALIZATION & QUERY LANGUAGE DETECTOR
   // Helper to detect if a Latin-script query is Roman Urdu / Roman Sindhi
   bool _isRomanQuery(String? q) {
     if (q == null || q.isEmpty) return false;
@@ -993,7 +1021,8 @@ class OfflineAssistantService {
       'hoga', 'hogi', 'apni', 'apna', 'apne', 'mera', 'meri', 'mere', 'humara',
       'batao', 'bataiye', 'bataye', 'galat', 'ghalat', 'theek', 'thik', 'sahi',
       'durust', 'badlo', 'badalna', 'tabdeel', 'ahe', 'ahin', 'chha', 'cho',
-      'kein', 'kian', 'chahiye', 'chahye', 'commette', 'auqat', 'waqt'
+      'kein', 'kian', 'chahiye', 'chahye', 'commette', 'auqat', 'waqt', 'kitna',
+      'baje', 'wali', 'kare'
     ];
 
     for (final marker in romanMarkers) {
@@ -1002,6 +1031,108 @@ class OfflineAssistantService {
       }
     }
     return false;
+  }
+
+  /// Automatically detects the language of a query across all 10 supported languages:
+  /// 'english', 'urdu', 'sindhi', 'arabic', 'bengali', 'hindi',
+  /// 'persian', 'turkish', 'indonesian', 'french', or 'roman'.
+  String detectQueryLanguage(String? q, {SettingsProvider? settings}) {
+    if (q == null || q.trim().isEmpty) {
+      return settings?.language ?? 'english';
+    }
+
+    final trimmed = q.trim();
+
+    // 1. Bengali script
+    if (RegExp(r'[\u0980-\u09FF]').hasMatch(trimmed)) {
+      return 'bengali';
+    }
+
+    // 2. Devanagari (Hindi) script
+    if (RegExp(r'[\u0900-\u097F]').hasMatch(trimmed)) {
+      return 'hindi';
+    }
+
+    // 3. Arabic / Persian / Urdu / Sindhi script
+    if (RegExp(r'[\u0600-\u06FF]').hasMatch(trimmed)) {
+      bool hasAnyWord(List<String> words) {
+        for (final w in words) {
+          if (trimmed.contains(w)) return true;
+        }
+        return false;
+      }
+
+      // 3a. Sindhi distinct letters or distinctive markers
+      if (trimmed.contains(RegExp(r'[ڪڳڱڻٺڌڏڦڇڄڃٻٿڀ]')) ||
+          hasAnyWord(['ڪهڙي', 'آهي', 'آهن', 'ٿي', 'ٿيو', 'ڪريو', 'ڪٿي', 'ڪيئن', 'ڪٿان', 'ڳولڻ', 'ڳولجي'])) {
+        return 'sindhi';
+      }
+
+      // 3b. Urdu distinct letters or distinctive words
+      if (trimmed.contains(RegExp(r'[ٹڈڑںے]')) ||
+          hasAnyWord(['کب', 'کہاں', 'کونسی', 'کونسا', 'کیا', 'کیوں', 'کیسے', 'ہے', 'ہیں', 'ہوگا', 'ہوگی', 'والا', 'والی', 'لیے', 'نہیں', 'کریں', 'کروں', 'بتائیں', 'بتائیے'])) {
+        return 'urdu';
+      }
+
+      // 3c. Persian distinctive words or letters
+      if (trimmed.contains('ژ') ||
+          hasAnyWord(['کجاست', 'می‌شود', 'برای', 'شرعی', 'چیست', 'چگونه', 'نمازهای', 'برنامه', 'دانلود کنم', 'نصب کنم', 'از کجا', 'اوقات شرعی', 'ساعت نماز', 'لطفاً'])) {
+        return 'persian';
+      }
+
+      // 3d. Arabic distinct letters or distinctive vocabulary
+      if (trimmed.contains(RegExp(r'[ةإأ]')) ||
+          hasAnyWord(['متى', 'أين', 'كيف', 'صلاة', 'مواقيت', 'المسجد', 'تطبيق', 'تنزيل', 'تحميل', 'تثبيت', 'رمضان', 'الجمعة', 'الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء', 'القبلة', 'تسبيح', 'يمكنني'])) {
+        return 'arabic';
+      }
+
+      // 3e. Common Urdu words
+      if (hasAnyWord(['کب', 'کہاں', 'کونسی', 'کونسا', 'کیا', 'کیوں', 'کیسے', 'ہے', 'ہیں', 'ہوگا', 'ہوگی'])) {
+        return 'urdu';
+      }
+
+      // Fallback for Arabic script: if settings is arabic/persian/sindhi, respect it, else default to urdu
+      if (settings?.language == 'arabic') return 'arabic';
+      if (settings?.language == 'persian') return 'persian';
+      if (settings?.language == 'sindhi') return 'sindhi';
+      return 'urdu';
+    }
+
+    // 4. Roman Urdu / Roman Sindhi (Latin script)
+    if (_isRomanQuery(trimmed)) {
+      return 'roman';
+    }
+
+    final lower = trimmed.toLowerCase();
+
+    // 5. English query words
+    if (RegExp(r'\b(when|where|what|how|which|why|who|is|are|can|will|should|time|timing|timings|prayer|prayers|mosque|mosques|nearest|upcoming|next|direction|qibla|settings|version|compass|share|offline|silent|about|tell|show|find|list|add|update|help|info|information)\b').hasMatch(lower)) {
+      return 'english';
+    }
+
+    // 6. French distinct characters or common query words
+    if (RegExp(r'[éàèùâêîôûëïüçÉÀÈÙÂÊÎÔÛËÏÜÇœæ]').hasMatch(trimmed) ||
+        RegExp(r'\b(quand|comment|où|pourquoi|qui|quelle|quel|quelles|quels|est|sont|priere|prière|mosquee|mosquée|heure|heures|dans|sur|avec|pour|une|mon|ma|mes|le|la|les|du|des|au|aux|ce|cette|ces|horaire|horaires|ramadan|jeune|jeûne|trouver|changer|direction|boussole)\b').hasMatch(lower)) {
+      return 'french';
+    }
+
+    // 7. Turkish distinct characters or common query words
+    if (RegExp(r'[çğışöüÇĞİŞÖÜ]').hasMatch(trimmed) ||
+        RegExp(r'\b(namaz|vakit|vakti|vakitleri|cami|camiler|nerede|nereden|ne zaman|zaman|nasil|nasıl|hangi|kac|kaç|kacta|kaçta|ezan|saat|saati|imsak|iftar|sahur|gunluk|günlük|aylik|aylık|kible|kıble|tesbih|ayarlar|bulunur|indir|indirilir|yukle|yükle|yüklenir)\b').hasMatch(lower)) {
+      return 'turkish';
+    }
+
+    // 8. Indonesian distinctive query words
+    if (RegExp(r'\b(kapan|dimana|di mana|bagaimana|apakah|jadwal|sholat|salat|solat|terdekat|arah|kiblat|berapa|puasa|buka|aplikasi|arah kiblat|waktu sholat|cara mencari|berjamaah|tampilkan|pengaturan|unduh|mengunduh)\b').hasMatch(lower)) {
+      return 'indonesian';
+    }
+
+    // 9. If Latin script and user setting is one of the Latin-script languages, use it:
+    if (settings != null) {
+      return settings.language;
+    }
+
+    return 'english';
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -1019,40 +1150,63 @@ class OfflineAssistantService {
     String? fa,
     String? roman,
   }) {
-    // 1. If query is in Roman Urdu / Roman Sindhi and Roman text is available, reply in Roman
-    if (_isRomanQuery(_currentQuery) && roman != null && roman.isNotEmpty) {
-      return roman;
-    }
+    final targetLang = detectQueryLanguage(_currentQuery, settings: settings);
 
-    // 2. If the query was written in Arabic/Urdu/Sindhi/Persian script, reply in that script
-    if (_currentQuery != null && RegExp(r'[\u0600-\u06FF]').hasMatch(_currentQuery!)) {
-      if (_currentQuery!.contains(RegExp(r'[ڪڳڱڻٽٺڊڌڏڦڇڄڃ]'))) return sd;
-      if (settings.language == 'arabic' && ar != null && ar.isNotEmpty) return ar;
-      if (settings.language == 'persian' && fa != null && fa.isNotEmpty) return fa;
-      return ur;
+    if (targetLang == 'roman' && roman != null && roman.isNotEmpty) return roman;
+    if (targetLang == 'urdu') return ur;
+    if (targetLang == 'sindhi') return sd;
+    if (targetLang == 'arabic') {
+      if (ar != null && ar.isNotEmpty) return ar;
+      return additionalTranslations['arabic']?[en] ?? worldTranslations['arabic']?[en] ?? ur;
     }
-
-    // 3. If Bengali script query
-    if (_currentQuery != null && RegExp(r'[\u0980-\u09FF]').hasMatch(_currentQuery!)) {
-      if (bn != null && bn.isNotEmpty) return bn;
+    if (targetLang == 'persian') {
+      if (fa != null && fa.isNotEmpty) return fa;
+      return additionalTranslations['persian']?[en] ?? worldTranslations['persian']?[en] ?? (ar ?? ur);
     }
-
-    // 4. If Devanagari (Hindi) script query
-    if (_currentQuery != null && RegExp(r'[\u0900-\u097F]').hasMatch(_currentQuery!)) {
+    if (targetLang == 'hindi') {
       if (hi != null && hi.isNotEmpty) return hi;
+      return additionalTranslations['hindi']?[en] ?? worldTranslations['hindi']?[en] ?? en;
     }
+    if (targetLang == 'bengali') {
+      if (bn != null && bn.isNotEmpty) return bn;
+      return additionalTranslations['bengali']?[en] ?? worldTranslations['bengali']?[en] ?? en;
+    }
+    if (targetLang == 'french') {
+      if (fr != null && fr.isNotEmpty) return fr;
+      return additionalTranslations['french']?[en] ?? worldTranslations['french']?[en] ?? en;
+    }
+    if (targetLang == 'turkish') {
+      if (tr != null && tr.isNotEmpty) return tr;
+      return additionalTranslations['turkish']?[en] ?? worldTranslations['turkish']?[en] ?? en;
+    }
+    if (targetLang == 'indonesian') {
+      if (id != null && id.isNotEmpty) return id;
+      return additionalTranslations['indonesian']?[en] ?? worldTranslations['indonesian']?[en] ?? en;
+    }
+    return en;
+  }
 
-    // 5. Fallback based on app's selected language (all 10 languages supported)
-    final lang = settings.language;
+  /// Translates text into the detected language of the current query across all 10 languages
+  String _t(
+    SettingsProvider settings,
+    String en,
+    String ur,
+    String sd, [
+    String? ar,
+  ]) {
+    final lang = detectQueryLanguage(_currentQuery, settings: settings);
     if (lang == 'urdu') return ur;
     if (lang == 'sindhi') return sd;
-    if (lang == 'arabic') return (ar != null && ar.isNotEmpty) ? ar : (additionalTranslations['arabic']?[en] ?? ur);
-    if (lang == 'bengali') return (bn != null && bn.isNotEmpty) ? bn : (additionalTranslations['bengali']?[en] ?? worldTranslations['bengali']?[en] ?? en);
-    if (lang == 'indonesian') return (id != null && id.isNotEmpty) ? id : (additionalTranslations['indonesian']?[en] ?? worldTranslations['indonesian']?[en] ?? en);
-    if (lang == 'turkish') return (tr != null && tr.isNotEmpty) ? tr : (additionalTranslations['turkish']?[en] ?? worldTranslations['turkish']?[en] ?? en);
-    if (lang == 'french') return (fr != null && fr.isNotEmpty) ? fr : (additionalTranslations['french']?[en] ?? worldTranslations['french']?[en] ?? en);
-    if (lang == 'hindi') return (hi != null && hi.isNotEmpty) ? hi : (additionalTranslations['hindi']?[en] ?? worldTranslations['hindi']?[en] ?? en);
-    if (lang == 'persian') return (fa != null && fa.isNotEmpty) ? fa : (additionalTranslations['persian']?[en] ?? worldTranslations['persian']?[en] ?? (ar ?? ur));
+    if (lang == 'arabic') {
+      if (ar != null && ar.isNotEmpty) return ar;
+      return additionalTranslations['arabic']?[en] ?? worldTranslations['arabic']?[en] ?? ur;
+    }
+    if (lang == 'persian') return additionalTranslations['persian']?[en] ?? worldTranslations['persian']?[en] ?? (ar ?? ur);
+    if (lang == 'hindi') return additionalTranslations['hindi']?[en] ?? worldTranslations['hindi']?[en] ?? en;
+    if (lang == 'bengali') return additionalTranslations['bengali']?[en] ?? worldTranslations['bengali']?[en] ?? en;
+    if (lang == 'turkish') return additionalTranslations['turkish']?[en] ?? worldTranslations['turkish']?[en] ?? en;
+    if (lang == 'indonesian') return additionalTranslations['indonesian']?[en] ?? worldTranslations['indonesian']?[en] ?? en;
+    if (lang == 'french') return additionalTranslations['french']?[en] ?? worldTranslations['french']?[en] ?? en;
     return en;
   }
 
@@ -1451,15 +1605,15 @@ class OfflineAssistantService {
     if (hasAny(['clock style', 'clock face', 'analog', 'digital', 'wall clock', 'cyber', 'emerald', 'midnight', 'گھڑی کا اسٹائل', 'اینالاگ', 'ڈیجیٹل', 'وال کلاک', 'کلاک اسٹائل', 'گھڑی کی شکل'])) {
       return AssistantResult(
         type: AssistantResultType.appFeatureGuide,
-        title: settings.translate('Clock Styles & Mosque Wall Displays', 'گھڑی کے اسٹائلز و مسجد وال کلاک', 'ڪلاڪ اسٽائلز ۽ وال ڪلاڪ موڊز', 'أنماط الساعة الرقمية والتناظرية'),
-        subtitle: settings.translate('Choose Analog, Digital, Minimalist, Emerald, or Cyber styles.', 'اینالاگ، ڈیجیٹل، کلاسک یا سائبر اسٹائل میں سے انتخاب کریں۔', 'پنهنجي پسند جو ڪلاڪ اسٽائل چونڊيو.', 'تخصيص نمط الساعة.'),
-        conversationalReply: settings.translate(
+        title: _t(settings, 'Clock Styles & Mosque Wall Displays', 'گھڑی کے اسٹائلز و مسجد وال کلاک', 'ڪلاڪ اسٽائلز ۽ وال ڪلاڪ موڊز', 'أنماط الساعة الرقمية والتناظرية'),
+        subtitle: _t(settings, 'Choose Analog, Digital, Minimalist, Emerald, or Cyber styles.', 'اینالاگ، ڈیجیٹل، کلاسک یا سائبر اسٹائل میں سے انتخاب کریں۔', 'پنهنجي پسند جو ڪلاڪ اسٽائل چونڊيو.', 'تخصيص نمط الساعة.'),
+        conversationalReply: _t(settings, 
           'You can personalize your live prayer clock with multiple stunning designs: 1. Classic Analog Dial 2. Emerald Mosque Theme 3. Digital Clock 4. Minimalist Dark Dial 5. Cyber Glow. You can also turn any phone or tablet into a Mosque Wall Clock. Tap below to customize.',
           'آپ اپنی نماز گھڑی کو کئی خوبصورت انداز میں سجا سکتے ہیں: 1. کلاسک اینالاگ ڈائل 2. ایمرلڈ مسجد تھیم 3. ماڈرن ڈیجیٹل کلاک 4. منیمل ڈارک 5. سائبر گلو۔ آپ اپنے موبائل کو مسجد وال کلاک بھی بنا سکتے ہیں۔ سیٹ کرنے کے لیے نیچے دبائیں۔',
           'گھڙي جو اسٽائل تبديل ڪرڻ لاءِ هيٺ دٻايو.',
           'خصص مظهر ساعة الصلاة بأنماط متعددة مثل التناظري والرقمي وساعة الحائط المسجدية.',
         ),
-        actionLabel: settings.translate('Customize Clock Styles', 'کلاک اسٹائلز منتخب کریں', 'ڪلاڪ اسٽائل سيٽ ڪريو', 'تخصيص أنماط الساعة'),
+        actionLabel: _t(settings, 'Customize Clock Styles', 'کلاک اسٹائلز منتخب کریں', 'ڪلاڪ اسٽائل سيٽ ڪريو', 'تخصيص أنماط الساعة'),
         routeName: 'clock_styles',
         icon: Icons.watch_later_rounded,
       );
@@ -1469,15 +1623,15 @@ class OfflineAssistantService {
     if (hasAny(['dark mode', 'drk md', 'night mode', 'light mode', 'theme color', 'theme', 'black mode', 'white mode', 'display customization', 'customization', 'ڈارک موڈ', 'نائٹ موڈ', 'لائٹ موڈ', 'تھیم', 'رنگین تھیم'])) {
       return AssistantResult(
         type: AssistantResultType.appFeatureGuide,
-        title: settings.translate('Dark & Light Theme Customization', 'ڈارک و لائٹ موڈ اور کلر تھیمز', 'ڊارڪ ۽ لائٽ موڊ ۽ رنگين ٿيمس', 'الوضع الداكن والفاتح وتخصيص الألوان'),
-        subtitle: settings.translate('Switch between Dark, Light, or System Auto, and pick accent colors.', 'ڈارک موڈ، لائٹ موڈ یا سسٹم آٹو موڈ اور رنگین تھیمز منتخب کریں۔', 'ڊارڪ يا لائٽ موڊ چونڊيو.', 'التبديل بين الوضع الداكن والفاتح.'),
-        conversationalReply: settings.translate(
+        title: _t(settings, 'Dark & Light Theme Customization', 'ڈارک و لائٹ موڈ اور کلر تھیمز', 'ڊارڪ ۽ لائٽ موڊ ۽ رنگين ٿيمس', 'الوضع الداكن والفاتح وتخصيص الألوان'),
+        subtitle: _t(settings, 'Switch between Dark, Light, or System Auto, and pick accent colors.', 'ڈارک موڈ، لائٹ موڈ یا سسٹم آٹو موڈ اور رنگین تھیمز منتخب کریں۔', 'ڊارڪ يا لائٽ موڊ چونڊيو.', 'التبديل بين الوضع الداكن والفاتح.'),
+        conversationalReply: _t(settings, 
           'Sukkur Salah provides full eye-friendly Dark Mode (perfect for nighttime recitation & Tahajjud), crisp Light Mode, and Auto mode that syncs with your phone. You can also pick from Emerald Green, Royal Blue, Amber Gold, and Ruby palettes. Tap below to customize.',
           'سکھر صلاۃ میں آنکھوں کے لیے آرام دہ فل ڈارک موڈ (تہجد و رات کی تلاوت کے لیے بہترین)، لائٹ موڈ اور فون کے ساتھ آٹو موڈ موجود ہے۔ آپ سبز، نیلا، سنہری اور یاقوتی کلر تھیمز بھی منتخب کر سکتے ہیں۔ سیٹ کرنے کے لیے نیچے دبائیں۔',
           'ڊارڪ موڊ ۽ رنگين ٿيمس مٽائڻ لاءِ هيٺ ڏنل بٽڻ دٻايو.',
           'يدعم التطبيق الوضع الداكن المريح للعين والوضع الفاتح مع باقات ألوان متعددة.',
         ),
-        actionLabel: settings.translate('Open Theme & Colors', 'تھیمز کھولیں', 'ٿيمس کوليو', 'تخصيص الثيم'),
+        actionLabel: _t(settings, 'Open Theme & Colors', 'تھیمز کھولیں', 'ٿيمس کوليو', 'تخصيص الثيم'),
         routeName: 'clock_styles',
         icon: Icons.palette_rounded,
       );
@@ -1487,15 +1641,15 @@ class OfflineAssistantService {
     if (hasAny(['date time', 'timezone', 'time setting', 'phone time', 'city time', 'گھنٹے', 'ٹائم زون', 'وقت کی سیٹنگ', 'ٹائم سیٹنگ'])) {
       return AssistantResult(
         type: AssistantResultType.appFeatureGuide,
-        title: settings.translate('Date, Time & Timezone Settings', 'تاریخ، وقت اور ٹائم زون سیٹنگز', 'تاريخ، وقت ۽ ٽائم زون سيٽنگس', 'إعدادات التاريخ والوقت والمنطقة الزمنية'),
-        subtitle: settings.translate('Configure 12/24 hour format, time offsets, and notification timezone.', '12/24 گھنٹے فارمیٹ، وقت کا فرق اور نوٹیفکیشن ٹائم زون سیٹ کریں۔', 'وقت ۽ تاريخ جي سيٽنگس درست ڪريو.', 'ضبط تنسيق الوقت وفروق التوقيت.'),
-        conversationalReply: settings.translate(
+        title: _t(settings, 'Date, Time & Timezone Settings', 'تاریخ، وقت اور ٹائم زون سیٹنگز', 'تاريخ، وقت ۽ ٽائم زون سيٽنگس', 'إعدادات التاريخ والوقت والمنطقة الزمنية'),
+        subtitle: _t(settings, 'Configure 12/24 hour format, time offsets, and notification timezone.', '12/24 گھنٹے فارمیٹ، وقت کا فرق اور نوٹیفکیشن ٹائم زون سیٹ کریں۔', 'وقت ۽ تاريخ جي سيٽنگس درست ڪريو.', 'ضبط تنسيق الوقت وفروق التوقيت.'),
+        conversationalReply: _t(settings, 
           'In Date & Time Settings, you can configure: 1. 12-hour (AM/PM) or 24-hour clock formats 2. Notification Timezone (City time vs Phone time for travelers) 3. Manual time adjustments. Tap below to open.',
           'تاریخ و وقت کی ترتیبات میں آپ: 1. 12 گھنٹے (AM/PM) یا 24 گھنٹے فارمیٹ 2. مسافروں کے لیے نوٹیفکیشن ٹائم زون 3. اور گھڑی کی باریک ایڈجسٹمنٹ سیٹ کر سکتے ہیں۔ کھولنے کے لیے نیچے دبائیں۔',
           'تاريخ ۽ وقت جون سيٽنگس تبديل ڪرڻ لاءِ هيٺ دٻايو.',
           'يمكنك ضبط المنطقة الزمنية للتنبيهات وتنسيق 12/24 ساعة من إعدادات الوقت والتاريخ.',
         ),
-        actionLabel: settings.translate('Open Date & Time Settings', 'تاریخ و وقت ترتیبات', 'تاريخ ۽ وقت سيٽنگس', 'إعدادات التاريخ والوقت'),
+        actionLabel: _t(settings, 'Open Date & Time Settings', 'تاریخ و وقت ترتیبات', 'تاريخ ۽ وقت سيٽنگس', 'إعدادات التاريخ والوقت'),
         routeName: 'date_time',
         icon: Icons.schedule_rounded,
       );
@@ -1505,15 +1659,15 @@ class OfflineAssistantService {
     if (hasAny(['reset', 'rst', 'default', 'factory reset', 'restore', 'clear data', 'pehle jaisa', 'ریسٹ', 'ڈیفالٹ', 'پہلے جیسا', 'بحال', 'ڈیٹا ری سیٹ'])) {
       return AssistantResult(
         type: AssistantResultType.appFeatureGuide,
-        title: settings.translate('Reset App to Default Settings', 'ایپ کو فیکٹری ڈیفالٹ پر بحال کریں', 'ايپ کي اصل حالت ۾ بحال ڪريو', 'إعادة ضبط الإعدادات الافتراضية'),
-        subtitle: settings.translate('Restore factory settings, theme preferences, and location.', 'تمام ترتیبات، تھیم اور لوکیشن کو اصل فیکٹری حالت پر لائیں۔', 'سيٽنگس کي اصلي حالت ۾ آڻيو.', 'استعادة الإعدادات الافتراضية للتطبيق.'),
-        conversationalReply: settings.translate(
+        title: _t(settings, 'Reset App to Default Settings', 'ایپ کو فیکٹری ڈیفالٹ پر بحال کریں', 'ايپ کي اصل حالت ۾ بحال ڪريو', 'إعادة ضبط الإعدادات الافتراضية'),
+        subtitle: _t(settings, 'Restore factory settings, theme preferences, and location.', 'تمام ترتیبات، تھیم اور لوکیشن کو اصل فیکٹری حالت پر لائیں۔', 'سيٽنگس کي اصلي حالت ۾ آڻيو.', 'استعادة الإعدادات الافتراضية للتطبيق.'),
+        conversationalReply: _t(settings, 
           'You can restore all settings to their original factory defaults at any time. This resets: 1. Sukkur Jantri mode 2. Default notification sounds 3. Classic theme and colors 4. Moon adjustment back to 0. Tap below to view Settings.',
           'آپ کسی بھی وقت تمام ترتیبات کو ان کی اصل حالت پر واپس بحال کر سکتے ہیں۔ اس سے سکھر جنتری موڈ، بنیادی اذان الرٹس اور اصل تھیم بحال ہو جائے گا۔ ترتیبات دیکھنے کے لیے نیچے دبائیں۔',
           'سموريون سيٽنگس اصلي حالت ۾ بحال ڪرڻ لاءِ سيٽنگس کوليو.',
           'يمكنك استعادة جميع الإعدادات الافتراضية الأصلية من خلال شاشة الإعدادات.',
         ),
-        actionLabel: settings.translate('Open Settings', 'سیٹنگز کھولیں', 'سيٽنگس کوليو', 'فتح الإعدادات'),
+        actionLabel: _t(settings, 'Open Settings', 'سیٹنگز کھولیں', 'سيٽنگس کوليو', 'فتح الإعدادات'),
         routeName: 'settings',
         icon: Icons.restart_alt_rounded,
       );
@@ -1523,9 +1677,9 @@ class OfflineAssistantService {
     if (hasAny(['widget', 'wgt', 'widgt', 'home screen', 'lock screen', 'countdown', 'live countdown', 'display widget', 'وجٹ', 'ویجٹ', 'ہوم اسکرین', 'لاک اسکرین', 'کاؤنٹ ڈاؤن', 'وجيٽ'])) {
       return AssistantResult(
         type: AssistantResultType.appFeatureGuide,
-        title: settings.translate('Home Screen Prayer Widgets & Lockscreen', 'ہوم اسکرین نماز ویجٹس و لاک اسکرین', 'هوم اسڪرين نماز وجيٽس ۽ لاڪ اسڪرين', 'ودجات الشاشة الرئيسية وشاشة القفل'),
-        subtitle: settings.translate('Add beautiful live prayer widgets on your phone home screen.', 'موبائل اسکرین پر خوبصورت لائیو نماز کارڈ شامل کریں۔', 'موبائل تي نماز جو خوبصورت وجيٽ لڳايو.', 'إضافة ودجات الصلاة للشاشة الرئيسية.'),
-        conversationalReply: settings.translate(
+        title: _t(settings, 'Home Screen Prayer Widgets & Lockscreen', 'ہوم اسکرین نماز ویجٹس و لاک اسکرین', 'هوم اسڪرين نماز وجيٽس ۽ لاڪ اسڪرين', 'ودجات الشاشة الرئيسية وشاشة القفل'),
+        subtitle: _t(settings, 'Add beautiful live prayer widgets on your phone home screen.', 'موبائل اسکرین پر خوبصورت لائیو نماز کارڈ شامل کریں۔', 'موبائل تي نماز جو خوبصورت وجيٽ لڳايو.', 'إضافة ودجات الصلاة للشاشة الرئيسية.'),
+        conversationalReply: _t(settings, 
           'You can add live prayer countdown widgets to your Android Home Screen in two easy ways!\n\n'
           'Quick Method (Inside App):\n'
           '• Open Side Menu (☰) → tap the "+" button next to "Prayer Widgets".\n\n'
@@ -1543,7 +1697,7 @@ class OfflineAssistantService {
           'أضف ودجات الصلاة المباشرة بالضغط المطول على شاشتك الرئيسية واختيار ودجات سكر صلاة.',
         ),
         badgeText: 'Home Widget',
-        actionLabel: settings.translate('Open Settings', 'سیٹنگز کھولیں', 'سيٽنگس کوليو', 'فتح الإعدادات'),
+        actionLabel: _t(settings, 'Open Settings', 'سیٹنگز کھولیں', 'سيٽنگس کوليو', 'فتح الإعدادات'),
         routeName: 'settings',
         icon: Icons.widgets_rounded,
       );
@@ -1553,16 +1707,16 @@ class OfflineAssistantService {
     if (hasAny(['share', 'card', 'hd card', 'image', 'tasveer', 'whatsapp status', 'social media', 'کارڈ', 'شیئر', 'شيئر', 'مشاركة', 'تصویر', 'اسٹیٹس'])) {
       return AssistantResult(
         type: AssistantResultType.appFeatureGuide,
-        title: settings.translate('Branded Prayer & Jama\'at Cards', 'خوبصورت نماز و جماعت شیئرنگ کارڈز', 'نماز ۽ جماعت شيئرنگ ڪارڊس', 'بطاقات مشاركة المواقيت والجماعة'),
-        subtitle: settings.translate('Share daily timings on WhatsApp, Facebook, or save HD image.', 'واٹس ایپ اور سوشل میڈیا پر ایچ ڈی کارڈ شیئر کریں۔', 'واٽس ايپ تي خوبصورت ڪارڊ شيئر ڪريو.', 'مشاركة البطاقات الإسلامية عبر واتساب.'),
-        conversationalReply: settings.translate(
+        title: _t(settings, 'Branded Prayer & Jama\'at Cards', 'خوبصورت نماز و جماعت شیئرنگ کارڈز', 'نماز ۽ جماعت شيئرنگ ڪارڊس', 'بطاقات مشاركة المواقيت والجماعة'),
+        subtitle: _t(settings, 'Share daily timings on WhatsApp, Facebook, or save HD image.', 'واٹس ایپ اور سوشل میڈیا پر ایچ ڈی کارڈ شیئر کریں۔', 'واٽس ايپ تي خوبصورت ڪارڊ شيئر ڪريو.', 'مشاركة البطاقات الإسلامية عبر واتساب.'),
+        conversationalReply: _t(settings, 
           'You can generate and share high-resolution branded Islamic prayer cards for Sukkur timings or local mosque Jama\'at schedules! Just tap the Share icon located at the top of the Today screen or Monthly screen.',
           'آپ سکھر کے روزانہ اوقات یا مساجد کے اوقاتِ جماعت کا خوبصورت ڈیزائن شدہ ایچ ڈی کارڈ واٹس ایپ پر شیئر کر سکتے ہیں! ٹوڈے اسکرین یا ماہانہ اسکرین پر موجود "Share" بٹن پر ٹیپ کریں۔',
           'اڄ جي اسڪرين مان شيئر جو بٽڻ دٻائي خوبصورت ڪارڊ ڊائون لوڊ يا شيئر ڪريو.',
           'يمكنك مشاركة بطاقات المواقيت الإسلامية عالية الدقة بالضغط على أيقونة المشاركة في شاشة اليوم أو الجدول الشهري.',
         ),
         badgeText: 'Share Feature',
-        actionLabel: settings.translate('Go to Today (Share Card)', 'ٹوڈے اسکرین پر جائیں', 'اڄ جي اسڪرين کوليو', 'فتح شاشة اليوم'),
+        actionLabel: _t(settings, 'Go to Today (Share Card)', 'ٹوڈے اسکرین پر جائیں', 'اڄ جي اسڪرين کوليو', 'فتح شاشة اليوم'),
         targetTabIndex: 1,
         icon: Icons.share_rounded,
       );
@@ -1706,15 +1860,15 @@ class OfflineAssistantService {
     if (hasAny(['qibla', 'qbla', 'kibla', 'قبلہ', 'قبلو', 'القبلة', 'compass', 'kmps', 'kaaba', 'kaba', 'direction', 'سمت'])) {
       return AssistantResult(
         type: AssistantResultType.appNavigation,
-        title: settings.translate('Qibla Compass', 'قبلہ رخ کمپاس', 'قبلو ڏسڻ وارو ڪمپاس', 'بوصلة القبلة'),
-        subtitle: settings.translate('Accurate Kaaba direction with live sensor compass.', 'لائیو سنسر سے قبلہ رخ معلوم کریں۔', 'سنسر ذريعي قبلو ڏسو.', 'تحديد القبلة بالبوصلة المباشرة.'),
-        conversationalReply: settings.translate(
+        title: _t(settings, 'Qibla Compass', 'قبلہ رخ کمپاس', 'قبلو ڏسڻ وارو ڪمپاس', 'بوصلة القبلة'),
+        subtitle: _t(settings, 'Accurate Kaaba direction with live sensor compass.', 'لائیو سنسر سے قبلہ رخ معلوم کریں۔', 'سنسر ذريعي قبلو ڏسو.', 'تحديد القبلة بالبوصلة المباشرة.'),
+        conversationalReply: _t(settings, 
           'The real-time Qibla Compass is on the 8th tab in the bottom bar. It uses your device geomagnetic sensor to show the exact Kaaba direction anywhere in the world. Tap below to open.',
           'قبلہ رخ کمپاس نیچے بار میں 8 ویں نمبر پر ہے۔ یہ دنیا بھر میں کعبہ کی درست سمت اور فاصلہ دکھاتا ہے۔ کھولنے کے لیے نیچے دبائیں۔',
           'قبلي جو رخ معلوم ڪرڻ لاءِ هيٺين بٽڻ تي ٽيپ ڪريو.',
           'بوصلة القبلة الدقيقة متاحة في شريط التنقل السفلي. اضغط أدناه لفتحها.',
         ),
-        actionLabel: settings.translate('Open Qibla', 'قبلہ کھولیں', 'قبلو کوليو', 'فتح القبلة'),
+        actionLabel: _t(settings, 'Open Qibla', 'قبلہ کھولیں', 'قبلو کوليو', 'فتح القبلة'),
         targetTabIndex: 7,
         icon: Icons.explore_rounded,
       );
@@ -1892,15 +2046,15 @@ class OfflineAssistantService {
 
       return AssistantResult(
         type: AssistantResultType.appNavigation,
-        title: settings.translate('Digital Tasbeeh Counter', 'ڈیجیٹل تسبیح کاؤنٹر', 'ڊجيٽل تسبیح ڪائونٽر', 'مسبحة الكترونية'),
-        subtitle: settings.translate('Targets: None, 33, 100, 500, 1000 with sound & vibration.', 'اہداف: None, 33, 100, 500, 1000 مع آواز اور وائبریشن۔', 'آواز ۽ وائبريشن سان اذڪار ڳڻيو.', 'عداد التسبيح الرقمي مع الصوت والاهتزاز.'),
-        conversationalReply: settings.translate(
+        title: _t(settings, 'Digital Tasbeeh Counter', 'ڈیجیٹل تسبیح کاؤنٹر', 'ڊجيٽل تسبیح ڪائونٽر', 'مسبحة الكترونية'),
+        subtitle: _t(settings, 'Targets: None, 33, 100, 500, 1000 with sound & vibration.', 'اہداف: None, 33, 100, 500, 1000 مع آواز اور وائبریشن۔', 'آواز ۽ وائبريشن سان اذڪار ڳڻيو.', 'عداد التسبيح الرقمي مع الصوت والاهتزاز.'),
+        conversationalReply: _t(settings, 
           'The Digital Tasbeeh Counter is on the 7th tab. You can choose targets (None, 33 for Tasbeeh-e-Fatimah, 100, 500, or 1000), enable sound & vibration feedback, track completed cycles, and switch themes. Tap below to open.',
           'ڈیجیٹل تسبیح کاؤنٹر 7 ویں ٹیب پر موجود ہے۔ اس میں None، 33 (تسبیحِ فاطمہ)، 100، 500 اور 1000 کے اہداف، وائبریشن، آواز اور چکر (Cycles) کا شمار شامل ہے۔ کھولنے کے لیے نیچے دبائیں۔',
           'ڊجيٽل تسبیح ڪائونٽر 7 هين نمبر تي موجود آهي. ان ۾ 33، 100، 500 ۽ 1000 جا هدف شامل آهن.',
           'المسبحة الإلكترونية متاحة في علامة التبويب السابعة بأهداف (33، 100، 500، 1000 أو مفتوح). اضغط أدناه للبدء.',
         ),
-        actionLabel: settings.translate('Open Tasbeeh', 'تسبیح کھولیں', 'تسبیح کوليو', 'فتح التسبيح'),
+        actionLabel: _t(settings, 'Open Tasbeeh', 'تسبیح کھولیں', 'تسبیح کوليو', 'فتح التسبيح'),
         targetTabIndex: 6,
         icon: Icons.fingerprint_rounded,
       );
@@ -2021,32 +2175,32 @@ class OfflineAssistantService {
         if (manzilNum != null && manzilNum >= 1 && manzilNum <= 7) {
           final meta = manzilMeta[manzilNum]!;
           final page = manzilPages[manzilNum]!;
-          final title = settings.translate(meta[0], meta[1], meta[2], meta[3]);
+          final title = _t(settings, meta[0], meta[1], meta[2], meta[3]);
           return AssistantResult(
             type: AssistantResultType.appNavigation,
             routeName: 'munajat_manzil',
             bookPageNumber: page,
             bookTitle: title,
-            title: settings.translate(
+            title: _t(settings, 
               'Munajat-e-Maqbool — ${meta[0]}',
               'مناجاتِ مقبول — ${meta[1]}',
               'مناجات مقبول — ${meta[2]}',
               'المناجاة المقبولة — ${meta[3]}',
             ),
-            subtitle: settings.translate(
+            subtitle: _t(settings, 
               'Page $page • Daily accepted prayers by Hazrat Maulana Ashraf Ali Thanvi (RA).',
               'صفحہ $page • حضرت مولانا اشرف علی تھانوی رحمہ اللہ کی مرتب کردہ مسنون دعائیں۔',
               'صفحو $page • حضرت مولانا اشرف علي ٿانوي رحمه الله جون مسنون دعائون.',
               'صفحة $page • أدعية مأثورة يومية للشيخ أشرف علي التهانوي رحمه الله.',
             ),
-            conversationalReply: settings.translate(
+            conversationalReply: _t(settings, 
               '${meta[0]} (Page $page) of Munajat-e-Maqbool is ready to read. Tap below to open it directly in the reader:',
               'مناجاتِ مقبول کی ${meta[1]} (صفحہ $page) پڑھنے کے لیے تیار ہے۔ ریڈر میں کھولنے کے لیے نیچے بٹن دبائیں:',
               'مناجات مقبول جي ${meta[2]} تيار آهي. پڙهڻ لاءِ هيٺ بٽڻ دٻايو:',
               '${meta[3]} جاهز للقراءة في المناجاة المقبولة. اضغط أدناه لفتحه في القارئ:',
             ),
             badgeText: meta[0],
-            actionLabel: settings.translate('Open ${meta[0]}', '${meta[1]} کھولیں', '${meta[2]} کوليو', 'فتح ${meta[3]}'),
+            actionLabel: _t(settings, 'Open ${meta[0]}', '${meta[1]} کھولیں', '${meta[2]} کوليو', 'فتح ${meta[3]}'),
             targetTabIndex: 5,
             icon: Icons.auto_stories_rounded,
           );
@@ -2056,19 +2210,19 @@ class OfflineAssistantService {
         return AssistantResult(
           type: AssistantResultType.appNavigation,
           routeName: 'munajat_index',
-          title: settings.translate(
+          title: _t(settings, 
             'Munajat-e-Maqbool (7 Daily Manzils)',
             'مناجاتِ مقبول (7 روزانہ منازل)',
             'مناجات مقبول (7 منزلون)',
             'المناجاة المقبولة (7 منازل يومية)',
           ),
-          subtitle: settings.translate(
+          subtitle: _t(settings, 
             'Saturday to Friday daily Quranic & Prophetic prayers.',
             'ہفتہ تا جمعہ روزانہ کی مسنون دعائیں۔',
             'هفتي کان جمعي تائين روزاني دعائون.',
             'أدعية يومية من السبت إلى الجمعة.',
           ),
-          conversationalReply: settings.translate(
+          conversationalReply: _t(settings, 
             'Munajat-e-Maqbool (by Hazrat Maulana Ashraf Ali Thanvi RA) is divided into 7 daily Manzils:\n'
             '• 1st Manzil — Saturday\n• 2nd Manzil — Sunday\n• 3rd Manzil — Monday\n• 4th Manzil — Tuesday\n• 5th Manzil — Wednesday\n• 6th Manzil — Thursday\n• 7th Manzil — Friday\n\nTap below to open the 7-Manzil index:',
             'مناجاتِ مقبول (از حضرت مولانا اشرف علی تھانوی رحمہ اللہ) کو 7 روزانہ منازل میں تقسیم کیا گیا ہے:\n'
@@ -2077,7 +2231,7 @@ class OfflineAssistantService {
             'تنقسم المناجاة المقبولة إلى 7 منازل يومية من السبت إلى الجمعة. اضغط أدناه لفتح الفهرس.',
           ),
           badgeText: '7 Manzils',
-          actionLabel: settings.translate('Open Munajat Index', 'فہرست مناجات کھولیں', 'مناجات جي لسٽ کوليو', 'فتح فهرس المناجاة'),
+          actionLabel: _t(settings, 'Open Munajat Index', 'فہرست مناجات کھولیں', 'مناجات جي لسٽ کوليو', 'فتح فهرس المناجاة'),
           targetTabIndex: 5,
           icon: Icons.auto_stories_outlined,
         );
@@ -2115,32 +2269,33 @@ class OfflineAssistantService {
 
         if (topicNum != null && topicNum >= 1 && topicNum <= AhmiyatRamzanData.topics.length) {
           final topic = AhmiyatRamzanData.topics[topicNum - 1];
-          final topicTitle = topic.getTitle(settings.language);
+          final qLang = detectQueryLanguage(_currentQuery, settings: settings);
+          final topicTitle = topic.getTitle(qLang);
           return AssistantResult(
             type: AssistantResultType.appNavigation,
             routeName: 'ahmiyat_ramzan_topic',
             bookPageNumber: topic.page,
             bookTitle: topicTitle,
-            title: settings.translate(
+            title: _t(settings, 
               'Ahmiyat-e-Ramzan — Topic $topicNum',
               'اہمیتِ رمضان — باب $topicNum: $topicTitle',
               'اهميت رمضان — باب $topicNum: $topicTitle',
               'أهمية رمضان — الموضوع $topicNum',
             ),
-            subtitle: settings.translate(
+            subtitle: _t(settings, 
               'Page ${topic.page} • $topicTitle',
               'صفحہ ${topic.page} • $topicTitle',
               'صفحو ${topic.page} • $topicTitle',
               'صفحة ${topic.page} • $topicTitle',
             ),
-            conversationalReply: settings.translate(
+            conversationalReply: _t(settings, 
               'Topic $topicNum: "$topicTitle" (Page ${topic.page}) of Ahmiyat-e-Ramzan is ready to read. Tap below to open it directly in the reader:',
               'اہمیتِ رمضان کا باب $topicNum: "$topicTitle" (صفحہ ${topic.page}) پڑھنے کے لیے تیار ہے۔ ریڈر میں کھولنے کے لیے نیچے بٹن دبائیں:',
               'اهميت رمضان جو باب $topicNum: "$topicTitle" تيار آهي. پڙهڻ لاءِ هيٺ دٻايو:',
               'الموضوع $topicNum: "$topicTitle" جاهز للقراءة في كتاب أهمية رمضان. اضغط أدناه لفتحه في القارئ:',
             ),
             badgeText: 'Topic $topicNum',
-            actionLabel: settings.translate(
+            actionLabel: _t(settings, 
               'Open Chapter $topicNum',
               'باب $topicNum کھولیں',
               'باب $topicNum کوليو',
@@ -2155,26 +2310,26 @@ class OfflineAssistantService {
         return AssistantResult(
           type: AssistantResultType.appNavigation,
           routeName: 'ahmiyat_ramzan_index',
-          title: settings.translate(
+          title: _t(settings, 
             'Ahmiyat-e-Ramzan (Index)',
             'اہمیتِ رمضان (فہرست ابواب)',
             'اهميت رمضان (فهرست)',
             'أهمية رمضان (الفهرس)',
           ),
-          subtitle: settings.translate(
+          subtitle: _t(settings, 
             'Complete topics & rulings of Ramadan-ul-Mubarak.',
             'رمضان المبارک کے فضائل، احکام اور مسائل کی مکمل فہرست۔',
             'رمضان المبارڪ جي فضائل ۽ احڪام جي مڪمل فهرست.',
             'فهرس موضوعات وأحكام شهر رمضان المبارك.',
           ),
-          conversationalReply: settings.translate(
+          conversationalReply: _t(settings, 
             'Ahmiyat-e-Ramzan index contains all 14 chapters and topics of Ramadan rulings and virtues. Tap below to open the index:',
             'اہمیتِ رمضان کی فہرست 14 ابواب اور فضائل و مسائل پر مشتمل ہے۔ فہرست کھولنے کے لیے نیچے بٹن دبائیں:',
             'اهميت رمضان جي فھرست کولڻ لاءِ هيٺ ڏنل بٽڻ دٻايو:',
             'يحتوي فهرس كتاب أهمية رمضان على 14 موضوعاً وباباً. اضغط أدناه لفتح الفهرس:',
           ),
           badgeText: '14 Topics',
-          actionLabel: settings.translate(
+          actionLabel: _t(settings, 
             'Open Ahmiyat-e-Ramzan Index',
             'فہرست اہمیتِ رمضان کھولیں',
             'اهميت رمضان جي لسٽ کوليو',
@@ -2190,26 +2345,26 @@ class OfflineAssistantService {
         return AssistantResult(
           type: AssistantResultType.appNavigation,
           routeName: 'munajat_index',
-          title: settings.translate(
+          title: _t(settings, 
             'Munajat-e-Maqbool (7 Daily Manzils)',
             'مناجاتِ مقبول (7 روزانہ منازل)',
             'مناجات مقبول (7 منزلون)',
             'المناجاة المقبولة (7 منازل يومية)',
           ),
-          subtitle: settings.translate(
+          subtitle: _t(settings, 
             'Saturday to Friday daily Quranic & Prophetic prayers.',
             'ہفتہ تا جمعہ روزانہ کی مسنون دعائیں۔',
             'هفتي کان جمعي تائين روزاني دعائون.',
             'أدعية يومية من السبت إلى الجمعة.',
           ),
-          conversationalReply: settings.translate(
+          conversationalReply: _t(settings, 
             'Munajat-e-Maqbool index contains all 7 daily Manzils from Saturday to Friday. Tap below to open the Munajat index:',
             'مناجاتِ مقبول کی فہرست ہفتہ تا جمعہ تمام 7 روزانہ منازل پر مشتمل ہے۔ مناجات کی فہرست کھولنے کے لیے نیچے بٹن دبائیں:',
             'مناجات مقبول جي لسٽ ۾ 7 روزاني منزلون موجود آهن. فهرست کولڻ لاءِ هيٺ دٻايو:',
             'يحتوي فهرس المناجاة المقبولة على المنازل اليومية السبعة. اضغط أدناه لفتح الفهرس:',
           ),
           badgeText: '7 Manzils',
-          actionLabel: settings.translate('Open Munajat Index', 'فہرست مناجات کھولیں', 'مناجات جي لسٽ کوليو', 'فتح فهرس المناجاة'),
+          actionLabel: _t(settings, 'Open Munajat Index', 'فہرست مناجات کھولیں', 'مناجات جي لسٽ کوليو', 'فتح فهرس المناجاة'),
           targetTabIndex: 5,
           icon: Icons.auto_stories_outlined,
         );
@@ -2217,15 +2372,15 @@ class OfflineAssistantService {
 
       return AssistantResult(
         type: AssistantResultType.appNavigation,
-        title: settings.translate('Islamic Books & Reader', 'اسلامی کتب و مناجات', 'اسلامي ڪتاب ۽ مناجات', 'الكتب الإسلامية والمناجاة'),
-        subtitle: settings.translate('Read Ahmiyat-e-Ramzan & Munajat-e-Maqbool (7 Manzils).', 'اہمیتِ رمضان اور مناجاتِ مقبول (7 منازل) پڑھیں۔', 'اهميت رمضان ۽ مناجات مقبول پڙهو.', 'قراءة الكتب الإسلامية والمناجاة.'),
-        conversationalReply: settings.translate(
+        title: _t(settings, 'Islamic Books & Reader', 'اسلامی کتب و مناجات', 'اسلامي ڪتاب ۽ مناجات', 'الكتب الإسلامية والمناجاة'),
+        subtitle: _t(settings, 'Read Ahmiyat-e-Ramzan & Munajat-e-Maqbool (7 Manzils).', 'اہمیتِ رمضان اور مناجاتِ مقبول (7 منازل) پڑھیں۔', 'اهميت رمضان ۽ مناجات مقبول پڙهو.', 'قراءة الكتب الإسلامية والمناجاة.'),
+        conversationalReply: _t(settings, 
           'Read "Ahmiyat-e-Ramzan" (virtues & rulings of fasting by Hazrat Dr. Hafeezullah Sahib db) and "Munajat-e-Maqbool" (7 daily Manzils of accepted prayers from Saturday to Friday by Hazrat Maulana Ashraf Ali Thanvi ra) on the Books tab (6th tab). Tap below.',
           '"اہمیتِ رمضان" (فضائل و احکامِ روزہ از حضرت ڈاکٹر حفیظ اللہ صاحب دامت برکاتہم) اور "مناجاتِ مقبول" (ہفتہ تا جمعہ 7 روزانہ منازل از حضرت مولانا اشرف علی تھانوی رحمہ اللہ) کتب ٹیب میں موجود ہیں۔ پڑھنے کے لیے نیچے دیے گئے بٹن پر دبائیں۔',
           'ڪتاب ٽئب مان اهميت رمضان ۽ مناجات مقبول پڙهو.',
           'كتاب أهمية رمضان والمناجاة المقبولة (7 منازل يومية) متاحان في تبويب الكتب. اضغط أدناه للقراءة.',
         ),
-        actionLabel: settings.translate('Open Books', 'کتب کھولیں', 'ڪتاب کوليو', 'فتح الكتب'),
+        actionLabel: _t(settings, 'Open Books', 'کتب کھولیں', 'ڪتاب کوليو', 'فتح الكتب'),
         targetTabIndex: 5,
         icon: Icons.auto_stories_outlined,
       );
@@ -2235,15 +2390,15 @@ class OfflineAssistantService {
     if (hasAny(['near', 'closest', 'nearby', 'qareeb', 'qarib', 'pas', 'قریب', 'ويجهو', 'اقرب', 'map', 'نزدیک'])) {
       return AssistantResult(
         type: AssistantResultType.appNavigation,
-        title: settings.translate('Nearby Mosque Finder', 'قریبی مساجد کی تلاش', 'ويجهين مسجدن جي ڳولا', 'الباحث عن المساجد القريبة'),
-        subtitle: settings.translate('Find nearby mosques on Google Maps with walking distance.', 'گوگل میپس پر قریبی مساجد اور فاصلہ معلوم کریں۔', 'گوگل ميپس تي ويجهيون مسجدون ڳوليو.', 'العثور على أقرب المساجد على الخريطة.'),
-        conversationalReply: settings.translate(
+        title: _t(settings, 'Nearby Mosque Finder', 'قریبی مساجد کی تلاش', 'ويجهين مسجدن جي ڳولا', 'الباحث عن المساجد القريبة'),
+        subtitle: _t(settings, 'Find nearby mosques on Google Maps with walking distance.', 'گوگل میپس پر قریبی مساجد اور فاصلہ معلوم کریں۔', 'گوگل ميپس تي ويجهيون مسجدون ڳوليو.', 'العثور على أقرب المساجد على الخريطة.'),
+        conversationalReply: _t(settings, 
           'You can locate mosques nearby from your current GPS location, calculate walking or driving distance, and open Google Maps navigation. Tap below to open.',
           'اپنی موجودہ لوکیشن سے قریبی مساجد کا فاصلہ معلوم کرنے اور گوگل میپس پر راستہ دیکھنے کے لیے نیچے دبائیں۔',
           'پنهنجي ويجهو موجود مسجدن جو فاصلو معلوم ڪرڻ لاءِ هيٺ دٻايو.',
           'يمكنك العثور على أقرب المساجد مع المسافة بدقة. اضغط أدناه للبدء.',
         ),
-        actionLabel: settings.translate('Find Nearby Mosques', 'قریبی مساجد دیکھیں', 'ويجهيون مسجدون ڏسو', 'ابحث عن المساجد'),
+        actionLabel: _t(settings, 'Find Nearby Mosques', 'قریبی مساجد دیکھیں', 'ويجهيون مسجدون ڏسو', 'ابحث عن المساجد'),
         routeName: 'mosque_finder',
         icon: Icons.near_me_rounded,
       );
@@ -2253,15 +2408,15 @@ class OfflineAssistantService {
     if (hasAny(['world', 'world timing', 'any city', 'other city', 'change city', 'switch city', 'shahar', 'shehar', 'دنیا', 'دوسرا شہر', 'ورلڈ'])) {
       return AssistantResult(
         type: AssistantResultType.appFeatureGuide,
-        title: settings.translate('World Prayer Timings (235,000+ Cities)', 'دنیا بھر کی نمازیں (235,000+ شہر)', 'دنيا جي نمازون (235,000+ شهر)', 'مواقيت الصلاة لجميع مدن العالم'),
-        subtitle: settings.translate('Instant offline astronomical prayer times for any city worldwide.', 'دنیا کے کسی بھی شہر کے اوقاتِ نماز بنا انٹرنیٹ کے دیکھیں۔', 'دنيا جي ڪنهن به شهر جا نماز وقت ڏسو.', 'مواقيت الصلاة الدقيقة لأكثر من 235 ألف مدينة.'),
-        conversationalReply: settings.translate(
+        title: _t(settings, 'World Prayer Timings (235,000+ Cities)', 'دنیا بھر کی نمازیں (235,000+ شہر)', 'دنيا جي نمازون (235,000+ شهر)', 'مواقيت الصلاة لجميع مدن العالم'),
+        subtitle: _t(settings, 'Instant offline astronomical prayer times for any city worldwide.', 'دنیا کے کسی بھی شہر کے اوقاتِ نماز بنا انٹرنیٹ کے دیکھیں۔', 'دنيا جي ڪنهن به شهر جا نماز وقت ڏسو.', 'مواقيت الصلاة الدقيقة لأكثر من 235 ألف مدينة.'),
+        conversationalReply: _t(settings, 
           'Sukkur Salah includes an offline database of over 235,000 world cities! You can switch from Sukkur Jantri mode to any world city (Karachi, Lahore, Islamabad, Makkah, Madinah, London, Dubai, etc.) with astronomical calculation (Hanafi & Shafi\'i). Tap below to search any city.',
           'ایپ میں دنیا بھر کے 235,000 سے زائد شہروں کا مکمل آف لائن ڈیٹا موجود ہے! آپ سکھر جنتری سے کسی بھی دنیا کے شہر (کراچی، لاہور، اسلام آباد، مکہ، مدینہ، لندن، دبئی وغیرہ) پر باآسانی سوئچ کر سکتے ہیں۔ شہر تلاش کرنے کے لیے نیچے دبائیں۔',
           'دنيا جي ڪنهن به شهر جي نماز جا وقت ڏسڻ لاءِ هيٺ دٻايو.',
           'يتضمن التطبيق مواقيت الصلاة لأكثر من 235 ألف مدينة حول العالم دون إنترنت. اضغط أدناه للبحث.',
         ),
-        actionLabel: settings.translate('Search World Cities', 'شہر تلاش کریں', 'شهر ڳوليو', 'البحث عن مدينة'),
+        actionLabel: _t(settings, 'Search World Cities', 'شہر تلاش کریں', 'شهر ڳوليو', 'البحث عن مدينة'),
         routeName: 'city_search',
         icon: Icons.public_rounded,
       );
@@ -2299,19 +2454,19 @@ class OfflineAssistantService {
 
       return AssistantResult(
         type: AssistantResultType.appNavigation,
-        title: settings.translate(
+        title: _t(settings, 
           'Sukkur Jantri — $monthName',
           'سکھر جنتری — $monthName',
           'سکر جنتري — $monthName',
           'تقويم سكر — $monthName',
         ),
-        subtitle: settings.translate(
+        subtitle: _t(settings, 
           'Full $daysInMonth-day official Sukkur Jantri by Hazrat Dr. Hafeezullah Sahib.',
           'حضرت ڈاکٹر حفیظ اللہ صاحب کی مستند $daysInMonth روزہ سکھر جنتری۔',
           'حضرت ڊاڪٽر حفيظ الله صاحب جي مستند جنتري.',
           'التقويم الشهري المعتمد لسكر.',
         ),
-        conversationalReply: settings.translate(
+        conversationalReply: _t(settings, 
           replyEn,
           replyUr,
           'سڄي مهيني ($monthName) جو شيڊيول ڏسڻ لاءِ هيٺ ڏنل بٽڻ دٻايو.',
@@ -2332,7 +2487,7 @@ class OfflineAssistantService {
               }
             : null,
         badgeText: monthName,
-        actionLabel: settings.translate('Open Monthly Schedule', 'ماہانہ شیڈیول کھولیں', 'مهينووار شيڊيول کوليو', 'فتح الجدول الشهري'),
+        actionLabel: _t(settings, 'Open Monthly Schedule', 'ماہانہ شیڈیول کھولیں', 'مهينووار شيڊيول کوليو', 'فتح الجدول الشهري'),
         targetTabIndex: 2,
         icon: Icons.view_list_rounded,
       );
@@ -2518,6 +2673,83 @@ class OfflineAssistantService {
       );
     }
 
+    // 20b2. Download / Install App from Google Play Store
+    if (hasAny([
+      'download', 'install', 'get app', 'where to download', 'where to install',
+      'where can i download', 'where can i install', 'where can we download',
+      'how to download', 'how to install', 'download app', 'install app',
+      'download sukkur salah', 'install sukkur salah', 'where to get', 'where can i get',
+      'kahan se download', 'kahan se install', 'kahan se milegi', 'kahan se milega',
+      'kaise download', 'kaise install', 'play store link', 'download link', 'install link', 'playstore link',
+      'ڈاؤن لوڈ', 'انسٹال', 'کہاں سے ملے گی', 'کہاں سے ملے گا', 'کیسے ڈاؤن لوڈ', 'کہاں سے ڈاؤن لوڈ', 'کیسے انسٹال', 'کہاں سے انسٹال', 'ڈاؤنلوڈ',
+      'ڊائون لوڊ', 'ڊائونلوڊ', 'انسٽال', 'ڪٿان ملندي', 'ڪٿان ملندو', 'ڪيئن ڊائون لوڊ', 'ڪٿان ڊائون لوڊ', 'ڪيئن انسٽال', 'ڪٿان انسٽال',
+      'تنزيل', 'تحميل', 'تثبيت', 'من أين أحمل', 'من أين أنزل', 'كيفية تنزيل', 'تنزيل التطبيق', 'تحميل التطبيق', 'تثبيت التطبيق',
+      'دانلود', 'نصب', 'از کجا دانلود کنم', 'چگونه نصب کنم', 'دانلود برنامه', 'نصب برنامه',
+      'डाउनलोड', 'इंस्टॉल', 'कहाँ से डाउनलोड', 'कैसे डाउनलोड', 'कहाँ से इंस्टॉल', 'कैसे इंस्टॉल',
+      'ডাউনলোড', 'ইনস্টল', 'কোথা থেকে ডাউনলোড', 'কীভাবে ডাউনলোড', 'কীভাবে ইনস্টল',
+      'indir', 'yükle', 'nereden indirilir', 'nasıl indirilir', 'nasıl yüklenir', 'uygulamayı indir',
+      'unduh', 'instal', 'di mana mengunduh', 'cara mengunduh', 'cara menginstal', 'unduh aplikasi', 'instal aplikasi',
+      'télécharger', 'installer', 'où télécharger', 'comment télécharger', 'comment installer', 'télécharger l\'application',
+    ])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Download & Install Sukkur Salah',
+          ur: 'سکھر صلاۃ ڈاؤن لوڈ اور انسٹال کریں',
+          sd: 'سکر صلاۃ ڊائون لوڊ ۽ انسٽال ڪريو',
+          ar: 'تنزيل وتثبيت سكر صلاة',
+          bn: 'সুক্কুর সালাহ ডাউনলোড ও ইনস্টল করুন',
+          id: 'Unduh & Instal Sukkur Salah',
+          tr: 'Sukkur Salah İndir ve Yükle',
+          fr: 'Télécharger & Installer Sukkur Salah',
+          hi: 'सुक्कुर सलाह डाउनलोड और इंस्टॉल करें',
+          fa: 'دانلود و نصب سکر صلاة',
+          roman: 'Sukkur Salah Download & Install Karein',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Available on Google Play Store for Android.',
+          ur: 'اینڈرائیڈ کے لیے گوگل پلے اسٹور پر دستیاب ہے۔',
+          sd: 'اينڊرائيڊ لاءِ گوگل پلي اسٽور تي دستياب آهي.',
+          ar: 'متوفر على متجر جوجل بلاي لأجهزة أندرويد.',
+          bn: 'অ্যান্ড্রয়েডের জন্য গুগল প্লে স্টোরে উপলব্ধ।',
+          id: 'Tersedia di Google Play Store untuk Android.',
+          tr: 'Android için Google Play Store\'da mevcuttur.',
+          fr: 'Disponible sur Google Play Store pour Android.',
+          hi: 'एंड्रॉइड के लिए गूगल प्ले स्टोर पर उपलब्ध है।',
+          fa: 'در دسترس در گوگل پلی استور برای اندروید.',
+          roman: 'Android ke liye Google Play Store par dastiyab hai.',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'You can download and install the Sukkur Salah app directly from the Google Play Store. Simply search for "Sukkur Salah" on the Google Play Store or tap the button below to open the official Play Store page.',
+          ur: 'آپ سکھر صلاۃ (Sukkur Salah) ایپ کو گوگل پلے اسٹور (Google Play Store) سے باآسانی ڈاؤن لوڈ اور انسٹال کر سکتے ہیں۔ پلے اسٹور پر "Sukkur Salah" تلاش کریں یا نیچے دیے گئے بٹن پر کلک کریں۔',
+          sd: 'توهان سکر صلاۃ (Sukkur Salah) ايپ گوگل پلي اسٽور (Google Play Store) تان آسانيءَ سان ڊائون لوڊ ۽ انسٽال ڪري سگهو ٿا. پلي اسٽور تي "Sukkur Salah" ڳوليو يا هيٺ ڏنل بٽڻ تي ٽيپ ڪريو.',
+          ar: 'يمكنك تنزيل وتثبيت تطبيق سكر صلاة (Sukkur Salah) مباشرة من متجر جوجل بلاي (Google Play Store). ابحث عن "Sukkur Salah" في متجر جوجل بلاي أو اضغط على الزر أدناه.',
+          bn: 'আপনি গুগল প্লে স্টোর (Google Play Store) থেকে খুব সহজেই সুক্কুর সালাহ (Sukkur Salah) অ্যাপটি ডাউনলোড এবং ইনস্টল করতে পারেন। প্লে স্টোরে "Sukkur Salah" লিখে অনুসন্ধান করুন অথবা নিচের বোতামে চাপ দিন।',
+          id: 'Anda dapat mengunduh dan menginstal aplikasi Sukkur Salah langsung dari Google Play Store. Cukup cari "Sukkur Salah" di Google Play Store atau ketuk tombol di bawah.',
+          tr: 'Sukkur Salah uygulamasını Google Play Store\'dan kolayca indirip yükleyebilirsiniz. Google Play Store\'da "Sukkur Salah" araması yapın veya aşağıdaki butona dokunun.',
+          fr: 'Vous pouvez télécharger et installer l\'application Sukkur Salah directement depuis le Google Play Store. Recherchez simplement "Sukkur Salah" sur le Google Play Store ou appuyez sur le bouton ci-dessous.',
+          hi: 'आप सुक्कुर सलाह (Sukkur Salah) ऐप को گوگل پلے اسٹور (Google Play Store) से आसानी से डाउनलोड और इंस्टॉल कर सकते हैं। प्ले स्टोर पर "Sukkur Salah" खोजें या नीचे दिए गए बटन पर टैप करें।',
+          fa: 'شما می‌توانید برنامه سکر صلاة (Sukkur Salah) را به راحتی از گوگل پلی استور (Google Play Store) دانلود و نصب کنید. کافیست عبارت "Sukkur Salah" را در گوگل پلی جستجو کنید یا دکمه زیر را لمس نمایید.',
+          roman: 'Aap Sukkur Salah app ko Google Play Store se ba-asani download aur install kar sakte hain. Google Play Store par "Sukkur Salah" search karein ya neeche diye gaye button par tap karein.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'Open Google Play Store',
+          ur: 'گوگل پلے اسٹور کھولیں',
+          sd: 'گوگل پلي اسٽور کوليو',
+          ar: 'فتح متجر جوجل بلاي',
+          bn: 'গুগল প্লে স্টোর খুলুন',
+          id: 'Buka Google Play Store',
+          tr: 'Google Play Store\'u Aç',
+          fr: 'Ouvrir Google Play Store',
+          hi: 'गूगल प्ले स्टोर खोलें',
+          fa: 'باز کردن گوگل پلی استور',
+          roman: 'Google Play Store Kholein',
+        ),
+        routeName: 'play_store',
+        icon: Icons.shop_rounded,
+      );
+    }
+
     // 20c. Rate the App
     if (hasAny(['rate', 'rating', 'review', 'play store', '5 star', 'ریٹنگ', 'تقييم', 'değerlendir'])) {
       return AssistantResult(
@@ -2595,7 +2827,7 @@ class OfflineAssistantService {
     }
 
     // 20e. Current App Version
-    if (hasAny(['version', 'current version', 'app version', '1.5.2', 'ورژن', 'الإصدار', 'sürüm'])) {
+    if (hasAny(['version', 'current version', 'app version', '1.5.4', '1.5.3', 'ورژن', 'الإصدار', 'sürüm'])) {
       return AssistantResult(
         type: AssistantResultType.appFeatureGuide,
         title: _l10n(settings,
@@ -2611,8 +2843,8 @@ class OfflineAssistantService {
           ar: 'تحقق من رقم الإصدار أسفل القائمة الجانبية.',
         ),
         conversationalReply: _l10n(settings,
-          en: 'You can see your installed Sukkur Salah version (e.g. Current version 1.5.2) at the very bottom of the Side Menu (☰). Tap "Check for Update" just above it to verify you have the latest release.',
-          ur: 'آپ سائیڈ مینو (☰) کے بالکل نیچے اپنا انسٹال شدہ ورژن (مثلاً Current version 1.5.2) دیکھ سکتے ہیں، اور اسی مینو میں "Check for Update" سے نیا ورژن چیک کر سکتے ہیں۔',
+          en: 'You can see your installed Sukkur Salah version (e.g. Current version 1.5.4) at the very bottom of the Side Menu (☰). Tap "Check for Update" just above it to verify you have the latest release.',
+          ur: 'آپ سائیڈ مینو (☰) کے بالکل نیچے اپنا انسٹال شدہ ورژن (مثلاً Current version 1.5.4) دیکھ سکتے ہیں، اور اسی مینو میں "Check for Update" سے نیا ورژن چیک کر سکتے ہیں۔',
           sd: 'سائيڊ مينيو (☰) جي بلڪل هيٺيان اوهان ايپ جو ورجن ڏسي سگهو ٿا.',
           ar: 'يمكنك رؤية رقم إصدار التطبيق الحالي في أسفل القائمة الجانبية (☰).',
         ),
@@ -2626,9 +2858,9 @@ class OfflineAssistantService {
     if (hasAny(['language', 'زبان', 'ٻولي', 'لغة', 'menu', 'drawer', 'option', 'feature', 'kahan h', 'kahan hai', 'kidhar h', 'side bar', 'مینو', 'ترتیبات', 'آپشن'])) {
       return AssistantResult(
         type: AssistantResultType.appFeatureGuide,
-        title: settings.translate('App Settings & Navigation Drawer', 'ایپ ترتیبات و سائیڈ مینو', 'ايپ سيٽنگس ۽ سائيڊ مينيو', 'إعدادات التطبيق والقائمة الجانبية'),
-        subtitle: settings.translate('Language selector (10 languages), theme colors, and full options.', '10 زبانیں، تھیم کلرز، اور تمام اختیارات تک رسائی۔', '10 ٻوليون ۽ سموريون سيٽنگس.', 'تغيير اللغة، وتخصيص التطبيق.'),
-        conversationalReply: settings.translate(
+        title: _t(settings, 'App Settings & Navigation Drawer', 'ایپ ترتیبات و سائیڈ مینو', 'ايپ سيٽنگس ۽ سائيڊ مينيو', 'إعدادات التطبيق والقائمة الجانبية'),
+        subtitle: _t(settings, 'Language selector (10 languages), theme colors, and full options.', '10 زبانیں، تھیم کلرز، اور تمام اختیارات تک رسائی۔', '10 ٻوليون ۽ سموريون سيٽنگس.', 'تغيير اللغة، وتخصيص التطبيق.'),
+        conversationalReply: _t(settings, 
           'Tap the top-left menu icon (☰) to open the Side Menu. Here you can access:\n'
           '• Prayer Alerts & Live Lockscreen Countdown\n'
           '• Language (10 languages) & Dark Mode (Auto/On/Off)\n'
@@ -2642,7 +2874,7 @@ class OfflineAssistantService {
           'سائيڊ مينيو مان ٻولي، ڊارڪ موڊ، وجيٽس، سيٽنگس، هدايتون ۽ رابطي جا آپشن کوليو.',
           'افتح القائمة الجانبية (☰) للوصول إلى تنبيهات الصلاة، اللغات العشر، الوضع الداكن، الودجات، الإعدادات، فحص التنبيهات، التحديثات، ودعوة الأصدقاء.',
         ),
-        actionLabel: settings.translate('Open Side Menu', 'سائیڈ مینو کھولیں', 'مينيو کوليو', 'فتح القائمة'),
+        actionLabel: _t(settings, 'Open Side Menu', 'سائیڈ مینو کھولیں', 'مينيو کوليو', 'فتح القائمة'),
         routeName: 'drawer',
         icon: Icons.menu_rounded,
       );
@@ -2959,26 +3191,27 @@ class OfflineAssistantService {
         q.contains('تاریخ امروز');
 
     if (isHijriDateQuery) {
+      final qLang = detectQueryLanguage(_currentQuery, settings: settings);
       final hijriFormatted = HijriConverter.todayHijri(
-        language: settings.language,
+        language: qLang,
         adjustment: settings.hijriAdjustment,
       );
       return AssistantResult(
         type: AssistantResultType.hijriEvent,
         title: hijriFormatted,
-        subtitle: settings.translate(
+        subtitle: _t(settings, 
           'Hijri date changes automatically after Maghrib (Sunset).',
           'قمری تاریخ ہر روز مغرب (غروب آفتاب) کے بعد تبدیل ہوتی ہے۔',
           'قمري تاريخ هر روز مغرب (سج لٿي) کان پوءِ بدلبندي آهي.',
           'يتغير التاريخ الهجري تلقائياً بعد غروب الشمس (المغرب).',
         ),
-        conversationalReply: settings.translate(
+        conversationalReply: _t(settings, 
           'Today\'s Islamic (Hijri) date is: $hijriFormatted. (Note: Hijri date updates every evening after Maghrib).',
           'آج کی اسلامی (قمری) تاریخ: $hijriFormatted ہے۔ (یاد رہے کہ اسلامی تاریخ ہر شام مغرب کے بعد تبدیل ہوتی ہے)۔',
           'اڄ جي اسلامي تاريخ: $hijriFormatted آهي.',
           'التاريخ الهجري اليوم هو: $hijriFormatted. (يتغير التاريخ الهجري بعد صلاة المغرب).',
         ),
-        badgeText: settings.translate('Hijri Calendar', 'ہجری کیلنڈر', 'هجري ڪئلينڊر', 'التقويم الهجري'),
+        badgeText: _t(settings, 'Hijri Calendar', 'ہجری کیلنڈر', 'هجري ڪئلينڊر', 'التقويم الهجري'),
         icon: Icons.nightlight_round,
       );
     }
@@ -3148,25 +3381,25 @@ class OfflineAssistantService {
     if (hasQuranWord && (isReadIntent || q.contains('15') || q.contains('16') || q.contains('mushaf') || q.contains('مصحف'))) {
       return AssistantResult(
         type: AssistantResultType.quranSurah,
-        title: settings.translate(
+        title: _t(settings, 
           'Holy Quran (Mushaf)',
           'قرآن مجید (مصحف)',
           'قرآن مجيد (مصحف)',
           'القرآن الكريم (المصحف)',
         ),
-        subtitle: settings.translate(
+        subtitle: _t(settings, 
           'Select 15-Line or 16-Line Mushaf to open',
           'پڑھنے کے لیے 15 سطری یا 16 سطری مصحف کا انتخاب کریں',
           'پڙهڻ لاءِ 15 سٽي يا 16 سٽي مصحف چونڊيو',
           'اختر مصحف 15 سطر أو 16 سطر للمتابعة',
         ),
-        conversationalReply: settings.translate(
+        conversationalReply: _t(settings, 
           'You can read the Holy Quran in both 15-Line and 16-Line Mushaf editions with auto-resume. Select your preferred edition below:',
           'آپ قرآن مجید 15 سطری اور 16 سطری دونوں مصحف میں پڑھ سکتے ہیں۔ اپنی پسند کا مصحف منتخب کریں:',
           'توهان قرآن مجيد 15 سٽي يا 16 سٽي مصحف ۾ پڙهي سگهو ٿا. پنهنجو پسنديده مصحف چونڊيو:',
           'يمكنك قراءة القرآن الكريم بمصحف 15 سطر أو 16 سطر مع الحفظ التلقائي. اختر الطبعة المفضلة أدناه:',
         ),
-        actionLabel: settings.translate('Read Quran', 'قرآن پڑھیں', 'قرآن پڙهو', 'قراءة القرآن'),
+        actionLabel: _t(settings, 'Read Quran', 'قرآن پڑھیں', 'قرآن پڙهو', 'قراءة القرآن'),
         targetTabIndex: 4,
         icon: Icons.menu_book_rounded,
       );
@@ -3183,13 +3416,13 @@ class OfflineAssistantService {
       quranSurahNumber: s.number,
       title: title,
       subtitle: desc,
-      conversationalReply: settings.translate(
+      conversationalReply: _t(settings, 
         'Surah $title ($desc). Select 15-Line or 16-Line Mushaf to open:',
         'سورۃ $title ($desc)۔ کھولنے کے لیے 15 سطری یا 16 سطری مصحف منتخب کریں:',
         'سورت $title ($desc)۔ کولڻ لاءِ 15 سٽي يا 16 سٽي مصحف چونڊيو:',
         'سورة $title ($desc). اختر مصحف 15 سطر أو 16 سطر للمتابعة:',
       ),
-      actionLabel: settings.translate('Read Surah', 'سورۃ پڑھیں', 'سورت پڙهو', 'قراءة السورة'),
+      actionLabel: _t(settings, 'Read Surah', 'سورۃ پڑھیں', 'سورت پڙهو', 'قراءة السورة'),
       targetTabIndex: 4,
       icon: Icons.menu_book_rounded,
     );
@@ -3197,10 +3430,10 @@ class OfflineAssistantService {
 
   AssistantResult _buildParahResult(int parahNum, SettingsProvider settings) {
     final p = QuranData.parahs[parahNum - 1];
-    final parahWord = settings.translate('Parah', 'پارہ', 'پارو', 'جزء');
-    final nameLocal = settings.translate(p.english, p.urdu, p.sindhi, p.arabic);
+    final parahWord = _t(settings, 'Parah', 'پارہ', 'پارو', 'جزء');
+    final nameLocal = _t(settings, p.english, p.urdu, p.sindhi, p.arabic);
     final title = '$parahWord $parahNum: ${p.arabic} ($nameLocal)';
-    final subtitle = settings.translate(
+    final subtitle = _t(settings, 
       'Select 15-Line or 16-Line Mushaf to open',
       'پڑھنے کے لیے 15 سطری یا 16 سطری مصحف کا انتخاب کریں',
       'پڙهڻ لاءِ 15 سٽي يا 16 سٽي مصحف چونڊيو',
@@ -3211,13 +3444,13 @@ class OfflineAssistantService {
       quranParahNumber: parahNum,
       title: title,
       subtitle: subtitle,
-      conversationalReply: settings.translate(
+      conversationalReply: _t(settings, 
         '$title is ready to read. Select 15-Line or 16-Line Mushaf to open:',
         '$title موجود ہے۔ پڑھنے کے لیے 15 سطری یا 16 سطری مصحف کا انتخاب کریں:',
         '$title موجود آهي. کولڻ لاءِ 15 سٽي يا 16 سٽي مصحف چونڊيو:',
         '$title جاهز للقراءة. اختر مصحف 15 سطر أو 16 سطر للفتح:',
       ),
-      actionLabel: settings.translate('Read Parah', 'پارہ پڑھیں', 'پارو پڙهو', 'قراءة الجزء'),
+      actionLabel: _t(settings, 'Read Parah', 'پارہ پڑھیں', 'پارو پڙهو', 'قراءة الجزء'),
       targetTabIndex: 4,
       icon: Icons.menu_book_rounded,
     );
@@ -3491,9 +3724,9 @@ class OfflineAssistantService {
         final diffStr = hours > 0 ? '$hours hr $minutes min' : '$minutes minutes';
         return AssistantResult(
           type: AssistantResultType.countdown,
-          title: settings.translate('Iftar / Maghrib in Sukkur', 'سکھر میں افطار و مغرب', 'سکر ۾ افطاري ۽ مغرب', 'الإفطار والمغرب في سكر'),
+          title: _t(settings, 'Iftar / Maghrib in Sukkur', 'سکھر میں افطار و مغرب', 'سکر ۾ افطاري ۽ مغرب', 'الإفطار والمغرب في سكر'),
           subtitle: 'Today at ${sukkurTiming.maghrib} PM • Remaining: $diffStr',
-          conversationalReply: settings.translate(
+          conversationalReply: _t(settings, 
             'Today in Sukkur, Iftar / Maghrib is at ${sukkurTiming.maghrib} PM. Remaining time: $diffStr.',
             'آج سکھر کی جنتری کے مطابق افطار و مغرب کا وقت شام ${sukkurTiming.maghrib} بجے ہے۔ افطار میں $diffStr باقی ہیں۔',
             'اڄ سکر ۾ افطاري شام ${sukkurTiming.maghrib} وڳي آهي. باقي وقت: $diffStr.',
@@ -3529,9 +3762,9 @@ class OfflineAssistantService {
         final diffStr = hours > 0 ? '$hours hr $minutes min' : '$minutes min';
         return AssistantResult(
           type: AssistantResultType.countdown,
-          title: settings.translate('Next Prayer: ${p['name']}', 'اگلی نماز: ${p['nameUr']}', 'ايندڙ نماز: ${p['nameUr']}', 'الصلاة القادمة: ${p['name']}'),
+          title: _t(settings, 'Next Prayer: ${p['name']}', 'اگلی نماز: ${p['nameUr']}', 'ايندڙ نماز: ${p['nameUr']}', 'الصلاة القادمة: ${p['name']}'),
           subtitle: 'At ${p['time']} ${p['isPM'] == true ? "PM" : "AM"} • Remaining: $diffStr',
-          conversationalReply: settings.translate(
+          conversationalReply: _t(settings, 
             'The next prayer in Sukkur is ${p['name']} at ${p['time']} ${p['isPM'] == true ? "PM" : "AM"}. Time remaining: $diffStr.',
             'سکھر میں اگلی نماز ${p['nameUr']} ہے جو ${p['time']} بجے شروع ہوگی۔ باقی وقت: $diffStr ہے۔',
             'سکر ۾ ايندڙ نماز جو وقت ${p['time']} آهي. باقي وقت: $diffStr.',
@@ -3609,8 +3842,34 @@ class OfflineAssistantService {
             title: '${city.name}, ${city.countryName}',
             subtitle: 'Astronomical prayer calculation for ${city.name}',
             conversationalReply: highlightedTime != null
-                ? '${city.name} me aaj ${prayerTarget!.toUpperCase()} ka waqt $highlightedTime par hai.'
-                : '${city.name} ke aaj ke auqat-e-namaz darj zail hain:',
+                ? _l10n(
+                    settings,
+                    en: 'In ${city.name}, today\'s ${prayerTarget!.toUpperCase()} prayer time is at $highlightedTime.',
+                    ur: '${city.name} میں آج ${prayerTarget!.toUpperCase()} کا وقت $highlightedTime پر ہے۔',
+                    sd: '${city.name} ۾ اڄ ${prayerTarget!.toUpperCase()} جو وقت $highlightedTime تي آهي.',
+                    ar: 'في ${city.name}، موعد صلاة ${prayerTarget!.toUpperCase()} اليوم في تمام $highlightedTime.',
+                    bn: '${city.name} এ আজকের ${prayerTarget!.toUpperCase()} নামাজের সময় $highlightedTime এ।',
+                    id: 'Di ${city.name}, jadwal salat ${prayerTarget!.toUpperCase()} hari ini adalah pukul $highlightedTime.',
+                    tr: '${city.name} için bugünkü ${prayerTarget!.toUpperCase()} namaz vakti $highlightedTime.',
+                    fr: 'À ${city.name}, l\'heure de prière du ${prayerTarget!.toUpperCase()} aujourd\'hui est à $highlightedTime.',
+                    hi: '${city.name} में आज ${prayerTarget!.toUpperCase()} का समय $highlightedTime पर है।',
+                    fa: 'در ${city.name}، وقت نماز ${prayerTarget!.toUpperCase()} امروز ساعت $highlightedTime است.',
+                    roman: '${city.name} me aaj ${prayerTarget!.toUpperCase()} ka waqt $highlightedTime par hai.',
+                  )
+                : _l10n(
+                    settings,
+                    en: 'Here are today\'s calculated prayer timings for ${city.name}:',
+                    ur: '${city.name} کے آج کے اوقاتِ نماز درج ذیل ہیں:',
+                    sd: '${city.name} جا اڄوڪا نماز جا وقت هيٺ ڏنل آهن:',
+                    ar: 'إليك مواقيت الصلاة المحسوبة لليوم في ${city.name}:',
+                    bn: '${city.name} এর আজকের নামাজের সময়সূচি:',
+                    id: 'Berikut jadwal salat hari ini untuk ${city.name}:',
+                    tr: '${city.name} için bugünün namaz vakitleri:',
+                    fr: 'Voici les horaires de prière d\'aujourd\'hui pour ${city.name} :',
+                    hi: '${city.name} के आज के नमाज़ के समय:',
+                    fa: 'اوقات محاسبه‌شده نماز امروز برای ${city.name}:',
+                    roman: '${city.name} ke aaj ke auqat-e-namaz darj zail hain:',
+                  ),
             badgeText: 'World Timings',
             highlightedPrayer: prayerTarget,
             highlightedTime: highlightedTime,
@@ -3710,8 +3969,34 @@ class OfflineAssistantService {
     final dateFormatted = DateFormat('dd MMMM yyyy').format(date);
 
     final reply = highlightedTime != null
-        ? 'Aaj Sukkur Jantri ke mutabiq $prayerNameDisplay ka waqt $highlightedTime par hai.'
-        : 'Aaj ($dateFormatted) ke liye official Sukkur Jantri ke tamaam auqat darj zail hain:';
+        ? _l10n(
+            settings,
+            en: 'According to today\'s Sukkur Jantri, $prayerNameDisplay time is at $highlightedTime.',
+            ur: 'آج سکھر جنتری کے مطابق $prayerNameDisplay کا وقت $highlightedTime پر ہے۔',
+            sd: 'اڄوڪي سکر جنتري موجب $prayerNameDisplay جو وقت $highlightedTime تي آهي.',
+            ar: 'وفقاً لتقويم سكر اليوم، فإن موعد $prayerNameDisplay هو $highlightedTime.',
+            bn: 'আজকের সুক্কুর জান্ত্রী অনুযায়ী, $prayerNameDisplay এর সময় $highlightedTime এ।',
+            id: 'Menurut Jadwal Sukkur Jantri hari ini, waktu $prayerNameDisplay adalah $highlightedTime.',
+            tr: 'Bugünkü Sukkur Takvimine göre, $prayerNameDisplay vakti $highlightedTime.',
+            fr: 'Selon le calendrier de Sukkur d\'aujourd\'hui, l\'heure de $prayerNameDisplay est à $highlightedTime.',
+            hi: 'आज की सुक्कुर जंत्री के अनुसार, $prayerNameDisplay का समय $highlightedTime पर है।',
+            fa: 'طبق تقویم امروز سکر، زمان $prayerNameDisplay ساعت $highlightedTime است.',
+            roman: 'Aaj Sukkur Jantri ke mutabiq $prayerNameDisplay ka waqt $highlightedTime par hai.',
+          )
+        : _l10n(
+            settings,
+            en: 'Here are all official Sukkur Jantri prayer timings for today ($dateFormatted):',
+            ur: 'آج ($dateFormatted) کے لیے سکھر جنتری کے تمام اوقاتِ نماز درج ذیل ہیں:',
+            sd: 'اڄ ($dateFormatted) لاءِ سکر جنتري جا سمورا نماز جا وقت هيٺ ڏنل آهن:',
+            ar: 'إليك جميع مواقيت الصلاة لليوم ($dateFormatted) حسب تقويم سكر:',
+            bn: 'আজকের ($dateFormatted) জন্য সুক্কুর জান্ত্রীর সকল নামাজের সময়সূচি:',
+            id: 'Berikut semua jadwal salat resmi Sukkur Jantri untuk hari ini ($dateFormatted):',
+            tr: 'Bugün ($dateFormatted) için resmi Sukkur Takvimi namaz vakitleri:',
+            fr: 'Voici tous les horaires officiels de prière de Sukkur pour aujourd\'hui ($dateFormatted) :',
+            hi: 'आज ($dateFormatted) के लिए आधिकारिक सुक्कुर जंत्री के सभी नमाज़ के समय:',
+            fa: 'تمام اوقات رسمی نماز امروز ($dateFormatted) بر اساس تقویم سکر:',
+            roman: 'Aaj ($dateFormatted) ke liye official Sukkur Jantri ke tamaam auqat darj zail hain:',
+          );
 
     return AssistantResult(
       type: AssistantResultType.sukkurJantri,

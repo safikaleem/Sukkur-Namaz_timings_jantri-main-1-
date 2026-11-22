@@ -8,8 +8,8 @@ if ($pubspecContent -match 'version:\s*([0-9\.]+)\+?([0-9]*)') {
     $version = "v" + $Matches[1]
     $buildNumber = $Matches[2]
 } else {
-    $version = "v1.5.2"
-    $buildNumber = "62"
+    $version = "v1.5.4"
+    $buildNumber = "64"
 }
 $fullVersion = if ($buildNumber) { "$version+$buildNumber" } else { "$version" }
 $destFolder = "D:\Sukkur Salah"
@@ -27,15 +27,9 @@ Write-Host "=== Starting Signed Release APK Build ($fullVersion) ===" -Foregroun
 
 if (Test-Path "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk") {
     Write-Host "=== Build Successful! Copying Release APK... ===" -ForegroundColor Green
-    Copy-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" "D:\Sukkur Salah\SukkurSalah-$fullVersion-release.apk" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" "D:\Sukkur Salah\SukkurSalah-$version-release.apk" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" "$destFolder\SukkurSalah-release.apk" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" "D:\Sukkur Salah\Sukkur-Namaz_timings_jantri-main (1)\SukkurSalah-$fullVersion-release.apk" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" "D:\Sukkur Salah\Sukkur-Namaz_timings_jantri-main (1)\SukkurSalah-$version-release.apk" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" "D:\Sukkur Salah\Sukkur-Namaz_timings_jantri-main (1)\SukkurSalah-release.apk" -Force
+    Copy-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" "$destFolder\SukkurSalah-$version-release.apk" -Force
     Write-Host "Done! Release APK saved at:" -ForegroundColor Yellow
-    Write-Host "1) D:\Sukkur Salah\Sukkur-Namaz_timings_jantri-main (1)\SukkurSalah-$fullVersion-release.apk" -ForegroundColor Yellow
-    Write-Host "2) D:\Sukkur Salah\Sukkur-Namaz_timings_jantri-main (1)\SukkurSalah-$version-release.apk" -ForegroundColor Yellow
+    Write-Host "$destFolder\SukkurSalah-$version-release.apk" -ForegroundColor Yellow
 } else {
     Write-Error "Release APK build failed to produce app-release.apk"
 }

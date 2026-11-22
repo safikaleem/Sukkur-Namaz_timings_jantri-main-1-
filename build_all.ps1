@@ -8,8 +8,8 @@ if ($pubspecContent -match 'version:\s*([0-9\.]+)\+?([0-9]*)') {
     $version = "v" + $Matches[1]
     $buildNumber = $Matches[2]
 } else {
-    $version = "v1.5.2"
-    $buildNumber = "62"
+    $version = "v1.5.4"
+    $buildNumber = "64"
 }
 $fullVersion = if ($buildNumber) { "$version+$buildNumber" } else { "$version" }
 $destFolder = "D:\Sukkur Salah"
@@ -29,12 +29,6 @@ if (Test-Path "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk") {
 if (Test-Path "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk") {
     Write-Host "=== APK Build Succeeded! Copying to D:\Sukkur Salah... ===" -ForegroundColor Green
     Copy-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" "$destFolder\SukkurSalah-$version-release.apk" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" "$destFolder\SukkurSalah-$fullVersion-release.apk" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" "$destFolder\SukkurSalah-release.apk" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" "$destFolder\SukkurSalah.apk" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" "D:\Sukkur Salah\Sukkur-Namaz_timings_jantri-main (1)\SukkurSalah-$version-release.apk" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" "D:\Sukkur Salah\Sukkur-Namaz_timings_jantri-main (1)\SukkurSalah-$fullVersion-release.apk" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" "D:\Sukkur Salah\Sukkur-Namaz_timings_jantri-main (1)\SukkurSalah-release.apk" -Force
     Write-Host "APK saved to: $destFolder\SukkurSalah-$version-release.apk" -ForegroundColor Yellow
 } else {
     Write-Error "APK build failed!"
@@ -54,12 +48,6 @@ if (Test-Path "D:\build-sukkur\app\outputs\bundle\release\app-release.aab") {
 if (Test-Path "D:\build-sukkur\app\outputs\bundle\release\app-release.aab") {
     Write-Host "=== AAB Build Succeeded! Copying to D:\Sukkur Salah... ===" -ForegroundColor Green
     Copy-Item "D:\build-sukkur\app\outputs\bundle\release\app-release.aab" "$destFolder\SukkurSalah-$version-release.aab" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\bundle\release\app-release.aab" "$destFolder\SukkurSalah-$fullVersion-release.aab" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\bundle\release\app-release.aab" "$destFolder\SukkurSalah-release.aab" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\bundle\release\app-release.aab" "$destFolder\SukkurSalah.aab" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\bundle\release\app-release.aab" "D:\Sukkur Salah\Sukkur-Namaz_timings_jantri-main (1)\SukkurSalah-$version-release.aab" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\bundle\release\app-release.aab" "D:\Sukkur Salah\Sukkur-Namaz_timings_jantri-main (1)\SukkurSalah-$fullVersion-release.aab" -Force
-    Copy-Item "D:\build-sukkur\app\outputs\bundle\release\app-release.aab" "D:\Sukkur Salah\Sukkur-Namaz_timings_jantri-main (1)\SukkurSalah-release.aab" -Force
     Write-Host "AAB saved to: $destFolder\SukkurSalah-$version-release.aab" -ForegroundColor Yellow
 } else {
     Write-Error "AAB build failed!"

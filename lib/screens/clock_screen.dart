@@ -15,13 +15,14 @@ import '../providers/settings_provider.dart';
 import '../services/widget_service.dart';
 
 class ClockScreen extends StatefulWidget {
-  const ClockScreen({super.key});
+  final bool isActive;
+  const ClockScreen({super.key, this.isActive = true});
 
   @override
   State<ClockScreen> createState() => _ClockScreenState();
 }
 
-class _ClockScreenState extends State<ClockScreen> {
+class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   DayTiming? _today;
   PrayerStateResult? _state;
   Timer? _ticker;
@@ -31,12 +32,20 @@ class _ClockScreenState extends State<ClockScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadTimings();
+    if (widget.isActive) {
+      _startTicker();
+    }
+  }
+
+  void _startTicker() {
+    _ticker?.cancel();
     // Poll at 200ms to catch the second boundary promptly, but only rebuild
     // when the displayed second actually changes — repaints the clock face
     // once per second instead of 5x, with no visible difference.
     _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) {
-      if (!mounted) return;
+      if (!mounted || !widget.isActive) return;
       final newNow = DateTime.now();
       if (newNow.second == _now.second) return;
       setState(() {
@@ -51,9 +60,43 @@ class _ClockScreenState extends State<ClockScreen> {
     });
   }
 
+  void _stopTicker() {
+    _ticker?.cancel();
+    _ticker = null;
+  }
+
+  @override
+  void didUpdateWidget(covariant ClockScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !oldWidget.isActive) {
+      _now = DateTime.now();
+      _computeNextPrayer();
+      _startTicker();
+    } else if (!widget.isActive && oldWidget.isActive) {
+      _stopTicker();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (widget.isActive && mounted) {
+        setState(() {
+          _now = DateTime.now();
+          _computeNextPrayer();
+        });
+        _startTicker();
+      }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _stopTicker();
+    }
+  }
+
   @override
   void dispose() {
-    _ticker?.cancel();
+    _stopTicker();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
@@ -160,8 +203,8 @@ class _ClockScreenState extends State<ClockScreen> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final clockFactor = isSukkur ? 0.52 : 0.44;
-                  final clockCap = isSukkur ? 260.0 : 230.0;
+                  const clockFactor = 0.52;
+                  const clockCap = 260.0;
                   final clockSize = math
                       .min(constraints.maxWidth - 40, constraints.maxHeight * clockFactor)
                       .clamp(130.0, clockCap);

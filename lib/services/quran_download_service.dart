@@ -75,37 +75,65 @@ class QuranDownloadService {
       }
 
       final url = Uri.parse('$baseUrl$fileName');
-      final client = HttpClient();
-      final request = await client.getUrl(url);
-      request.headers.set('User-Agent', 'SukkurSalah-Android/1.5.2');
-      final response = await request.close();
-
-      if (response.statusCode != 200) {
-        throw Exception('Download failed with status code ${response.statusCode}');
-      }
-
-      final totalBytes = response.contentLength;
-      int downloadedBytes = 0;
-
-      final parentDir = targetFile.parent;
-      if (!await parentDir.exists()) {
-        await parentDir.create(recursive: true);
-      }
-
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 25);
+      IOSink? sink;
       final tempFile = File('${targetFile.path}.part');
-      final sink = tempFile.openWrite();
+      try {
+        final request = await client.getUrl(url).timeout(const Duration(seconds: 25));
+        request.headers.set('User-Agent', 'SukkurSalah-Android/1.5.4');
+        final response = await request.close().timeout(const Duration(seconds: 25));
 
-      await for (final chunk in response) {
-        sink.add(chunk);
-        downloadedBytes += chunk.length;
-        double progress = totalBytes > 0 ? (downloadedBytes / totalBytes) : 0.0;
-        onProgress(downloadedBytes, totalBytes, progress);
+        if (response.statusCode != 200) {
+          throw Exception('Download failed with status code ${response.statusCode}');
+        }
+
+        final totalBytes = response.contentLength;
+        int downloadedBytes = 0;
+
+        final parentDir = targetFile.parent;
+        if (!await parentDir.exists()) {
+          await parentDir.create(recursive: true);
+        }
+
+        if (await tempFile.exists()) {
+          await tempFile.delete();
+        }
+        sink = tempFile.openWrite();
+
+        await for (final chunk in response.timeout(const Duration(seconds: 60))) {
+          sink.add(chunk);
+          downloadedBytes += chunk.length;
+          double progress = totalBytes > 0 ? (downloadedBytes / totalBytes) : 0.0;
+          onProgress(downloadedBytes, totalBytes, progress);
+        }
+
+        await sink.flush();
+        await sink.close();
+        sink = null;
+
+        if (await tempFile.length() <= 0) {
+          if (await tempFile.exists()) await tempFile.delete();
+          return null;
+        }
+        if (await targetFile.exists()) {
+          await targetFile.delete();
+        }
+        return await tempFile.rename(targetFile.path);
+      } catch (e) {
+        try {
+          await sink?.close();
+        } catch (_) {}
+        sink = null;
+        try {
+          if (await tempFile.exists()) await tempFile.delete();
+        } catch (_) {}
+        rethrow;
+      } finally {
+        try {
+          await sink?.close();
+        } catch (_) {}
+        client.close();
       }
-
-      await sink.flush();
-      await sink.close();
-
-      return await tempFile.rename(targetFile.path);
     } catch (e) {
       debugPrint('Error downloading PDF $fileName: $e');
       return null;
@@ -149,11 +177,29 @@ class QuranDownloadService {
       ValueNotifier<AutoDownloadStatus>(const AutoDownloadStatus());
 
   bool _isAutoDownloading = false;
+  final List<String> _pendingAutoDownloadTypes = [];
 
   Future<void> startAutoDownloadAll(String quranType) async {
-    if (kIsWeb || _isAutoDownloading) return;
+    if (kIsWeb) return;
+    if (_isAutoDownloading) {
+      if (!_pendingAutoDownloadTypes.contains(quranType)) {
+        _pendingAutoDownloadTypes.add(quranType);
+      }
+      return;
+    }
     _isAutoDownloading = true;
+    try {
+      await _runAutoDownloadForType(quranType);
+      while (_pendingAutoDownloadTypes.isNotEmpty) {
+        final nextType = _pendingAutoDownloadTypes.removeAt(0);
+        await _runAutoDownloadForType(nextType);
+      }
+    } finally {
+      _isAutoDownloading = false;
+    }
+  }
 
+  Future<void> _runAutoDownloadForType(String quranType) async {
     if (quranType == '15_line') {
       const fileName = quran15LineFileName;
       if (await isPdfAvailable(fileName)) {
@@ -163,7 +209,6 @@ class QuranDownloadService {
           statusText: '15 Line Quran Ready',
           isComplete: true,
         );
-        _isAutoDownloading = false;
         return;
       }
 
@@ -212,7 +257,6 @@ class QuranDownloadService {
           statusText: 'All 30 Parahs Ready',
           isComplete: true,
         );
-        _isAutoDownloading = false;
         return;
       }
 
@@ -251,7 +295,6 @@ class QuranDownloadService {
         isComplete: true,
       );
     }
-    _isAutoDownloading = false;
   }
 }
 

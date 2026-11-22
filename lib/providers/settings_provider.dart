@@ -146,7 +146,7 @@ class SettingsProvider extends ChangeNotifier {
   DarkModeOption _darkModeOption = DarkModeOption.auto;
   String _language = 'english';
   bool _notificationsEnabled = true;
-  bool _liveCountdownEnabled = true;
+  bool _liveCountdownEnabled = false;
   bool _hasCompletedSetup = false;
   int _hijriAdjustment = 0;
   int _selectedAzanIndex = 3; // Default: Hayya Alas Salah (index 3)
@@ -911,12 +911,7 @@ class SettingsProvider extends ChangeNotifier {
       }
     }
     _notificationsEnabled = prefs.getBool('notifications_enabled') ?? true;
-    if (!(prefs.getBool('live_countdown_default_v3') ?? false)) {
-      await prefs.setBool('live_countdown_default_v3', true);
-      await prefs.setBool('live_countdown_default_v2', true);
-      await prefs.setBool('live_countdown_enabled', true);
-    }
-    _liveCountdownEnabled = prefs.getBool('live_countdown_enabled') ?? true;
+    _liveCountdownEnabled = prefs.getBool('live_countdown_enabled') ?? false;
     _hasCompletedSetup = prefs.getBool('has_completed_setup') ?? false;
     _hijriAdjustment = prefs.getInt('hijri_adjustment') ?? 0;
     await HijriSyncService.loadLocalCache();
@@ -1530,7 +1525,7 @@ class SettingsProvider extends ChangeNotifier {
     
     _autoSilentEnabled = false;
     _autoSilentMode = 'vibrate';
-    _liveCountdownEnabled = true;
+    _liveCountdownEnabled = false;
     _quranTranslationMode = null;
 
     final defaultOffsets = {'Fajar': 15, 'Zuhar': 15, 'Misl Awwal': 15, 'Asr Hanafi': 15, 'Maghrib': 5, 'Isha': 15};
@@ -1600,9 +1595,9 @@ class SettingsProvider extends ChangeNotifier {
         await prefs.setBool('auto_silent_enabled_$key', false);
       }
 
-      await prefs.setBool('live_countdown_enabled', true);
-      NotificationService.instance.startLiveCountdownTimer();
-      await NotificationService.instance.updateLiveCountdownNotification();
+      await prefs.setBool('live_countdown_enabled', false);
+      NotificationService.instance.stopLiveCountdownTimer();
+      await NotificationService.instance.cancelLiveCountdown();
 
       WidgetService.updateWidget();
       if (_notificationsEnabled) {

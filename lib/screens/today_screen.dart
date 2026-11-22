@@ -19,13 +19,14 @@ import '../widgets/timings_share_card.dart';
 import '../widgets/live_prayer_sky_banner.dart';
 
 class TodayScreen extends StatefulWidget {
-  const TodayScreen({super.key});
+  final bool isActive;
+  const TodayScreen({super.key, this.isActive = true});
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
 }
 
-class _TodayScreenState extends State<TodayScreen> {
+class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
   DateTime _selectedDate = DateTime.now();
   DayTiming? _today;
   PrayerStateResult? _state;
@@ -37,9 +38,17 @@ class _TodayScreenState extends State<TodayScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadTimings();
+    if (widget.isActive) {
+      _startTicker();
+    }
+  }
+
+  void _startTicker() {
+    _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) {
-      if (mounted) {
+      if (mounted && widget.isActive) {
         final newNow = DateTime.now();
         if (newNow.second != _now.second) {
           setState(() {
@@ -56,9 +65,43 @@ class _TodayScreenState extends State<TodayScreen> {
     });
   }
 
+  void _stopTicker() {
+    _ticker?.cancel();
+    _ticker = null;
+  }
+
+  @override
+  void didUpdateWidget(covariant TodayScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !oldWidget.isActive) {
+      _now = DateTime.now();
+      _computeNextPrayer();
+      _startTicker();
+    } else if (!widget.isActive && oldWidget.isActive) {
+      _stopTicker();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (widget.isActive && mounted) {
+        setState(() {
+          _now = DateTime.now();
+          _computeNextPrayer();
+        });
+        _startTicker();
+      }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _stopTicker();
+    }
+  }
+
   @override
   void dispose() {
-    _ticker?.cancel();
+    _stopTicker();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
@@ -352,6 +395,35 @@ class _TodayScreenState extends State<TodayScreen> {
     final allEntries = _today!.allTimings;
     final isTodaySelected = DateUtils.isSameDay(_selectedDate, now);
 
+    int currentIndex = -1;
+    int nextIndex = -1;
+    bool currentExpired = false;
+    if (isTodaySelected) {
+      for (int i = 0; i < allEntries.length; i++) {
+        final dt = allEntries[i].toDateTime(date: _selectedDate);
+        if (!now.isBefore(dt)) {
+          currentIndex = i;
+        } else if (nextIndex == -1) {
+          nextIndex = i;
+        }
+      }
+      if (currentIndex >= 0) {
+        final currentEntry = allEntries[currentIndex];
+        final currentDt = currentEntry.toDateTime(date: _selectedDate);
+        final isSukkur = context.read<SettingsProvider>().locationMode == LocationMode.sukkur;
+        if (!isSukkur && currentEntry.name == 'Tulu Aftab') {
+          if (!now.isBefore(currentDt.add(const Duration(minutes: 12)))) {
+            currentExpired = true;
+          }
+        } else if (isSukkur && currentEntry.name == 'Ishraq') {
+          final ishraqCutoff = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day, 9, 30);
+          if (!now.isBefore(ishraqCutoff)) {
+            currentExpired = true;
+          }
+        }
+      }
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         // Switch to compact card style when each card would be < 46px tall
@@ -365,22 +437,22 @@ class _TodayScreenState extends State<TodayScreen> {
               children: List.generate(allEntries.length, (index) {
                 final entry = allEntries[index];
                 final prayerDt = entry.toDateTime(date: _selectedDate);
-                final isActive = isTodaySelected &&
-                    _state != null &&
-                    entry.name == _state!.prayer.name;
-                final isPast = isTodaySelected && prayerDt.isBefore(now) && !isActive;
-                // Active prayer highlights in the theme accent; others keep their per-prayer tint.
-                final accent = isActive ? AppTheme.accent : _accentFor(entry.name);
+                final isCurrent = isTodaySelected && index == currentIndex && !currentExpired;
+                final isNext = isTodaySelected && index == nextIndex;
+                // Highlight the current prayer card during the day, or the first prayer
+                // (Intiha e Sehar / Fajar) from 12:00 AM midnight until it starts.
+                final isCardHighlighted = isCurrent || (isNext && currentIndex == -1);
+                final isPast = isTodaySelected && prayerDt.isBefore(now) && !isCurrent;
+                // Highlighted card uses the theme accent; others keep their per-prayer tint.
+                final accent = isCardHighlighted ? AppTheme.accent : _accentFor(entry.name);
                 Duration? elapsed;
                 Duration? countdown;
-                if (isActive && _state != null) {
-                  if (_state!.isElapsed) {
-                    elapsed = _state!.duration;
-                  } else {
-                    final ms = _state!.duration.inMilliseconds;
-                    final seconds = ms <= 0 ? 0 : (ms / 1000).ceil();
-                    countdown = Duration(seconds: seconds);
-                  }
+                if (isCurrent) {
+                  elapsed = now.difference(prayerDt);
+                } else if (isNext) {
+                  final ms = prayerDt.difference(now).inMilliseconds;
+                  final seconds = ms <= 0 ? 0 : (ms / 1000).ceil();
+                  countdown = Duration(seconds: seconds);
                 }
                 return Padding(
                   padding: EdgeInsets.only(
@@ -390,8 +462,9 @@ class _TodayScreenState extends State<TodayScreen> {
                   child: _TodayPrayerCard(
                     prayer: entry,
                     isPast: isPast,
-                    isCurrent: isActive && (_state?.isElapsed ?? false),
-                    isNext: isActive && !(_state?.isElapsed ?? true),
+                    isCurrent: isCurrent,
+                    isNext: isNext,
+                    isCardHighlighted: isCardHighlighted,
                     elapsed: elapsed,
                     countdown: countdown,
                     accent: accent,
@@ -414,6 +487,7 @@ class _TodayPrayerCard extends StatelessWidget {
   final bool isPast;
   final bool isCurrent;
   final bool isNext;
+  final bool isCardHighlighted;
   final Duration? elapsed;
   final Duration? countdown;
   final Color accent;
@@ -425,6 +499,7 @@ class _TodayPrayerCard extends StatelessWidget {
     required this.isPast,
     required this.isCurrent,
     required this.isNext,
+    required this.isCardHighlighted,
     required this.elapsed,
     required this.countdown,
     required this.accent,
@@ -454,15 +529,14 @@ class _TodayPrayerCard extends StatelessWidget {
     final settings = context.watch<SettingsProvider>();
     final textColor = isDark ? Colors.white : Colors.black87;
     final pastColor = isDark ? Colors.white30 : Colors.black38;
-    final isActive = isCurrent || isNext;
 
     final countdownWidget = isCurrent && elapsed != null
         ? _CountdownText(duration: elapsed!, accent: accent, prefix: '+')
         : (isNext && countdown != null
-            ? _CountdownText(duration: countdown!, accent: accent, prefix: '−')
+            ? _CountdownText(duration: countdown!, accent: AppTheme.accent, prefix: '−')
             : null);
 
-    final dotWidget = (isCurrent || isNext)
+    final dotWidget = isCardHighlighted
         ? Container(
             width: 5,
             height: 5,
@@ -478,23 +552,23 @@ class _TodayPrayerCard extends StatelessWidget {
       textDirection: TextDirection.ltr,
       style: TextStyle(
         fontSize: isCompact ? 12 : 13,
-        fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-        color: isPast ? pastColor : (isActive ? accent : textColor),
+        fontWeight: isCardHighlighted ? FontWeight.w700 : FontWeight.w500,
+        color: isPast ? pastColor : (isCardHighlighted ? accent : textColor),
         fontFamily: 'sans-serif',
       ),
     );
 
     return Container(
       decoration: BoxDecoration(
-        color: isActive
+        color: isCardHighlighted
             ? accent.withValues(alpha: isDark ? 0.22 : 0.12)
             : settings.displayThemeCard(isDark),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isActive
+          color: isCardHighlighted
               ? accent.withValues(alpha: 0.6)
               : settings.displayThemeCardBorder(isDark),
-          width: isActive ? 1.5 : 1,
+          width: isCardHighlighted ? 1.5 : 1,
         ),
         boxShadow: isDark
             ? null
@@ -532,7 +606,7 @@ class _TodayPrayerCard extends StatelessWidget {
                 prayer.localizedName(settings.language),
                 style: TextStyle(
                   fontSize: settings.isRtl ? (isCompact ? 15 : 18) : (isCompact ? 13 : 14),
-                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: isCardHighlighted ? FontWeight.w700 : FontWeight.w500,
                   color: isPast ? pastColor : textColor,
                   height: settings.isRtl ? 1.35 : null,
                 ),
