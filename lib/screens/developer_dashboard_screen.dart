@@ -14,6 +14,13 @@ import '../utils/app_theme.dart';
 import 'developer_add_masjid_screen.dart';
 import 'developer_gist_manager_screen.dart';
 import 'developer_timings_log_screen.dart';
+import 'developer_logs_screen.dart';
+import 'developer_simulator_screen.dart';
+import 'developer_validator_screen.dart';
+import 'developer_notification_preview_screen.dart';
+import 'cloud_health_screen.dart';
+import '../services/developer_log_service.dart';
+import '../services/imam_notice_service.dart';
 
 /// Unified Developer & Master Admin Dashboard (Control Center)
 /// Accessible exclusively with Master PIN: 25081989.
@@ -132,6 +139,11 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
 
     setState(() => _isSyncing = true);
     final success = await JamaatTimesService.instance.fetchRemoteGistTimings(force: true);
+    if (success) {
+      DeveloperLogService.instance.info('Cloud Firestore & GitHub Gist synced successfully', tag: 'Sync');
+    } else {
+      DeveloperLogService.instance.warn('Cloud sync could not reach server; using local database cache', tag: 'Sync');
+    }
     await _loadDeveloperStatus();
     if (mounted) {
       setState(() => _isSyncing = false);
@@ -551,6 +563,7 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
 
     try {
       await NotificationService.instance.showTestNotification();
+      DeveloperLogService.instance.info('Test Adhan notification triggered successfully', tag: 'Adhan');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -661,157 +674,6 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
           ),
         );
       },
-    );
-  }
-
-  Future<void> _showBulkShiftDialog() async {
-    final settings = Provider.of<SettingsProvider>(context, listen: false);
-    final bool useUrdu = ['urdu', 'sindhi', 'arabic', 'persian'].contains(settings.language);
-    String t(String en, String ur) => useUrdu ? ur : en;
-    final urduFont = useUrdu ? AppTheme.getFontForLanguage(context, 'urdu') : null;
-
-    String selectedPrayer = 'asar';
-    int deltaMinutes = 15;
-    bool isShifting = false;
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (dialogCtx, setDialogState) {
-          final isDark = Theme.of(dialogCtx).brightness == Brightness.dark;
-          final previewBefore = selectedPrayer == 'asar' ? '05:00 PM' : '07:30 PM';
-          final previewAfter = JamaatTimesService.shiftTimeString(previewBefore, deltaMinutes);
-
-          return AlertDialog(
-            backgroundColor: isDark ? const Color(0xFF182325) : Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: Row(
-              children: [
-                const Icon(Icons.more_time_rounded, color: Color(0xFF00796B)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    t('Seasonal Bulk Timing Shift', 'سیزنل ٹائمنگ ایڈجسٹر'),
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, fontFamily: urduFont),
-                  ),
-                ),
-              ],
-            ),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    t(
-                      'Shift prayer timing across all active masajid in town at once (e.g. seasonal Asr/Isha shift):',
-                      'شہر کی تمام فعال مساجد کے اوقات بیک وقت آگے یا پیچھے کریں (مثلاً سیزنل عصر/عشاء کی تبدیلی):',
-                    ),
-                    style: TextStyle(fontSize: 12.5, fontFamily: urduFont),
-                  ),
-                  const SizedBox(height: 14),
-                  DropdownButtonFormField<String>(
-                    value: selectedPrayer,
-                    decoration: InputDecoration(
-                      labelText: t('Select Prayer', 'نماز منتخب کریں'),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    ),
-                    items: [
-                      DropdownMenuItem(value: 'fajr', child: Text(t('Fajr', 'فجر'))),
-                      DropdownMenuItem(value: 'zuhar', child: Text(t('Zuhar', 'ظہر'))),
-                      DropdownMenuItem(value: 'asar', child: Text(t('Asar', 'عصر'))),
-                      DropdownMenuItem(value: 'isha', child: Text(t('Isha', 'عشاء'))),
-                      DropdownMenuItem(value: 'jummah', child: Text(t('Jummah', 'جمعہ'))),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) setDialogState(() => selectedPrayer = val);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<int>(
-                    value: deltaMinutes,
-                    decoration: InputDecoration(
-                      labelText: t('Time Shift Amount', 'وقت کا فرق'),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 15, child: Text('+15 Minutes (Later)')),
-                      DropdownMenuItem(value: 10, child: Text('+10 Minutes (Later)')),
-                      DropdownMenuItem(value: 5, child: Text('+5 Minutes (Later)')),
-                      DropdownMenuItem(value: -5, child: Text('-5 Minutes (Earlier)')),
-                      DropdownMenuItem(value: -10, child: Text('-10 Minutes (Earlier)')),
-                      DropdownMenuItem(value: -15, child: Text('-15 Minutes (Earlier)')),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) setDialogState(() => deltaMinutes = val);
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF00796B).withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFF00796B).withValues(alpha: 0.3)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(previewBefore, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                        const SizedBox(width: 8),
-                        const Icon(Icons.arrow_forward_rounded, size: 16, color: Color(0xFF00796B)),
-                        const SizedBox(width: 8),
-                        Text(previewAfter, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF00796B))),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: isShifting ? null : () => Navigator.pop(dialogCtx),
-                child: Text(t('Cancel', 'منسوخ'), style: TextStyle(fontFamily: urduFont)),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF00796B),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-                onPressed: isShifting
-                    ? null
-                    : () async {
-                        setDialogState(() => isShifting = true);
-                        final count = await JamaatTimesService.instance.bulkShiftPrayerTiming(
-                          prayerKey: selectedPrayer,
-                          deltaMinutes: deltaMinutes,
-                        );
-                        if (!dialogCtx.mounted) return;
-                        Navigator.pop(dialogCtx);
-                        if (!mounted) return;
-                        setState(() {});
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              t('Successfully shifted $selectedPrayer for $count masajid!', '$count مساجد کے لیے $selectedPrayer کا وقت تبدیل ہو گیا!'),
-                              style: TextStyle(fontFamily: urduFont),
-                            ),
-                            backgroundColor: const Color(0xFF1B4332),
-                            duration: const Duration(seconds: 3),
-                          ),
-                        );
-                      },
-                child: isShifting
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : Text(t('Apply Shift', 'تبدیلی لاگو کریں'), style: TextStyle(fontFamily: urduFont)),
-              ),
-            ],
-          );
-        },
-      ),
     );
   }
 
@@ -959,7 +821,7 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                       ),
                       const Spacer(),
                       Text(
-                        t('v1.5.4 • Production', 'v1.5.4 • پروڈکشن'),
+                        t('v1.5.5 • Production', 'v1.5.5 • پروڈکشن'),
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 11.5,
@@ -1087,6 +949,107 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
             _buildSectionHeader(t('CORE MODULES', 'بنیادی ماڈیولز'), isDark, urduFont),
             const SizedBox(height: 10),
 
+            if (JamaatTimesService.instance.linkedImamMasjidId != null) ...[
+              Builder(
+                builder: (ctx) {
+                  final linkedId = JamaatTimesService.instance.linkedImamMasjidId!;
+                  final linkedMasjid = JamaatTimesService.instance.findMasjidById(linkedId);
+                  final mName = linkedMasjid?.getNameFor('urdu') ?? linkedId;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF2A1F14) : const Color(0xFFFFF7ED),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: const Color(0xFFF97316).withValues(alpha: 0.5),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.security_rounded, size: 18, color: Color(0xFFEA580C)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                t('Active Imam Mode Testing: $mName', 'امام موڈ ٹیسٹنگ فعال: $mName'),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  fontFamily: urduFont,
+                                  color: isDark ? const Color(0xFFFFB74D) : const Color(0xFFC2410C),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          t(
+                            'Your device is linked to this mosque for testing. You can preview the Imam notice popup or unlink.',
+                            'آپ کا فون اس مسجد کے امام موڈ سے منسلک ہے۔ آپ پاپ اپ ٹیسٹ کر سکتے ہیں یا ختم کر سکتے ہیں۔',
+                          ),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontFamily: urduFont,
+                            color: isDark ? Colors.white70 : Colors.black87,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFFEA580C),
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(vertical: 8),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                ),
+                                icon: const Icon(Icons.visibility_rounded, size: 15),
+                                label: Text(
+                                  t('Preview Popup', 'پاپ اپ دیکھیں'),
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                                ),
+                                onPressed: () {
+                                  if (linkedMasjid != null) {
+                                    ImamNoticeService.showNoticeDialog(context, linkedMasjid, isPreview: true);
+                                  }
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: isDark ? Colors.white70 : Colors.black87,
+                                  side: BorderSide(color: isDark ? Colors.white24 : Colors.black26),
+                                  padding: const EdgeInsets.symmetric(vertical: 8),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                ),
+                                icon: const Icon(Icons.link_off_rounded, size: 15),
+                                label: Text(
+                                  t('Unlink Imam', 'امام موڈ ختم'),
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                                ),
+                                onPressed: () async {
+                                  await JamaatTimesService.instance.unlinkImamMasjid();
+                                  if (mounted) setState(() {});
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
+
             // Module 1: Masjid Timings & Change Log
             _buildActionCard(
               context: context,
@@ -1191,27 +1154,135 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
 
             const SizedBox(height: 10),
 
-            // Module 5: Seasonal Bulk Timing Shifter
+            // Module 5: System & Error Logs
             _buildActionCard(
               context: context,
-              icon: Icons.more_time_rounded,
-              iconBgColor: const Color(0xFF00796B),
-              title: t('Seasonal Bulk Timing Shifter', 'سیزنل ٹائمنگ ایڈجسٹر'),
+              icon: Icons.receipt_long_rounded,
+              iconBgColor: const Color(0xFF455A64),
+              title: t('System & Error Logs', 'سسٹم اور ایرر لاگز'),
               subtitle: t(
-                'Shift prayer timings across all active masajid (+15/-15 mins) with an instant preview confirmation',
-                'تمام فعال مساجد کے اوقات سیزن کے مطابق بیک وقت (+15 یا -15 منٹ) تبدیل کریں',
+                'Live runtime diagnostics, background sync logs, alarms, and exceptions',
+                'لائیو رن ٹائم ایونٹس، پس منظر کے کام، الارمز اور ایرر لاگز کی نگرانی',
               ),
-              badgeText: t('Town-Wide', 'پورے شہر کے لیے'),
+              badgeText: DeveloperLogService.instance.errorCount > 0
+                  ? t('${DeveloperLogService.instance.errorCount} Errors', '${DeveloperLogService.instance.errorCount} ایررز')
+                  : t('${DeveloperLogService.instance.totalCount} Events', '${DeveloperLogService.instance.totalCount} ایونٹس'),
+              badgeColor: DeveloperLogService.instance.errorCount > 0
+                  ? const Color(0xFFE53935)
+                  : const Color(0xFF455A64),
+              isDark: isDark,
+              fontFamily: urduFont,
+              onTap: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const DeveloperLogsScreen()),
+                );
+                if (mounted) setState(() {});
+              },
+            ),
+
+            const SizedBox(height: 10),
+
+            // Module 6: Android Widgets Lab
+            _buildActionCard(
+              context: context,
+              icon: Icons.widgets_rounded,
+              iconBgColor: const Color(0xFF00796B),
+              title: t('Android Widgets Lab', 'اینڈرائیڈ وجیٹس لیب'),
+              subtitle: t(
+                'Inspect all 7 Android home-screen widget providers & force-refresh live widgets',
+                'تمام 7 اینڈرائیڈ ہوم اسکرین وجیٹس کی جانچ اور فورس ریفریش',
+              ),
+              badgeText: t('7 Widgets', '7 وجیٹس'),
               badgeColor: const Color(0xFF00796B),
               isDark: isDark,
               fontFamily: urduFont,
-              onTap: _showBulkShiftDialog,
+              onTap: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const DeveloperSimulatorScreen()),
+                );
+                if (mounted) setState(() {});
+              },
+            ),
+
+            const SizedBox(height: 10),
+
+            // Module 7: Data Integrity & Timing Validator
+            _buildActionCard(
+              context: context,
+              icon: Icons.fact_check_rounded,
+              iconBgColor: const Color(0xFF2E7D32),
+              title: t('Data Integrity & Timing Validator', 'ڈیٹا اور اوقات کی درستگی کی جانچ'),
+              subtitle: t(
+                'Scan all 365 days of Jantri & masajid directory for chronological errors and invalid data',
+                'سال کے 365 دنوں کے اوقات اور مساجد ڈائریکٹری کی درستگی اور ترتیب کی خودکار جانچ',
+              ),
+              badgeText: t('365 Days', '365 دن'),
+              badgeColor: const Color(0xFF2E7D32),
+              isDark: isDark,
+              fontFamily: urduFont,
+              onTap: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const DeveloperValidatorScreen()),
+                );
+                if (mounted) setState(() {});
+              },
+            ),
+
+            const SizedBox(height: 10),
+
+            // Module 8: Cloud & Network Health Ping
+            _buildActionCard(
+              context: context,
+              icon: Icons.cloud_sync_rounded,
+              iconBgColor: const Color(0xFF0288D1),
+              title: t('Cloud & Network Health Ping', 'کلاؤڈ اور نیٹ ورک ہیلتھ پنگ'),
+              subtitle: t(
+                'Live ping & latency check for GitHub Gist API, Raw CDN, Firebase, and rate limits',
+                'گٹ ہب جسٹ، فائر بیس اور نیٹ ورک کے لائیو رسپانس ٹائم اور ریٹ لمٹ کا معائنہ',
+              ),
+              badgeText: t('Live Ping', 'لائیو پنگ'),
+              badgeColor: const Color(0xFF0288D1),
+              isDark: isDark,
+              fontFamily: urduFont,
+              onTap: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CloudHealthScreen()),
+                );
+                if (mounted) setState(() {});
+              },
             ),
 
             const SizedBox(height: 20),
 
             // ── SECTION 2: NOTIFICATION & ADHAN LAB ──────────────
             _buildSectionHeader(t('NOTIFICATION & ADHAN LAB', 'نوٹیفکیشن اور اذان لیب'), isDark, urduFont),
+            const SizedBox(height: 10),
+
+            _buildActionCard(
+              context: context,
+              icon: Icons.preview_rounded,
+              iconBgColor: const Color(0xFF00897B),
+              title: t('Notification Previewer (10 Timings & Cities)', 'نوٹیفکیشن پری ویو (۱۰ اوقات اور دیگر شہر)'),
+              subtitle: t(
+                'See exact mobile notification text for all 10 timings & world cities in 10 languages',
+                'تمام ۱۰ اوقات اور دیگر شہروں کے نوٹیفکیشن موبائل پر کیسے نظر آئیں گے، ۱۰ زبانوں میں دیکھیں',
+              ),
+              badgeText: t('10 Langs', '۱۰ زبانیں'),
+              badgeColor: const Color(0xFF00897B),
+              isDark: isDark,
+              fontFamily: urduFont,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const DeveloperNotificationPreviewScreen()),
+                );
+              },
+            ),
+
             const SizedBox(height: 10),
 
             Container(

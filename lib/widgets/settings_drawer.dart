@@ -271,7 +271,7 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
                   // ── Current Version ───────────────────────────
                   _DrawerItem(
                     icon: Icons.new_releases_rounded,
-                    label: '${settings.translate('Current version', 'موجودہ ورژن', 'موجوده ورجن', 'الإصدار الحالي')} ${_version.isNotEmpty ? _version : '1.5.4'}',
+                    label: '${settings.translate('Current version', 'موجودہ ورژن', 'موجوده ورجن', 'الإصدار الحالي')} ${_version.isNotEmpty ? _version : '1.5.5'}',
                     onTap: () => _handleVersionTap(context),
                     onLongPress: () => _showDeveloperLoginDialog(context),
                   ),
@@ -512,7 +512,7 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
   void _showWhatsNewDialog(BuildContext context) {
     final settings = Provider.of<SettingsProvider>(context, listen: false);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final versionStr = _version.isNotEmpty ? _version : '1.5.4';
+    final versionStr = _version.isNotEmpty ? _version : '1.5.5';
 
     showDialog(
       context: context,
@@ -618,39 +618,7 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ── 1. Ask AI Assistant (All 10 Languages) ───────────────────
-                  _buildNewFeatureItem(
-                    context,
-                    settings,
-                    _getLocalizedText(settings, {
-                      'english': '✨ Ask AI Assistant (New)',
-                      'urdu': '✨ اے آئی اسسٹنٹ سے پوچھیں (نیا)',
-                      'sindhi': '✨ اي آءِ اسسٽنٽ کان پڇو (نئون)',
-                      'arabic': '✨ اسأل المساعد الذكي (جديد)',
-                      'bengali': '✨ এআই সহকারীকে জিজ্ঞাসা করুন (নতুন)',
-                      'hindi': '✨ एआई असिस्टेंट से पूछें (नया)',
-                      'turkish': '✨ Yapay Zekâ Asistanına Sor (Yeni)',
-                      'indonesian': '✨ Tanya Asisten AI (Baru)',
-                      'french': '✨ Demandez à l\'assistant IA (Nouveau)',
-                      'persian': '✨ از دستیار هوشمند بپرسید (جدید)',
-                    }),
-                    _getLocalizedText(settings, {
-                      'english': 'It answers questions about prayer timings, masjid Jama\'at times, areas, Qur\'an, Jantri and app features. It works offline and understands your questions. It\'s a floating button you can drag anywhere, and it returns to its default spot when you reopen the app.',
-                      'urdu': 'نماز کے اوقات، مساجد کے اوقاتِ باجماعت، علاقوں، قرآن، جنتری اور ایپ کے فیچرز کے بارے میں سوالات کے جوابات دیتا ہے۔ یہ آف لائن کام کرتا ہے اور آپ کے سوالات سمجھتا ہے۔ یہ ایک فلوٹنگ بٹن ہے جسے آپ کہیں بھی گھسیٹ سکتے ہیں، اور ایپ دوبارہ کھولنے پر یہ اپنی اصل جگہ پر واپس آ جاتا ہے۔',
-                      'sindhi': 'نماز جي وقتن، مسجدن جي باجماعت وقتن، علائقن، قرآن، جنتري ۽ ايپ جي فيچرز بابت سوالن جا جواب ڏئي ٿو. هي آف لائن ڪم ڪري ٿو ۽ توهان جا سوال سمجهي ٿو. هي هڪ فلوٽنگ بٽڻ آهي جنهن کي توهان ڪٿي به گهلي سگهو ٿا، ۽ ايپ ٻيهر کولڻ تي اهو پنهنجي اصل جاءِ تي موٽي اچي ٿو.',
-                      'arabic': 'يجيب عن الأسئلة حول مواقيت الصلاة وأوقات الجماعة في المساجد والمناطق والقرآن والتقويم وميزات التطبيق. يعمل دون اتصال بالإنترنت ويفهم أسئلتك. هو زر عائم يمكنك سحبه إلى أي مكان، ويعود إلى موضعه الافتراضي عند إعادة فتح التطبيق.',
-                      'bengali': 'নামাজের সময়, মসজিদের জামাতের সময়, এলাকা, কুরআন, জন্তরি এবং অ্যাপের ফিচার সম্পর্কে প্রশ্নের উত্তর দেয়। এটি অফলাইনে কাজ করে এবং আপনার প্রশ্ন বুঝতে পারে। এটি একটি ভাসমান বোতাম যা আপনি যেকোনো জায়গায় টেনে নিতে পারেন, এবং অ্যাপ আবার খুললে এটি তার আসল জায়গায় ফিরে আসে।',
-                      'hindi': 'नमाज़ के समय, मस्जिदों के जमात के समय, इलाकों, क़ुरआन, जंतरी और ऐप की सुविधाओं के बारे में सवालों के जवाब देता है। यह ऑफ़लाइन काम करता है और आपके सवाल समझता है। यह एक फ़्लोटिंग बटन है जिसे आप कहीं भी खींच सकते हैं, और ऐप दोबारा खोलने पर यह अपनी मूल जगह पर लौट आता है।',
-                      'turkish': 'Namaz vakitleri, cami cemaat saatleri, bölgeler, Kur\'an, Jantri ve uygulama özellikleri hakkındaki soruları yanıtlar. Çevrimdışı çalışır ve sorularınızı anlar. Her yere sürükleyebileceğiniz kayan bir düğmedir ve uygulamayı yeniden açtığınızda varsayılan konumuna döner.',
-                      'indonesian': 'Menjawab pertanyaan tentang waktu salat, jadwal jamaah masjid, wilayah, Al-Qur\'an, Jantri, dan fitur aplikasi. Bekerja secara offline dan memahami pertanyaan Anda. Berupa tombol mengambang yang bisa Anda seret ke mana saja, dan akan kembali ke posisi awal saat aplikasi dibuka kembali.',
-                      'french': 'Répond aux questions sur les horaires de prière, les horaires de Jama\'at des mosquées, les quartiers, le Coran, le Jantri et les fonctions de l\'application. Fonctionne hors ligne et comprend vos questions. C\'est un bouton flottant que vous pouvez déplacer n\'importe où ; il revient à sa position par défaut à la réouverture de l\'application.',
-                      'persian': 'به پرسش‌ها درباره اوقات نماز، اوقات جماعت مساجد، مناطق، قرآن، جنتری و امکانات برنامه پاسخ می‌دهد. بدون اینترنت کار می‌کند و پرسش‌های شما را می‌فهمد. یک دکمه شناور است که می‌توانید آن را به هر جا بکشید و با باز کردن دوباره برنامه به جای پیش‌فرض خود برمی‌گردد.',
-                    }),
-                    icon: Icons.auto_awesome,
-                    iconColor: const Color(0xFF2D6A4F),
-                  ),
-
-                  // ── 2. Bug Fixes & Improvements (All 10 Languages) ───────────
+                  // ── Bug Fixes & Improvements (All 10 Languages) ───────────
                   _buildNewFeatureItem(
                     context,
                     settings,
@@ -667,16 +635,16 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
                       'persian': '⚡ رفع اشکالات و بهبودها',
                     }),
                     _getLocalizedText(settings, {
-                      'english': 'Smoother navigation, better stability and layout fixes.',
-                      'urdu': 'ہموار نیویگیشن، بہتر استحکام اور لے آؤٹ کی درستگیاں۔',
-                      'sindhi': 'رواني سان هلندڙ نيويگيشن، بهتر استحڪام ۽ ليآئوٽ جون درستگيون.',
-                      'arabic': 'تنقل أكثر سلاسة، واستقرار أفضل، وإصلاحات في التخطيط.',
-                      'bengali': 'মসৃণ নেভিগেশন, উন্নত স্থিতিশীলতা এবং লেআউট সমাধান।',
-                      'hindi': 'स्मूथ नेविगेशन, बेहतर स्थिरता और लेआउट सुधार।',
-                      'turkish': 'Daha akıcı gezinme, daha iyi kararlılık ve düzen düzeltmeleri.',
-                      'indonesian': 'Navigasi lebih mulus, stabilitas lebih baik, dan perbaikan tata letak.',
-                      'french': 'Navigation plus fluide, meilleure stabilité et corrections de mise en page.',
-                      'persian': 'ناوبری روان‌تر، پایداری بهتر و اصلاحات چیدمان.',
+                      'english': 'Bug fixes, timing accuracy improvements, and general stability enhancements.',
+                      'urdu': 'بگ فکسز، اوقات کی درستگی میں بہتری اور عمومی کارکردگی میں اضافہ۔',
+                      'sindhi': 'بگ فڪسز، وقتن جي درستگي ۾ بهتري ۽ ڪارڪردگي ۾ اضافو.',
+                      'arabic': 'إصلاح الأخطاء وتحسين دقة المواقيت والأداء العام.',
+                      'bengali': 'বাগ সমাধান, সময়ের যথার্থতা উন্নতি এবং সামগ্রিক স্থিতিশীলতা বৃদ্ধি।',
+                      'hindi': 'बग फिक्स, समय की सटीकता में सुधार और सामान्य स्थिरता में सुधार।',
+                      'turkish': 'Hata düzeltmeleri, vakit doğruluğu iyileştirmeleri ve genel kararlılık geliştirmeleri.',
+                      'indonesian': 'Perbaikan bug, akurasi waktu yang lebih baik, dan peningkatan stabilitas umum.',
+                      'french': 'Corrections de bugs, meilleure précision des horaires et améliorations de stabilité.',
+                      'persian': 'رفع اشکالات، بهبود دقت زمان‌بندی و افزایش پایداری و عملکرد کلی.',
                     }),
                     icon: Icons.bolt_rounded,
                     iconColor: AppTheme.accent,

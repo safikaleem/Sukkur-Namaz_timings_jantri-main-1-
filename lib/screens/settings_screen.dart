@@ -147,7 +147,7 @@ class SettingsScreen extends StatelessWidget {
                         settings.translate(
                           'Show live countdown for next prayer in notifications and lock screen',
                           'اطلاعات اور لاک اسکرین پر اگلی نماز کا لائیو کاؤنٹ ڈاؤن دکھائیں',
-                          'نوٽيفڪيشن ۽ لاڪ اسڪرين تي ابلي نماز جو لائيو ڪائونٽ ڊائون ڏيکاريو',
+                          'نوٽيفڪيشن ۽ لاڪ اسڪرين تي ايندڙ نماز جو لائيو ڪائونٽ ڊائون ڏيکاريو',
                           'عرض العد التنازلي للصلاة القادمة في الإشعارات وشاشة القفل',
                         ),
                     value: settings.liveCountdownEnabled,

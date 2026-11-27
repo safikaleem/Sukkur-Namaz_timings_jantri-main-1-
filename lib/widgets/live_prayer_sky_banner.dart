@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../data/timings_data.dart';
 import '../models/namaz_timing.dart';
+import '../l10n/world_translations.dart';
 import '../providers/settings_provider.dart';
 import '../utils/prayer_state.dart';
 
@@ -440,9 +441,11 @@ class LivePrayerSkyBanner extends StatelessWidget {
         : '${minutes.toString().padLeft(2, '0')}m ${seconds.toString().padLeft(2, '0')}s';
 
     final prayerDisplayName = prayer.localizedName(settings.language);
-    final statusPrefix = isElapsed
-        ? settings.translate('Current', 'جاری', 'جاري', 'الحالي')
-        : settings.translate('Next', 'اگلی', 'اگلي', 'القادم');
+    final statusPrefix = getTimingHeader(
+      language: settings.language,
+      isElapsed: isElapsed,
+      prayerName: prayer.name,
+    );
     final (advisory, startTime, endTime) = _resolveBottomInfo();
 
     return Padding(

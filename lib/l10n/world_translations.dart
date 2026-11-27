@@ -1530,3 +1530,66 @@ String translateFor(String language, String en, String ur, String sd,
   if (dictMatch != null && dictMatch.isNotEmpty) return dictMatch;
   return en;
 }
+
+/// Checks whether a timing entry represents an astronomical or calendar timing
+/// (such as Intiha-e-Sehar, Sunrise, Ishraq, or Zawal) rather than a Salah/prayer.
+bool isNonPrayerTiming(String name) {
+  final lower = name.toLowerCase();
+  return lower.contains('intiha') ||
+      lower.contains('sehar') ||
+      lower.contains('tulu') ||
+      lower.contains('sunrise') ||
+      lower.contains('ishraq') ||
+      lower.contains('zawal');
+}
+
+/// Returns the localized header label for notifications, timeline, and banners.
+/// For non-prayers (Intiha-e-Sehar, Tulu Aftab, Ishraq, Zawal), it uses "Next Time"
+/// (e.g. "اگلا وقت" in Urdu, "ايندڙ وقت" in Sindhi, "Next Time" in English) rather than
+/// the word "Prayer" / "نماز" / "الصلاة".
+String getTimingHeader({
+  required String language,
+  required bool isElapsed,
+  required String prayerName,
+}) {
+  final isNonPrayer = isNonPrayerTiming(prayerName);
+  if (isElapsed) {
+    if (isNonPrayer) {
+      switch (language) {
+        case 'urdu': return 'موجودہ وقت';
+        case 'sindhi': return 'موجوده وقت';
+        case 'arabic': return 'الوقت الحالي';
+        case 'persian': return 'زمان فعلی';
+        case 'hindi': return 'वर्तमान समय';
+        case 'bengali': return 'বর্তমান সময়';
+        case 'turkish': return 'Şimdiki Vakit';
+        case 'indonesian': return 'Waktu Saat Ini';
+        case 'french': return 'Moment Actuel';
+        case 'russian': return 'Текущее время';
+        default: return 'Current Time';
+      }
+    } else {
+      return worldTranslations[language]?['Current Prayer'] ??
+          translateFor(language, 'Current Prayer', 'موجودہ وقت', 'موجوده وقت', 'الصلاة الحالية');
+    }
+  } else {
+    if (isNonPrayer) {
+      switch (language) {
+        case 'urdu': return 'اگلا وقت';
+        case 'sindhi': return 'ايندڙ';
+        case 'arabic': return 'التالي';
+        case 'persian': return 'بعدی';
+        case 'hindi': return 'अगला';
+        case 'bengali': return 'পরবর্তী';
+        case 'turkish': return 'Sonraki';
+        case 'indonesian': return 'Berikutnya';
+        case 'french': return 'Suivant';
+        case 'russian': return 'Далее';
+        default: return 'Next';
+      }
+    } else {
+      return worldTranslations[language]?['Next Prayer'] ??
+          translateFor(language, 'Next Prayer', 'اگلی نماز', 'ايندڙ نماز', 'الصلاة القادمة');
+    }
+  }
+}

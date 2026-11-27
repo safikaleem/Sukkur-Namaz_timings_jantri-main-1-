@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/timings_data.dart';
 import '../utils/prayer_state.dart';
 import '../l10n/world_translations.dart';
+import 'developer_log_service.dart';
 
 class WidgetService {
   static const _appGroupId = 'group.pk.sukkur.salah';
@@ -18,7 +20,16 @@ class WidgetService {
     'pk.sukkur.salah.PrayerWidgetVerticalProvider',
   ];
 
+  static List<String> get androidProviders => _androidProviders;
+
   static Future<void> updateWidget() async {
+    if (kIsWeb) {
+      DeveloperLogService.instance.info(
+        'Widget update simulated for Web (Android AppWidget channels active on physical device)',
+        tag: 'WidgetService',
+      );
+      return;
+    }
     try {
       await HomeWidget.setAppGroupId(_appGroupId);
       
@@ -123,6 +134,61 @@ class WidgetService {
           iOSName: _iOSWidgetName,
         );
       }
-    } catch (_) {}
+      DeveloperLogService.instance.info(
+        'Updated ${_androidProviders.length} widget providers (Prayer: ${state?.prayer.name}, Countdown: $countdown)',
+        tag: 'WidgetService',
+      );
+    } catch (e, st) {
+      DeveloperLogService.instance.error(
+        'Failed to update widgets: $e',
+        tag: 'WidgetService',
+        details: '$st',
+      );
+    }
+  }
+
+  /// Reads current SharedPreferences payload pushed to HomeWidget.
+  static Future<Map<String, dynamic>> getWidgetPayloadSnapshot() async {
+    if (kIsWeb) {
+      return {
+        'status': 'Active in Android APK (Ready for device install)',
+        'platform': 'Web Browser Preview',
+        'note': 'Android AppWidgets & iOS WidgetKit run on physical devices.',
+        'providers': '7 Providers registered in AndroidManifest.xml',
+      };
+    }
+    try {
+      await HomeWidget.setAppGroupId(_appGroupId);
+      final keys = [
+        'language_code',
+        'time_format',
+        'location_string',
+        'prayer_name',
+        'prayer_time',
+        'is_elapsed',
+        'countdown',
+        'time_Intiha_e_Sehar',
+        'time_Fajar',
+        'time_Tulu_Aftab',
+        'time_Tulu_e_Aftab',
+        'time_Ishraq',
+        'time_Zawal',
+        'time_Zuhar',
+        'time_Asr',
+        'time_Asr_Hanafi',
+        'time_Maghrib',
+        'time_Isha',
+      ];
+      final snapshot = <String, dynamic>{};
+      for (final key in keys) {
+        final val = await HomeWidget.getWidgetData(key);
+        if (val != null) {
+          snapshot[key] = val;
+        }
+      }
+      return snapshot;
+    } catch (e) {
+      return {'error': e.toString()};
+    }
   }
 }

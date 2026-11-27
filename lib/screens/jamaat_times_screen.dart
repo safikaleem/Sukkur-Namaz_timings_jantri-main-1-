@@ -8,6 +8,9 @@ import '../l10n/world_translations.dart';
 import '../l10n/world_translations_extra.dart';
 import '../providers/settings_provider.dart';
 import '../services/jamaat_times_service.dart';
+import '../services/notification_service.dart';
+import '../services/imam_notice_service.dart';
+import '../services/app_activity_service.dart';
 import '../utils/app_theme.dart';
 import '../widgets/timings_share_card.dart';
 import 'developer_add_masjid_screen.dart';
@@ -1470,6 +1473,203 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
 
               const SizedBox(height: 14),
 
+              // ── Imam Overdue Notice Banner (if linked and overdue) ──
+              if (JamaatTimesService.instance.linkedImamMasjidId == masjid.id) ...[
+                FutureBuilder<bool>(
+                  future: JamaatTimesService.instance.shouldShowImamNotice(masjid.id),
+                  builder: (ctx, snap) {
+                    if (snap.data != true) return const SizedBox.shrink();
+                    final currentLang = settings.language;
+                    final bool useUrdu = currentLang == 'english' || currentLang == 'urdu';
+                    final targetLang = useUrdu ? 'urdu' : currentLang;
+                    final bool isRtl = ['urdu', 'sindhi', 'arabic', 'persian'].contains(targetLang);
+                    final textDirection = isRtl ? TextDirection.rtl : TextDirection.ltr;
+                    final textFont = AppTheme.getFontForLanguage(context, targetLang);
+
+                    final timing = JamaatTimesService.instance.getTimingFor(masjid);
+                    final latestDate = JamaatTimesService.instance.getLatestUpdateDate(timing);
+                    final daysPassed = latestDate != null
+                        ? DateTime.now().difference(latestDate).inDays
+                        : ImamNoticeService.settings.overdueDays;
+                    final displayDays = daysPassed > 0 ? daysPassed : ImamNoticeService.settings.overdueDays;
+
+                    String cardTitle;
+                    String cardBody;
+                    String btnUpToDate;
+                    String btnChange;
+
+                    switch (targetLang) {
+                      case 'sindhi':
+                        cardTitle = 'ياد ڏياريندڙ: وقت $displayDays ڏينهن کان تبديل ناهن ٿيا';
+                        cardBody = 'جيڪڏهن اوقات ۾ ڪو فرق يا تبديلي آهي ته مهرباني ڪري درست ڪريو، نه ته تصديق ڪريو.';
+                        btnUpToDate = '✔️ درست آهن (۵ ڏينهن)';
+                        btnChange = '✏️ تبديل ڪريو';
+                        break;
+                      case 'arabic':
+                        cardTitle = 'تنبيه: لم يتم تحديث الأوقات منذ $displayDays يوماً';
+                        cardBody = 'إذا تغيرت الأوقات، يرجى التكرم بتعديلها. وإذا كانت متطابقة دون تغيير، يرجى التأكيد.';
+                        btnUpToDate = '✔️ محدثة (٥ أيام)';
+                        btnChange = '✏️ تعديل المواقيت';
+                        break;
+                      case 'persian':
+                        cardTitle = 'یادآوری: اوقات $displayDays روز است به‌روز نشده‌اند';
+                        cardBody = 'اگر اوقات تغییر کرده لطفاً اصلاح نمایید، در غیر این صورت تأیید فرمایید.';
+                        btnUpToDate = '✔️ به‌روز است (۵ روز)';
+                        btnChange = '✏️ تغییر اوقات';
+                        break;
+                      case 'hindi':
+                        cardTitle = 'सूचना: समय $displayDays दिनों से अपडेट नहीं हुआ है';
+                        cardBody = 'यदि समय में बदलाव हुआ है तो कृपया अपडेट करें। यदि वही है तो "सही है" पर टैप करें।';
+                        btnUpToDate = '✔️ सही है (5 दिन)';
+                        btnChange = '✏️ समय बदलें';
+                        break;
+                      case 'bengali':
+                        cardTitle = 'বিজ্ঞপ্তি: $displayDays দিন ধরে সময় আপডেট করা হয়নি';
+                        cardBody = 'সময় পরিবর্তিত হলে অনুগ্রহ করে সঠিক করুন। একই থাকলে "সঠিক আছে" চাপুন।';
+                        btnUpToDate = '✔️ সঠিক আছে (৫ দিন)';
+                        btnChange = '✏️ পরিবর্তন';
+                        break;
+                      case 'turkish':
+                        cardTitle = 'Bildirim: Vakitler $displayDays gündür güncellenmedi';
+                        cardBody = 'Vakitlerde değişiklik varsa lütfen güncelleyiniz. Aynıysa lütfen onaylayınız.';
+                        btnUpToDate = '✔️ Güncel (5 Gün)';
+                        btnChange = '✏️ Vakitleri Değiştir';
+                        break;
+                      case 'indonesian':
+                        cardTitle = 'Pemberitahuan: Waktu belum diperbarui selama $displayDays hari';
+                        cardBody = 'Jika ada perubahan waktu, mohon perbarui. Jika tetap sama, silakan konfirmasi.';
+                        btnUpToDate = '✔️ Sesuai (5 Hari)';
+                        btnChange = '✏️ Ubah Waktu';
+                        break;
+                      case 'french':
+                        cardTitle = 'Avis : Horaires non mis à jour depuis $displayDays jours';
+                        cardBody = 'Si les horaires ont changé, veuillez les modifier. Sinon, veuillez confirmer.';
+                        btnUpToDate = '✔️ À jour (5 jours)';
+                        btnChange = '✏️ Modifier';
+                        break;
+                      case 'english':
+                      case 'urdu':
+                      default:
+                        cardTitle = 'یاد دہانی: اوقات $displayDays دن سے تبدیل نہیں ہوئے';
+                        cardBody = 'اگر اوقات میں کوئی فرق یا تبدیلی ہوئی ہے، تو براہِ کرم درست کر لیں۔ اگر اوقات میں کوئی تبدیلی نہیں ہوئی تو نیچے "اوقات درست ہیں" پر ٹیپ فرما دیں۔';
+                        btnUpToDate = '✔️ اوقات درست ہیں (۵ دن)';
+                        btnChange = '✏️ اوقات تبدیل کریں';
+                        break;
+                    }
+
+                    return Directionality(
+                      textDirection: textDirection,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF2C1517) : const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: const Color(0xFFDC2626),
+                              width: 1.4,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFFDC2626).withValues(alpha: isDark ? 0.2 : 0.08),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.warning_amber_rounded, size: 20, color: Color(0xFFDC2626)),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      cardTitle,
+                                      textAlign: isRtl ? TextAlign.right : TextAlign.left,
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: textFont,
+                                        color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                cardBody,
+                                textAlign: isRtl ? TextAlign.right : TextAlign.left,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  height: 1.4,
+                                  fontFamily: textFont,
+                                  color: isDark ? Colors.white.withValues(alpha: 0.9) : const Color(0xFF374151),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: const Color(0xFF2E7D32),
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(vertical: 9),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                      ),
+                                      icon: const Icon(Icons.check_circle_rounded, size: 14),
+                                      label: Text(
+                                        btnUpToDate,
+                                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, fontFamily: textFont),
+                                      ),
+                                      onPressed: () async {
+                                        await JamaatTimesService.instance.confirmTimingsUpToDate(masjid.id);
+                                        await NotificationService.instance.cancelImamOverdueNotification();
+                                        if (mounted) setState(() {});
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: const Color(0xFFDC2626),
+                                        side: const BorderSide(color: Color(0xFFDC2626), width: 1.2),
+                                        padding: const EdgeInsets.symmetric(vertical: 9),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                      ),
+                                      icon: const Icon(Icons.edit_calendar_rounded, size: 14, color: Color(0xFFDC2626)),
+                                      label: Text(
+                                        btnChange,
+                                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, fontFamily: textFont, color: const Color(0xFFDC2626)),
+                                      ),
+                                      onPressed: () {
+                                        _showEditJamaatTimesSheet(
+                                          context,
+                                          masjid,
+                                          settings,
+                                          onUpdated: () {
+                                            if (mounted) setState(() {});
+                                          },
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+
               // ── Prayer Timings Table ──────────────────────────────
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1776,6 +1976,8 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                 return;
               }
               if (JamaatTimesService.instance.verifyMasjidPin(masjid.id, pin)) {
+                // Link this phone as Imam/Committee for this mosque
+                JamaatTimesService.instance.linkImamMasjid(masjid.id);
                 Navigator.of(dialogCtx).pop();
                 _showEditJamaatTimesSheet(
                   context,
@@ -2380,6 +2582,13 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
     String jummah = currentTiming.jummah;
     final Set<String> modifiedPrayers = {};
     bool isSaving = false;
+
+    // Heartbeat: mark that this mosque's timings are currently being edited
+    AppActivityService.recordImamAction(
+      masjidId: masjid.id,
+      masjidName: masjid.getNameFor('urdu'),
+      action: 'editing',
+    );
 
     showModalBottomSheet(
       context: context,
@@ -4004,6 +4213,16 @@ JazakAllah Khair''';
       displayList = [...pinned, ...unpinned];
     }
 
+    // If this device is linked as an Imam for a masjid, pin his mosque at the very top
+    final linkedImamId = JamaatTimesService.instance.linkedImamMasjidId;
+    if (linkedImamId != null && linkedImamId.isNotEmpty) {
+      final idx = displayList.indexWhere((m) => m.id == linkedImamId);
+      if (idx > 0) {
+        final imamMasjid = displayList.removeAt(idx);
+        displayList.insert(0, imamMasjid);
+      }
+    }
+
     if (displayList.isEmpty) {
       return [
         _buildEmptySearchState(context, settings, isDark, lang),
@@ -4497,6 +4716,64 @@ JazakAllah Khair''';
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
+                if (JamaatTimesService.instance.linkedImamMasjidId == masjid.id) ...[
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF1E3A2F)
+                          : const Color(0xFFE8F5E9),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: isDark
+                            ? const Color(0xFF81C784)
+                            : const Color(0xFF2E7D32),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.star_rounded, size: 11, color: Color(0xFF10B981)),
+                        const SizedBox(width: 2),
+                        Text(
+                          () {
+                            switch (lang) {
+                              case 'urdu':
+                                return 'میری مسجد';
+                              case 'sindhi':
+                                return 'منهنجي مسجد';
+                              case 'arabic':
+                                return 'مسجدي';
+                              case 'hindi':
+                                return 'मेरी मस्जिद';
+                              case 'bengali':
+                                return 'আমার মসজিদ';
+                              case 'persian':
+                                return 'مسجد من';
+                              case 'turkish':
+                                return 'Benim Camim';
+                              case 'indonesian':
+                                return 'Masjid Saya';
+                              case 'french':
+                                return 'Ma Mosquée';
+                              case 'english':
+                              default:
+                                return 'MY MASJID';
+                            }
+                          }(),
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? const Color(0xFF81C784) : const Color(0xFF1B4332),
+                            fontFamily: AppTheme.getFontForLanguage(context, lang),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(

@@ -1,14 +1,18 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../providers/settings_provider.dart';
 import '../services/jamaat_times_service.dart';
 import '../services/developer_gist_service.dart';
+import '../services/app_activity_service.dart';
 import '../utils/app_theme.dart';
 import '../utils/url_helper.dart';
 import 'developer_gist_manager_screen.dart';
 import 'developer_add_masjid_screen.dart';
+import '../services/imam_notice_service.dart';
 
 /// Private Developer / Admin Log Screen for tracking Jama'at timing changes across all Masajid.
 /// Accessible exclusively with Master PIN: 25081989.
@@ -23,6 +27,110 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
   String _searchQuery = '';
   String _filter = 'all'; // 'all', 'updated', 'default'
   bool _isRefreshing = false;
+  int _todayAppOpens = 0;
+  List<ImamHeartbeat> _imamHeartbeats = [];
+  DailyAppStats? _dailyStats;
+  LifetimeStats? _lifetimeStats;
+  int _activityTab = 0; // 0 = Today, 1 = All-Time
+  bool _activityExpanded = false;
+  bool _isLoadingActivity = false;
+  bool _showTopHeaderControls = true;
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchActivityStats();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (_scrollController.position.userScrollDirection == ScrollDirection.reverse) {
+      // User is scrolling DOWN into the list -> hide the 4 headers to give full screen
+      if (_showTopHeaderControls) {
+        setState(() => _showTopHeaderControls = false);
+      }
+    } else if (_scrollController.position.userScrollDirection == ScrollDirection.forward) {
+      // User is scrolling UP (swiping down) -> immediately show all 4 headers
+      if (!_showTopHeaderControls) {
+        setState(() => _showTopHeaderControls = true);
+      }
+    }
+  }
+
+  Future<void> _fetchActivityStats() async {
+    setState(() => _isLoadingActivity = true);
+    final stats = await AppActivityService.fetchDailyStats();
+    final lifetime = await AppActivityService.fetchLifetimeStats();
+    final heartbeats = await AppActivityService.fetchImamHeartbeats();
+    if (mounted) {
+      setState(() {
+        _dailyStats = stats;
+        _lifetimeStats = lifetime;
+        _todayAppOpens = stats.totalOpens;
+        _imamHeartbeats = heartbeats;
+        _isLoadingActivity = false;
+      });
+    }
+  }
+
+  Future<void> _confirmAndResetTestAnalytics() async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF1F2937) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          _t('Reset Test Analytics?', 'ٹیسٹ ڈیٹا صاف کریں؟'),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, fontFamily: _urduFont),
+        ),
+        content: Text(
+          _t(
+            'This clears today\'s opens, lifetime device counts, and all Imam check-ins from Firestore so you start with clean numbers.',
+            'یہ آج کے اوپنز، کل ڈیوائسز، اور تمام امام چیک ان ریکارڈز کو صاف کر دے گا تاکہ نیا ریکارڈ صفر سے شروع ہو۔',
+          ),
+          style: TextStyle(fontSize: 13, fontFamily: _urduFont),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(_t('Cancel', 'منسوخ')),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(_t('Reset All', 'سب صاف کریں')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _isLoadingActivity = true);
+    final ok = await AppActivityService.resetTestAnalytics();
+    await _fetchActivityStats();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? _t('Test analytics cleared!', 'ٹیسٹ ڈیٹا صاف ہو گیا!')
+                : _t('Could not clear some analytics.', 'کچھ ڈیٹا صاف نہیں ہو سکا۔'),
+          ),
+        ),
+      );
+    }
+  }
 
   final Map<String, int> _monthMap = {
     'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6,
@@ -91,6 +199,7 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
     final isUrdu = _isUrdu;
     final urduFont = _urduFont;
     setState(() => _isRefreshing = true);
+    _fetchActivityStats();
     final success = await JamaatTimesService.instance.fetchRemoteGistTimings(force: true);
     if (mounted) {
       setState(() => _isRefreshing = false);
@@ -139,6 +248,7 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
       'today' => isUrdu ? 'آج (Today)' : 'Today',
       'week' => isUrdu ? 'اس ہفتے (گزشتہ 7 دن)' : 'This Week (Last 7 Days)',
       'month' => isUrdu ? 'اس ماہ (گزشتہ 30 دن)' : 'This Month (Last 30 Days)',
+      'stale' => isUrdu ? '> ${ImamNoticeService.settings.overdueDays} دن سے زائد' : '> ${ImamNoticeService.settings.overdueDays} Days Overdue',
       'default' => isUrdu ? 'غیر تبدیل شدہ (طے شدہ)' : 'Unchanged (Default)',
       'hidden' => isUrdu ? 'پوشیدہ مساجد' : 'Hidden Masajid',
       _ => isUrdu ? 'تمام مساجد' : 'All Masajid',
@@ -229,11 +339,14 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final sevenDaysAgo = today.subtract(const Duration(days: 7));
+    final overdueDays = ImamNoticeService.settings.overdueDays;
+    final overdueCutoff = today.subtract(Duration(days: overdueDays));
     final thirtyDaysAgo = today.subtract(const Duration(days: 30));
 
     final updatedToday = records.where((r) => r.latestDate != null && !r.latestDate!.isBefore(today)).length;
     final updatedThisWeek = records.where((r) => r.latestDate != null && !r.latestDate!.isBefore(sevenDaysAgo)).length;
     final updatedThisMonth = records.where((r) => r.latestDate != null && !r.latestDate!.isBefore(thirtyDaysAgo)).length;
+    final notUpdatedOverdue = records.where((r) => r.latestDate == null || r.latestDate!.isBefore(overdueCutoff)).length;
     final totalDefault = records.where((r) => r.latestDate == null).length;
     final totalHidden = records.where((r) => r.masjid.isHidden).length;
 
@@ -255,6 +368,8 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
         if (r.latestDate == null || r.latestDate!.isBefore(sevenDaysAgo)) return false;
       } else if (_filter == 'month') {
         if (r.latestDate == null || r.latestDate!.isBefore(thirtyDaysAgo)) return false;
+      } else if (_filter == 'stale') {
+        if (r.latestDate != null && !r.latestDate!.isBefore(overdueCutoff)) return false;
       } else if (_filter == 'default') {
         if (r.latestDate != null) return false;
       } else if (_filter == 'hidden') {
@@ -319,6 +434,13 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
           IconButton(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            icon: const Icon(Icons.tune_rounded, size: 20),
+            tooltip: t('Notice & WhatsApp Settings', 'نوٹس و واٹس ایپ ترتیبات'),
+            onPressed: () => _showNoticeSettingsDialog(),
+          ),
+          IconButton(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             icon: _isRefreshing
                 ? const SizedBox(
                     width: 18,
@@ -331,6 +453,68 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                 : const Icon(Icons.sync_rounded, size: 20),
             tooltip: t('Sync with Cloud Firestore & Gist', 'سنک کریں'),
             onPressed: _isRefreshing ? null : _refreshData,
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert_rounded, size: 20),
+            tooltip: t('More Options', 'مزید اختیارات'),
+            color: isDark ? const Color(0xFF1E282A) : Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            onSelected: (val) async {
+              switch (val) {
+                case 'preview_notice':
+                  final sample = filtered.isNotEmpty ? filtered.first.masjid : allMasajid.first;
+                  ImamNoticeService.showNoticeDialog(context, sample, isPreview: true);
+                  break;
+                case 'unlink_imam':
+                  final sm = ScaffoldMessenger.of(context);
+                  await JamaatTimesService.instance.unlinkImamMasjid();
+                  if (mounted) {
+                    setState(() {});
+                    sm.showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          useUrdu ? 'امام موڈ کامیابی سے ختم کر دیا گیا!' : 'Imam Mode unlinked successfully!',
+                          style: TextStyle(fontFamily: urduFont),
+                        ),
+                        backgroundColor: const Color(0xFF1B4332),
+                      ),
+                    );
+                  }
+                  break;
+              }
+            },
+            itemBuilder: (ctx) => [
+              PopupMenuItem<String>(
+                value: 'preview_notice',
+                child: Row(
+                  children: [
+                    const Icon(Icons.visibility_rounded, size: 18, color: Color(0xFF0284C7)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        t('Preview Imam Notice Popup (Test)', 'امام پاپ اپ نوٹس دیکھیں (ٹیسٹ)'),
+                        style: TextStyle(fontFamily: urduFont, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'unlink_imam',
+                child: Row(
+                  children: [
+                    const Icon(Icons.link_off_rounded, size: 18, color: Color(0xFFB00020)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        t('Unlink Imam Mode (Exit Test)', 'امام موڈ ختم کریں'),
+                        style: TextStyle(fontFamily: urduFont, fontSize: 13, fontWeight: FontWeight.bold, color: const Color(0xFFB00020)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           const SizedBox(width: 4),
         ],
@@ -384,150 +568,479 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                   isDark: isDark,
                   urduFont: urduFont,
                 ),
+                const SizedBox(width: 6),
+                _buildStatCard(
+                  title: t('> $overdueDays Days', '> $overdueDays دن'),
+                  value: '$notUpdatedOverdue',
+                  icon: Icons.warning_amber_rounded,
+                  color: const Color(0xFFFF8A65),
+                  isDark: isDark,
+                  urduFont: urduFont,
+                ),
               ],
             ),
           ),
 
-          // ── Master PIN Status Banner ────────────────────────────
-          Container(
-            margin: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E282A) : Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: isDark
-                    ? const Color(0xFFD97706).withValues(alpha: 0.35)
-                    : const Color(0xFFD97706).withValues(alpha: 0.25),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                  blurRadius: 4,
-                  offset: const Offset(0, 1),
-                ),
-              ],
-            ),
-            child: Row(
+          // ── Collapsible Top Controls (4 Items: Live Activity, Master PIN, Search, Filters) ──
+          AnimatedCrossFade(
+            firstChild: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
+                // 1. Live App Activity & Imam Heartbeats Card
                 Container(
-                  padding: const EdgeInsets.all(5),
+                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFD97706).withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(6),
+                    gradient: LinearGradient(
+                      colors: isDark
+                          ? [const Color(0xFF152D26), const Color(0xFF1A2426)]
+                          : [const Color(0xFFE8F5E9), Colors.white],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFF10B981).withValues(alpha: isDark ? 0.4 : 0.3),
+                    ),
                   ),
-                  child: const Icon(Icons.admin_panel_settings_rounded, size: 16, color: Color(0xFFD97706)),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  t('Master PIN: ', 'ماسٹر پن: '),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    fontFamily: urduFont,
-                    color: isDark ? Colors.white70 : Colors.black87,
-                  ),
-                ),
-                Text(
-                  JamaatTimesService.instance.masterAdminPin,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: 'monospace',
-                    letterSpacing: 1.2,
-                    color: Color(0xFFD97706),
-                  ),
-                ),
-                const Spacer(),
-                InkWell(
-                  onTap: _showChangeMasterPinDialog,
-                  borderRadius: BorderRadius.circular(6),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.edit_rounded,
-                          size: 13,
-                          color: isDark ? const Color(0xFF81C784) : const Color(0xFF1B4332),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          t('Change', 'تبدیل کریں'),
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.bold,
-                            fontFamily: urduFont,
-                            color: isDark ? const Color(0xFF81C784) : const Color(0xFF1B4332),
+                  child: AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeInOut,
+                    alignment: Alignment.topCenter,
+                    child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      InkWell(
+                        onTap: () => setState(() => _activityExpanded = !_activityExpanded),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Row(
+                        children: [
+                          const Icon(Icons.bolt_rounded, size: 16, color: Color(0xFF10B981)),
+                          const SizedBox(width: 6),
+                          Text(
+                            t('Live Activity Today', 'آج لائیو استعمال و امام حاضری'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              fontFamily: urduFont,
+                              color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF065F46),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+                          Icon(
+                            _activityExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                            size: 20,
+                            color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF065F46),
+                          ),
+                          const Spacer(),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF10B981).withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.people_alt_rounded, size: 13, color: Color(0xFF10B981)),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _isLoadingActivity
+                                      ? '...'
+                                      : '${_dailyStats?.totalUsers ?? _todayAppOpens} ${t("Active", "فعال")} · $_todayAppOpens ${t("Opens", "کھولی")}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF10B981),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          if (_activityExpanded)
+                            InkWell(
+                              onTap: _confirmAndResetTestAnalytics,
+                              borderRadius: BorderRadius.circular(6),
+                              child: Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: Icon(
+                                  Icons.delete_sweep_rounded,
+                                  size: 15,
+                                  color: isDark ? Colors.redAccent.shade100 : Colors.red.shade400,
+                                ),
+                              ),
+                            ),
+                          InkWell(
+                            onTap: _fetchActivityStats,
+                            borderRadius: BorderRadius.circular(6),
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Icon(
+                                Icons.refresh_rounded,
+                                size: 15,
+                                color: isDark ? Colors.white60 : Colors.black45,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                       ),
+                       if (_activityExpanded) ...[
+                      // Lifetime + Today distribution (versions, cities, countries)
+                      _buildActivityBreakdown(isDark, urduFont, t),
+                      () {
+                        final now = DateTime.now();
+                        final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+                        final yesterday = now.subtract(const Duration(days: 1));
+                        final yesterdayStr = '${yesterday.year}-${yesterday.month.toString().padLeft(2, '0')}-${yesterday.day.toString().padLeft(2, '0')}';
 
-          // ── Search Bar & Filter Chips ───────────────────────────
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Column(
-              children: [
-                TextField(
-                  onChanged: (val) => setState(() => _searchQuery = val.trim()),
-                  style: TextStyle(color: isDark ? Colors.white : Colors.black87, fontSize: 14),
-                  decoration: InputDecoration(
-                    hintText: t('Search masjid name or area...', 'مسجد کا نام یا علاقہ تلاش کریں...'),
-                    hintStyle: TextStyle(
-                      color: isDark ? Colors.white38 : Colors.black38,
-                      fontSize: 13,
-                      fontFamily: urduFont,
-                    ),
-                    prefixIcon: Icon(
-                      Icons.search_rounded,
-                      size: 20,
-                      color: isDark ? Colors.white54 : Colors.black45,
-                    ),
-                    filled: true,
-                    fillColor: isDark ? const Color(0xFF1E282A) : Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: isDark ? Colors.white12 : Colors.black12,
-                      ),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: isDark ? Colors.white12 : Colors.black12,
-                      ),
-                    ),
+                        final visibleHeartbeats = _activityTab == 1
+                            ? _imamHeartbeats
+                            : _imamHeartbeats.where((hb) {
+                                if (hb.lastActiveDate.isNotEmpty) {
+                                  return hb.lastActiveDate == todayStr;
+                                }
+                                if (hb.lastActiveTimestamp != null) {
+                                  return hb.lastActiveTimestamp!.year == now.year &&
+                                      hb.lastActiveTimestamp!.month == now.month &&
+                                      hb.lastActiveTimestamp!.day == now.day;
+                                }
+                                return false;
+                              }).toList();
+
+                        String formatHeartbeatWhen(ImamHeartbeat hb) {
+                          if (_activityTab == 0 || hb.lastActiveDate == todayStr) {
+                            return '• ${hb.lastActiveTime}';
+                          }
+                          if (hb.lastActiveDate == yesterdayStr) {
+                            return '• ${t("Yesterday", "کل")} ${hb.lastActiveTime}';
+                          }
+                          if (hb.lastActiveTimestamp != null) {
+                            const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                            final dt = hb.lastActiveTimestamp!;
+                            return '• ${dt.day} ${m[dt.month - 1]} ${hb.lastActiveTime}';
+                          }
+                          return '• ${hb.lastActiveDate} ${hb.lastActiveTime}';
+                        }
+
+                        if (visibleHeartbeats.isNotEmpty) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: 6),
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: visibleHeartbeats.map((hb) {
+                                    final isPopupShown = hb.noticeShown;
+                                    final isInstant = hb.noticeType == 'instant';
+                                    final action = hb.lastAction; // 'confirmed', 'updated', 'later', 'editing', 'opened'
+
+                                    Color badgeBg;
+                                    Color badgeBorder;
+                                    IconData actionIcon;
+                                    Color actionColor;
+                                    String actionLabel;
+
+                                    if (action == 'confirmed') {
+                                      badgeBg = isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5);
+                                      badgeBorder = const Color(0xFF10B981);
+                                      actionIcon = Icons.check_circle_rounded;
+                                      actionColor = const Color(0xFF10B981);
+                                      actionLabel = '✔️ Confirmed Up-to-Date';
+                                    } else if (action == 'updated') {
+                                      badgeBg = isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5);
+                                      badgeBorder = const Color(0xFF10B981);
+                                      actionIcon = Icons.update_rounded;
+                                      actionColor = const Color(0xFF10B981);
+                                      actionLabel = '⏱️ Times Updated';
+                                    } else if (action == 'later') {
+                                      badgeBg = isDark ? const Color(0xFF78350F) : const Color(0xFFFEF3C7);
+                                      badgeBorder = const Color(0xFFF59E0B);
+                                      actionIcon = Icons.snooze_rounded;
+                                      actionColor = const Color(0xFFD97706);
+                                      actionLabel = '🟡 Postponed (Later)';
+                                    } else if (action == 'editing') {
+                                      badgeBg = isDark ? const Color(0xFF1E3A8A) : const Color(0xFFDBEAFE);
+                                      badgeBorder = const Color(0xFF3B82F6);
+                                      actionIcon = Icons.edit_calendar_rounded;
+                                      actionColor = const Color(0xFF2563EB);
+                                      actionLabel = '✏️ Editing';
+                                    } else if (action == 'opened') {
+                                      badgeBg = isDark ? const Color(0xFF1F2937) : const Color(0xFFF3F4F6);
+                                      badgeBorder = const Color(0xFF10B981);
+                                      actionIcon = Icons.login_rounded;
+                                      actionColor = const Color(0xFF10B981);
+                                      actionLabel = '📱 Logged In';
+                                    } else if (isPopupShown) {
+                                      badgeBg = isInstant
+                                          ? (isDark ? const Color(0xFF78350F) : const Color(0xFFFEF3C7))
+                                          : (isDark ? const Color(0xFF7C2D12) : const Color(0xFFFFEDD5));
+                                      badgeBorder = isInstant ? const Color(0xFFF59E0B) : const Color(0xFFF97316);
+                                      actionIcon = isInstant ? Icons.bolt_rounded : Icons.warning_amber_rounded;
+                                      actionColor = isInstant ? const Color(0xFFD97706) : const Color(0xFFEA580C);
+                                      actionLabel = isInstant ? '⚡ Instant Notice' : '⚠️ Overdue Notice';
+                                    } else {
+                                      badgeBg = isDark ? const Color(0xFF1F2937) : const Color(0xFFF3F4F6);
+                                      badgeBorder = isDark ? Colors.white12 : Colors.black12;
+                                      actionIcon = Icons.check_circle_outline_rounded;
+                                      actionColor = const Color(0xFF10B981);
+                                      actionLabel = '✔️ Up-to-Date';
+                                    }
+
+                                    return Container(
+                                      margin: const EdgeInsets.only(right: 8),
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: badgeBg,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: badgeBorder),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            actionIcon,
+                                            size: 13,
+                                            color: actionColor,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            hb.masjidName.isNotEmpty ? hb.masjidName : hb.masjidId,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              fontFamily: urduFont,
+                                              color: isDark ? Colors.white : Colors.black87,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            formatHeartbeatWhen(hb),
+                                            style: TextStyle(
+                                              fontSize: 9.5,
+                                              color: isDark ? Colors.white60 : Colors.black54,
+                                            ),
+                                          ),
+                                          if (hb.appVersion.isNotEmpty) ...[
+                                            const SizedBox(width: 4),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                              decoration: BoxDecoration(
+                                                color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.06),
+                                                borderRadius: BorderRadius.circular(4),
+                                              ),
+                                              child: Text(
+                                                hb.appVersion,
+                                                style: TextStyle(
+                                                  fontSize: 8.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: isDark ? Colors.white70 : Colors.black54,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                          const SizedBox(width: 5),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                            decoration: BoxDecoration(
+                                              color: actionColor.withValues(alpha: 0.18),
+                                              borderRadius: BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              actionLabel,
+                                              style: TextStyle(
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.bold,
+                                                color: actionColor,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ),
+                            ],
+                          );
+                        } else {
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 5),
+                            child: Row(
+                              children: [
+                                const SizedBox(width: 2),
+                                Icon(Icons.info_outline_rounded, size: 11, color: isDark ? Colors.white38 : Colors.black38),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _activityTab == 1
+                                      ? t('No linked Imam check-ins recorded yet', 'ابھی تک کسی لنک مسجد کا چیک ان ریکارڈ نہیں ہوا')
+                                      : t('No Imam check-ins yet today (Linked mosques appear here live)', 'آج ابھی تک کسی امام کا چیک ان نہیں ہوا (لنک مساجد یہاں لائیو نظر آئیں گی)'),
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontFamily: urduFont,
+                                    color: isDark ? Colors.white38 : Colors.black38,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                      }(),
+                       ],
+                    ],
                   ),
+                   ),
                 ),
-                const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
+
+                // 2. Master PIN Status Banner
+                Container(
+                  margin: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1E282A) : Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isDark
+                          ? const Color(0xFFD97706).withValues(alpha: 0.35)
+                          : const Color(0xFFD97706).withValues(alpha: 0.25),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+                        blurRadius: 4,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
+                  ),
                   child: Row(
                     children: [
-                      _buildFilterChip('all', t('All (${allMasajid.length})', 'تمام (${allMasajid.length})'), isDark, urduFont: urduFont),
+                      Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD97706).withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Icon(Icons.admin_panel_settings_rounded, size: 16, color: Color(0xFFD97706)),
+                      ),
                       const SizedBox(width: 8),
-                      _buildFilterChip('today', t('Today ($updatedToday)', 'آج ($updatedToday)'), isDark, urduFont: urduFont),
-                      const SizedBox(width: 8),
-                      _buildFilterChip('week', t('This Week ($updatedThisWeek)', 'اس ہفتے ($updatedThisWeek)'), isDark, urduFont: urduFont),
-                      const SizedBox(width: 8),
-                      _buildFilterChip('month', t('This Month ($updatedThisMonth)', 'اس ماہ ($updatedThisMonth)'), isDark, urduFont: urduFont),
-                      const SizedBox(width: 8),
-                      _buildFilterChip('default', t('Unchanged ($totalDefault)', 'غیر تبدیل شدہ ($totalDefault)'), isDark, urduFont: urduFont),
-                      const SizedBox(width: 8),
-                      _buildFilterChip('hidden', t('Hidden ($totalHidden)', 'پوشیدہ ($totalHidden)'), isDark, isAlert: totalHidden > 0, urduFont: urduFont),
+                      Text(
+                        t('Master PIN: ', 'ماسٹر پن: '),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          fontFamily: urduFont,
+                          color: isDark ? Colors.white70 : Colors.black87,
+                        ),
+                      ),
+                      Text(
+                        JamaatTimesService.instance.masterAdminPin,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          fontFamily: 'monospace',
+                          letterSpacing: 1.2,
+                          color: Color(0xFFD97706),
+                        ),
+                      ),
+                      const Spacer(),
+                      InkWell(
+                        onTap: _showChangeMasterPinDialog,
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.edit_rounded,
+                                size: 13,
+                                color: isDark ? const Color(0xFF81C784) : const Color(0xFF1B4332),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                t('Change', 'تبدیل کریں'),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                  fontFamily: urduFont,
+                                  color: isDark ? const Color(0xFF81C784) : const Color(0xFF1B4332),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // 3 & 4. Search Bar & Filter Chips
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                  child: Column(
+                    children: [
+                      TextField(
+                        onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                        style: TextStyle(color: isDark ? Colors.white : Colors.black87, fontSize: 14),
+                        decoration: InputDecoration(
+                          hintText: t('Search masjid name or area...', 'مسجد کا نام یا علاقہ تلاش کریں...'),
+                          hintStyle: TextStyle(
+                            color: isDark ? Colors.white38 : Colors.black38,
+                            fontSize: 13,
+                            fontFamily: urduFont,
+                          ),
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            size: 20,
+                            color: isDark ? Colors.white54 : Colors.black45,
+                          ),
+                          filled: true,
+                          fillColor: isDark ? const Color(0xFF1E282A) : Colors.white,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(
+                              color: isDark ? Colors.white12 : Colors.black12,
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(
+                              color: isDark ? Colors.white12 : Colors.black12,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _buildFilterChip('all', t('All (${allMasajid.length})', 'تمام (${allMasajid.length})'), isDark, urduFont: urduFont),
+                            const SizedBox(width: 8),
+                            _buildFilterChip('today', t('Today ($updatedToday)', 'آج ($updatedToday)'), isDark, urduFont: urduFont),
+                            const SizedBox(width: 8),
+                            _buildFilterChip('week', t('This Week ($updatedThisWeek)', 'اس ہفتے ($updatedThisWeek)'), isDark, urduFont: urduFont),
+                            const SizedBox(width: 8),
+                            _buildFilterChip('month', t('This Month ($updatedThisMonth)', 'اس ماہ ($updatedThisMonth)'), isDark, urduFont: urduFont),
+                            const SizedBox(width: 8),
+                            _buildFilterChip('stale', t('> $overdueDays Days ($notUpdatedOverdue)', '> $overdueDays دن ($notUpdatedOverdue)'), isDark, isAlert: notUpdatedOverdue > 0, urduFont: urduFont),
+                            const SizedBox(width: 8),
+                            _buildFilterChip('default', t('Unchanged ($totalDefault)', 'غیر تبدیل شدہ ($totalDefault)'), isDark, urduFont: urduFont),
+                            const SizedBox(width: 8),
+                            _buildFilterChip('hidden', t('Hidden ($totalHidden)', 'پوشیدہ ($totalHidden)'), isDark, isAlert: totalHidden > 0, urduFont: urduFont),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ],
             ),
+            secondChild: const SizedBox.shrink(),
+            crossFadeState: _showTopHeaderControls ? CrossFadeState.showFirst : CrossFadeState.showSecond,
+            duration: const Duration(milliseconds: 250),
           ),
 
           // ── List of Masajid with Update Timestamps ──────────────
@@ -544,6 +1057,7 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                     ),
                   )
                 : ListView.builder(
+                    controller: _scrollController,
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     itemCount: filtered.length,
                     itemBuilder: (context, index) {
@@ -563,6 +1077,318 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                   ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _statChip(String text, Color color) {
+    return Container(
+      margin: const EdgeInsets.only(right: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: color),
+      ),
+    );
+  }
+
+  Widget _statChipRow({
+    required IconData icon,
+    required Color color,
+    required String label,
+    required List<Widget> chips,
+    required bool isDark,
+    String? urduFont,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Row(
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              fontFamily: urduFont,
+              color: isDark ? Colors.white70 : Colors.black87,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: chips),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSegmentTab({
+    required String label,
+    String? countBadge,
+    required bool isSelected,
+    required bool isDark,
+    String? urduFont,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? (isDark ? const Color(0xFF1B4332) : const Color(0xFFE8F5E9))
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+          border: isSelected
+              ? Border.all(
+                  color: isDark ? const Color(0xFF2D6A4F) : const Color(0xFFA5D6A7),
+                  width: 1,
+                )
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                fontFamily: urduFont,
+                color: isSelected
+                    ? (isDark ? const Color(0xFF81C784) : const Color(0xFF1B4332))
+                    : (isDark ? Colors.white60 : Colors.black54),
+              ),
+            ),
+            if (countBadge != null) ...[
+              const SizedBox(width: 4),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? (isDark ? const Color(0xFF2D6A4F) : const Color(0xFF81C784))
+                      : (isDark ? Colors.white12 : Colors.black12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  countBadge,
+                  style: TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.bold,
+                    color: isSelected
+                        ? Colors.white
+                        : (isDark ? Colors.white70 : Colors.black54),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// All-time (each device once) + Today (users & opens) breakdowns with clean tab toggle.
+  Widget _buildActivityBreakdown(bool isDark, String? urduFont, String Function(String, String) t) {
+    final d = _dailyStats;
+    final l = _lifetimeStats;
+    final hasToday = d != null && d.totalOpens > 0;
+    final hasLife = l != null && l.totalDevices > 0;
+    if (!hasToday && !hasLife) return const SizedBox.shrink();
+
+    final todayUsers = d?.totalUsers ?? 0;
+    final effectiveLifetime = math.max(l?.totalDevices ?? 0, todayUsers);
+
+    List<String> sortedKeys(Map<String, int> m) =>
+        m.keys.toList()..sort((a, b) => (m[b] ?? 0).compareTo(m[a] ?? 0));
+
+    List<Widget> lifeChips(Map<String, int> m, Color c) {
+      return sortedKeys(m).map((k) {
+        final n = m[k] ?? 0;
+        final pct = effectiveLifetime > 0 ? (math.min(n, effectiveLifetime) / effectiveLifetime * 100).toStringAsFixed(0) : '0';
+        return _statChip('$k: $n ${t("Devices", "ڈیوائس")} ($pct%)', c);
+      }).toList();
+    }
+
+    List<Widget> todayChips(Map<String, int> users, Map<String, int> opens, Color c) {
+      return sortedKeys(users).map((k) {
+        final u = users[k] ?? 0;
+        final o = opens[k] ?? u;
+        return _statChip('$k: $u ${t("Users", "صارف")} · $o ${t("Opens", "کھولی")}', c);
+      }).toList();
+    }
+
+    final rows = <Widget>[];
+
+    // 1. Tab Toggle Header: [ ⚡ Today ]  [ 🌐 All-Time ]
+    rows.add(
+      Row(
+        children: [
+          Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildSegmentTab(
+                  label: '⚡ ${t("Today", "آج")}',
+                  countBadge: hasToday ? '$todayUsers' : null,
+                  isSelected: _activityTab == 0,
+                  isDark: isDark,
+                  urduFont: urduFont,
+                  onTap: () => setState(() => _activityTab = 0),
+                ),
+                const SizedBox(width: 4),
+                _buildSegmentTab(
+                  label: '🌐 ${t("All-Time", "کل ریکارڈ")}',
+                  countBadge: '$effectiveLifetime',
+                  isSelected: _activityTab == 1,
+                  isDark: isDark,
+                  urduFont: urduFont,
+                  onTap: () => setState(() => _activityTab = 1),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    // 2. Active Tab Content
+    if (_activityTab == 0) {
+      // ── TODAY VIEW ──
+      rows.add(
+        Row(
+          children: [
+            Icon(Icons.bolt_rounded, size: 14, color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF065F46)),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                '$todayUsers ${t("Active Today", "آج فعال صارفین")} · ${d?.totalOpens ?? 0} ${t("Total Opens", "کل کھولی گئی")}',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.bold,
+                  fontFamily: urduFont,
+                  color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF065F46),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+      if (d != null && d.userVersionCounts.isNotEmpty) {
+        rows.add(_statChipRow(
+          icon: Icons.system_update_rounded,
+          color: const Color(0xFF2563EB),
+          label: '${t("Versions", "ورژن")}:',
+          chips: todayChips(d.userVersionCounts, d.openVersionCounts, const Color(0xFF2563EB)),
+          isDark: isDark,
+          urduFont: urduFont,
+        ));
+      }
+      if (d != null && d.userCityCounts.isNotEmpty) {
+        rows.add(_statChipRow(
+          icon: Icons.location_on_rounded,
+          color: const Color(0xFF059669),
+          label: '${t("Cities", "شہر")}:',
+          chips: todayChips(d.userCityCounts, d.openCityCounts, const Color(0xFF059669)),
+          isDark: isDark,
+          urduFont: urduFont,
+        ));
+      }
+      if (d != null && d.userCountryCounts.isNotEmpty) {
+        rows.add(_statChipRow(
+          icon: Icons.public_rounded,
+          color: const Color(0xFFD97706),
+          label: '${t("Countries", "ممالک")}:',
+          chips: todayChips(d.userCountryCounts, d.openCountryCounts, const Color(0xFFD97706)),
+          isDark: isDark,
+          urduFont: urduFont,
+        ));
+      }
+    } else {
+      // ── ALL-TIME VIEW ──
+      rows.add(
+        Row(
+          children: [
+            Icon(Icons.devices_rounded, size: 14, color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1E40AF)),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                '$effectiveLifetime ${t("Total Devices Ever Installed", "کل انسٹال شدہ ڈیوائسز")}',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.bold,
+                  fontFamily: urduFont,
+                  color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1E40AF),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+      if (l != null && l.versionCounts.isNotEmpty) {
+        rows.add(_statChipRow(
+          icon: Icons.system_update_rounded,
+          color: const Color(0xFF2563EB),
+          label: '${t("Versions", "ورژن")}:',
+          chips: lifeChips(l.versionCounts, const Color(0xFF2563EB)),
+          isDark: isDark,
+          urduFont: urduFont,
+        ));
+      }
+      if (l != null && l.cityCounts.isNotEmpty) {
+        rows.add(_statChipRow(
+          icon: Icons.location_on_rounded,
+          color: const Color(0xFF059669),
+          label: '${t("Cities", "شہر")}:',
+          chips: lifeChips(l.cityCounts, const Color(0xFF059669)),
+          isDark: isDark,
+          urduFont: urduFont,
+        ));
+      }
+      if (l != null && l.countryCounts.isNotEmpty) {
+        rows.add(_statChipRow(
+          icon: Icons.public_rounded,
+          color: const Color(0xFFD97706),
+          label: '${t("Countries", "ممالک")}:',
+          chips: lifeChips(l.countryCounts, const Color(0xFFD97706)),
+          isDark: isDark,
+          urduFont: urduFont,
+        ));
+      }
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: isDark ? Colors.black.withValues(alpha: 0.25) : Colors.white.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: isDark ? Colors.white10 : Colors.black12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: rows,
+        ),
       ),
     );
   }
@@ -913,6 +1739,9 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                               children: [
                                 for (int ci = 0; ci < contacts.length; ci++)
                                   Container(
+                                    constraints: BoxConstraints(
+                                      maxWidth: MediaQuery.of(context).size.width - 64,
+                                    ),
                                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                                     decoration: BoxDecoration(
                                       color: isDark
@@ -935,16 +1764,46 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                                           color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
                                         ),
                                         const SizedBox(width: 3),
-                                        GestureDetector(
-                                          onTap: () => _contactImam(masjid, contacts[ci].phone, personName: contacts[ci].name),
-                                          child: Text(
-                                            '${contacts[ci].name.isNotEmpty ? "${contacts[ci].name}: " : ""}${contacts[ci].phone}',
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.bold,
-                                              fontFamily: 'monospace',
-                                              color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
-                                            ),
+                                        Flexible(
+                                          child: GestureDetector(
+                                            onTap: () => _contactImam(masjid, contacts[ci].phone, personName: contacts[ci].name),
+                                            child: contacts[ci].name.isNotEmpty
+                                                ? Row(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      Flexible(
+                                                        child: Text(
+                                                          contacts[ci].name,
+                                                          overflow: TextOverflow.ellipsis,
+                                                          maxLines: 1,
+                                                          style: TextStyle(
+                                                            fontSize: 10.5,
+                                                            fontWeight: FontWeight.bold,
+                                                            fontFamily: 'monospace',
+                                                            color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      Text(
+                                                        ': ${contacts[ci].phone}',
+                                                        style: TextStyle(
+                                                          fontSize: 10.5,
+                                                          fontWeight: FontWeight.bold,
+                                                          fontFamily: 'monospace',
+                                                          color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  )
+                                                : Text(
+                                                    contacts[ci].phone,
+                                                    style: TextStyle(
+                                                      fontSize: 10.5,
+                                                      fontWeight: FontWeight.bold,
+                                                      fontFamily: 'monospace',
+                                                      color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
+                                                    ),
+                                                  ),
                                           ),
                                         ),
                                         const SizedBox(width: 4),
@@ -1183,6 +2042,190 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                               ],
                             ),
                           ),
+                        ),
+                        // Auto Notice Enable/Disable toggle button
+                        Builder(
+                          builder: (ctx) {
+                            final isNoticeOn = JamaatTimesService.instance.isAutoNoticeEnabled(masjid.id);
+                            return GestureDetector(
+                              onTap: () async {
+                                await JamaatTimesService.instance.setAutoNoticeEnabled(masjid.id, !isNoticeOn);
+                                setState(() {});
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        !isNoticeOn
+                                            ? (useUrdu ? 'اس مسجد کے لیے آٹو نوٹس فعال کر دیا گیا!' : 'Auto notice enabled for ${masjid.nameKey}')
+                                            : (useUrdu ? 'اس مسجد کے لیے آٹو نوٹس بند کر دیا گیا!' : 'Auto notice disabled for ${masjid.nameKey}'),
+                                        style: TextStyle(fontFamily: urduFont),
+                                      ),
+                                      duration: const Duration(seconds: 2),
+                                    ),
+                                  );
+                                }
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: isNoticeOn
+                                      ? (isDark ? const Color(0xFF1E3A2F) : const Color(0xFFE8F5E9))
+                                      : (isDark ? const Color(0xFF2D2F33) : const Color(0xFFF3F4F6)),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: isNoticeOn
+                                        ? const Color(0xFF2E7D32).withValues(alpha: 0.5)
+                                        : Colors.grey.withValues(alpha: 0.4),
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      isNoticeOn ? Icons.notifications_active_rounded : Icons.notifications_off_rounded,
+                                      size: 12,
+                                      color: isNoticeOn
+                                          ? (isDark ? const Color(0xFF81C784) : const Color(0xFF1B4332))
+                                          : (isDark ? Colors.white54 : Colors.grey[600]),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      isNoticeOn ? t('Notice: ON', 'آٹو نوٹس: آن') : t('Notice: OFF', 'آٹو نوٹس: آف'),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: urduFont,
+                                        color: isNoticeOn
+                                            ? (isDark ? const Color(0xFF81C784) : const Color(0xFF1B4332))
+                                            : (isDark ? Colors.white60 : Colors.grey[700]),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        // Force Instant Notice per-masjid toggle button
+                        Builder(
+                          builder: (ctx) {
+                            final isInstantOn = ImamNoticeService.settings.forceInstantMasjids.contains(masjid.id);
+                            return GestureDetector(
+                              onTap: () async {
+                                final s = ImamNoticeService.settings;
+                                if (isInstantOn) {
+                                  s.forceInstantMasjids.remove(masjid.id);
+                                } else {
+                                  s.forceInstantMasjids.add(masjid.id);
+                                }
+                                await ImamNoticeService.syncSettingsToFirestore(s);
+                                if (mounted) {
+                                  setState(() {});
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        !isInstantOn
+                                            ? (useUrdu ? 'اس مسجد کے لیے فوری نوٹس فعال کر دیا گیا!' : 'Force instant notice enabled for ${masjid.nameKey}')
+                                            : (useUrdu ? 'اس مسجد کے لیے فوری نوٹس ختم کر دیا گیا!' : 'Force instant notice disabled for ${masjid.nameKey}'),
+                                        style: TextStyle(fontFamily: urduFont),
+                                      ),
+                                      backgroundColor: !isInstantOn ? const Color(0xFFD97706) : const Color(0xFF1B4332),
+                                      duration: const Duration(seconds: 2),
+                                    ),
+                                  );
+                                }
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: isInstantOn
+                                      ? (isDark ? const Color(0xFF78350F).withValues(alpha: 0.4) : const Color(0xFFFEF3C7))
+                                      : (isDark ? const Color(0xFF2D2F33) : const Color(0xFFF3F4F6)),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: isInstantOn
+                                        ? const Color(0xFFD97706).withValues(alpha: 0.6)
+                                        : Colors.grey.withValues(alpha: 0.4),
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.bolt_rounded,
+                                      size: 13,
+                                      color: isInstantOn
+                                          ? const Color(0xFFD97706)
+                                          : (isDark ? Colors.white54 : Colors.grey[600]),
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      isInstantOn ? t('Instant: ON', 'فوری: آن') : t('Instant: OFF', 'فوری: آف'),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: urduFont,
+                                        color: isInstantOn
+                                            ? const Color(0xFFD97706)
+                                            : (isDark ? Colors.white70 : Colors.black87),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        // Custom Mosque Message button
+                        Builder(
+                          builder: (ctx) {
+                            final hasCustomMsg = ImamNoticeService.settings.perMasjidCustomMessages.containsKey(masjid.id) &&
+                                ImamNoticeService.settings.perMasjidCustomMessages[masjid.id]!.trim().isNotEmpty;
+                            return GestureDetector(
+                              onTap: () => _showCustomMasjidMessageDialog(masjid),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: hasCustomMsg
+                                      ? (isDark ? const Color(0xFF1E3A5F) : const Color(0xFFE0F2FE))
+                                      : (isDark ? const Color(0xFF2D2F33) : const Color(0xFFF3F4F6)),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: hasCustomMsg
+                                        ? const Color(0xFF0284C7).withValues(alpha: 0.6)
+                                        : Colors.grey.withValues(alpha: 0.4),
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.edit_note_rounded,
+                                      size: 13,
+                                      color: hasCustomMsg
+                                          ? const Color(0xFF0284C7)
+                                          : (isDark ? Colors.white54 : Colors.grey[600]),
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      hasCustomMsg ? t('Msg: Custom', 'پیغام: مخصوص') : t('Custom Msg', 'مخصوص پیغام'),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: urduFont,
+                                        color: hasCustomMsg
+                                            ? const Color(0xFF0284C7)
+                                            : (isDark ? Colors.white70 : Colors.black87),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ],
                     ),
@@ -1683,16 +2726,25 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
 
     final isUrdu = _isUrdu;
     final urduFont = _urduFont;
-    final masjidName = isUrdu ? masjid.getNameFor('urdu') : masjid.nameKey;
-    final nameTitle = (personName != null && personName.trim().isNotEmpty) ? personName.trim() : null;
+    final masjidName = masjid.getNameFor('urdu');
+    final masjidAddress = masjid.getAddressFor('urdu');
 
-    final message = isUrdu
-        ? (nameTitle != null
-            ? 'السلام علیکم $nameTitle صاحب، میں سکھر صلاۃ ایپ انتظامیہ کی طرف سے رابطہ کر رہا ہوں، برائے اوقاتِ باجماعت ($masjidName)۔'
-            : 'السلام علیکم ورحمۃ اللہ، میں سکھر صلاۃ ایپ انتظامیہ کی طرف سے رابطہ کر رہا ہوں، برائے اوقاتِ باجماعت ($masjidName)۔')
-        : (nameTitle != null
-            ? 'Assalamu Alaikum $nameTitle sb, contacting from Sukkur Salah App Admin regarding prayer timings for $masjidName.'
-            : 'Assalamu Alaikum, contacting from Sukkur Salah App Admin regarding prayer timings for $masjidName.');
+    final timing = JamaatTimesService.instance.getTimingFor(masjid);
+    final latestDate = _getLatestUpdateDate(timing);
+    final overdueDays = ImamNoticeService.settings.overdueDays;
+    final days = latestDate != null
+        ? DateTime.now().difference(latestDate).inDays
+        : overdueDays;
+    final lastUpdatedStr = latestDate != null
+        ? '${latestDate.day}-${latestDate.month}-${latestDate.year}'
+        : (isUrdu ? 'طے شدہ (بنیادی)' : 'Default (Base)');
+
+    final message = ImamNoticeService.settings.formatWhatsApp(
+      masjidName,
+      masjidAddress,
+      days > 0 ? days : overdueDays,
+      lastUpdatedStr,
+    );
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -1703,8 +2755,8 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
             Expanded(
               child: Text(
                 isUrdu
-                    ? '$masjidName (${nameTitle ?? cleanPhone}) کے لیے رابطہ کیا جا رہا ہے...'
-                    : 'Opening WhatsApp (or SMS) for ${nameTitle != null ? "$nameTitle ($cleanPhone)" : cleanPhone}...',
+                    ? '$masjidName ($cleanPhone) کے لیے رابطہ کیا جا رہا ہے...'
+                    : 'Opening WhatsApp (or SMS) for $masjidName ($cleanPhone)...',
                 style: TextStyle(fontFamily: urduFont),
               ),
             ),
@@ -2960,6 +4012,507 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> _showNoticeSettingsDialog() async {
+    final isUrdu = _isUrdu;
+    final urduFont = _urduFont;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final settings = ImamNoticeService.settings;
+
+    int currentDays = settings.overdueDays;
+    bool currentForceAll = settings.forceInstantNoticeAll;
+    final titleController = TextEditingController(text: settings.globalTitle);
+    final bodyController = TextEditingController(text: settings.globalUrduBody);
+    final whatsappController = TextEditingController(text: settings.whatsappTemplate);
+    bool isSaving = false;
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: isDark ? const Color(0xFF1E282A) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (bCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 18,
+                right: 18,
+                top: 18,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Header
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFD97706).withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.tune_rounded, color: Color(0xFFD97706), size: 22),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            isUrdu ? 'آٹو نوٹس و واٹس ایپ ترتیبات (Developer)' : 'Imam Notice & WhatsApp Settings',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              fontFamily: urduFont,
+                              color: isDark ? Colors.white : const Color(0xFF1B4332),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Section 1: Overdue Days Threshold
+                    Text(
+                      isUrdu ? '۱. اوور ڈیو دنوں کی میعاد (Days Threshold):' : '1. Overdue Threshold Days:',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: urduFont,
+                        color: isDark ? const Color(0xFF81C784) : const Color(0xFF1B4332),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    // Stepper: [-] [ X Days ] [+]
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        IconButton(
+                          onPressed: currentDays > 1
+                              ? () => setModalState(() => currentDays--)
+                              : null,
+                          icon: const Icon(Icons.remove_circle_outline_rounded, size: 28),
+                          color: const Color(0xFFD97706),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF141C1E) : const Color(0xFFF4F6F6),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFD97706), width: 1.5),
+                          ),
+                          child: Text(
+                            isUrdu ? '$currentDays دن بعد' : '$currentDays Days',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              fontFamily: urduFont,
+                              color: const Color(0xFFD97706),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: currentDays < 90
+                              ? () => setModalState(() => currentDays++)
+                              : null,
+                          icon: const Icon(Icons.add_circle_outline_rounded, size: 28),
+                          color: const Color(0xFFD97706),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    // Quick Chips row: [ 7 ] [ 10 ] [ 15 ] [ 20 ] [ 30 ]
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        for (final chip in [7, 10, 15, 20, 30])
+                          ChoiceChip(
+                            label: Text(
+                              isUrdu ? '$chip دن' : '$chip Days',
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                            ),
+                            selected: currentDays == chip,
+                            selectedColor: const Color(0xFFD97706),
+                            onSelected: (val) {
+                              if (val) setModalState(() => currentDays = chip);
+                            },
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Section 2: Force Instant Notice (All)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: currentForceAll,
+                      activeThumbColor: const Color(0xFFD97706),
+                      title: Text(
+                        isUrdu ? '⚡ تمام مساجد کے لیے فوری نوٹس (Force Instant)' : '⚡ Force Instant Notice (All Masajid)',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          fontFamily: urduFont,
+                          color: isDark ? Colors.white : Colors.black87,
+                        ),
+                      ),
+                      subtitle: Text(
+                        isUrdu
+                            ? 'آن ہونے پر تمام امام حضرات کو ایپ کھولنے پر فوراً پاپ اپ آئے گا، دنوں کا انتظار نہیں ہوگا'
+                            : 'When ON, all linked Imams receive notice immediately upon launch regardless of days passed',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontFamily: urduFont,
+                          color: isDark ? Colors.white54 : Colors.black54,
+                        ),
+                      ),
+                      onChanged: (v) => setModalState(() => currentForceAll = v),
+                    ),
+                    const Divider(height: 20),
+
+                    // Section 3: In-App Notice Title & Body
+                    Text(
+                      isUrdu ? '۲. ایپ کے اندر پاپ اپ نوٹس (تمام مساجد):' : '2. In-App Notice Popup (All Masajid):',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: urduFont,
+                        color: isDark ? const Color(0xFF81C784) : const Color(0xFF1B4332),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: titleController,
+                      decoration: InputDecoration(
+                        labelText: isUrdu ? 'پاپ اپ کا عنوان (Title)' : 'Popup Title',
+                        labelStyle: TextStyle(fontFamily: urduFont, fontSize: 12),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        isDense: true,
+                      ),
+                      style: TextStyle(fontFamily: urduFont, fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: bodyController,
+                      maxLines: 4,
+                      decoration: InputDecoration(
+                        labelText: isUrdu ? 'پاپ اپ کی تحریر (Body Text)' : 'Popup Body Text',
+                        helperText: isUrdu
+                            ? 'ٹیگز استعمال کر سکتے ہیں: {masjid_name} , {days}'
+                            : 'Available tags: {masjid_name} , {days}',
+                        helperStyle: TextStyle(fontFamily: urduFont, fontSize: 11),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        isDense: true,
+                      ),
+                      style: TextStyle(fontFamily: urduFont, fontSize: 12.5),
+                    ),
+                    const Divider(height: 20),
+
+                    // Section 4: WhatsApp Reminder Message Template
+                    Text(
+                      isUrdu ? '۳. واٹس ایپ میسج ٹیمپلیٹ (WhatsApp Template):' : '3. WhatsApp Message Template:',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: urduFont,
+                        color: isDark ? const Color(0xFF81C784) : const Color(0xFF1B4332),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: whatsappController,
+                      maxLines: 6,
+                      decoration: InputDecoration(
+                        labelText: isUrdu ? 'واٹس ایپ پیغام کی تحریر' : 'WhatsApp Message Text',
+                        helperText: isUrdu
+                            ? 'ٹیگز: {masjid_name} , {masjid_address} , {days} , {last_updated}'
+                            : 'Tags: {masjid_name} , {masjid_address} , {days} , {last_updated}',
+                        helperStyle: TextStyle(fontFamily: urduFont, fontSize: 11),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        isDense: true,
+                      ),
+                      style: TextStyle(fontFamily: urduFont, fontSize: 12),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Section 5: Imam Mode Status & Unlink (Developer Test Mode)
+                    Builder(
+                      builder: (ctx) {
+                        final linkedId = JamaatTimesService.instance.linkedImamMasjidId;
+                        final linkedMasjid = linkedId != null ? JamaatTimesService.instance.findMasjidById(linkedId) : null;
+                        if (linkedMasjid == null) {
+                          return Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF141C1E) : const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.check_circle_outline_rounded, size: 16, color: Color(0xFF10B981)),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    isUrdu
+                                        ? 'فون کسی امام موڈ سے منسلک نہیں ہے (عام موڈ)'
+                                        : 'Not linked in Imam mode (Normal Developer Mode)',
+                                    style: TextStyle(fontSize: 11.5, fontFamily: urduFont, color: isDark ? Colors.white70 : Colors.black87),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                        final mName = isUrdu ? linkedMasjid.getNameFor('urdu') : linkedMasjid.nameKey;
+                        return Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEA580C).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFEA580C), width: 1.2),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.link_rounded, size: 18, color: Color(0xFFEA580C)),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      isUrdu ? 'امام موڈ ٹیسٹنگ فعال: $mName' : 'Active Imam Mode: $mName',
+                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, fontFamily: urduFont, color: const Color(0xFFEA580C)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: const Color(0xFFEA580C),
+                                        side: const BorderSide(color: Color(0xFFEA580C)),
+                                        padding: const EdgeInsets.symmetric(vertical: 8),
+                                      ),
+                                      icon: const Icon(Icons.visibility_rounded, size: 15),
+                                      label: Text(
+                                        isUrdu ? 'پاپ اپ دیکھیں' : 'Preview Popup',
+                                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                                      ),
+                                      onPressed: () {
+                                        ImamNoticeService.showNoticeDialog(context, linkedMasjid, isPreview: true);
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: const Color(0xFFB00020),
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(vertical: 8),
+                                      ),
+                                      icon: const Icon(Icons.link_off_rounded, size: 15),
+                                      label: Text(
+                                        isUrdu ? 'امام موڈ ختم کریں' : 'Unlink Imam Mode',
+                                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                                      ),
+                                      onPressed: () async {
+                                        await JamaatTimesService.instance.unlinkImamMasjid();
+                                        setModalState(() {});
+                                        if (mounted) setState(() {});
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Save & Sync Button
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1B4332),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      icon: isSaving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.cloud_upload_rounded, size: 20),
+                      label: Text(
+                        isSaving
+                            ? (isUrdu ? 'کلاؤڈ پر محفوظ ہو رہا ہے...' : 'Syncing to Cloud...')
+                            : (isUrdu ? 'محفوظ کریں اور کلاؤڈ سنک کریں' : 'Save & Sync to Cloud Firestore'),
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                      ),
+                      onPressed: isSaving
+                          ? null
+                          : () async {
+                              setModalState(() => isSaving = true);
+                              final newSettings = NoticeSettings(
+                                overdueDays: currentDays,
+                                allAutoNoticeEnabled: settings.allAutoNoticeEnabled,
+                                forceInstantNoticeAll: currentForceAll,
+                                globalTitle: titleController.text.trim(),
+                                globalUrduBody: bodyController.text.trim(),
+                                whatsappTemplate: whatsappController.text.trim(),
+                                perMasjidCustomMessages: settings.perMasjidCustomMessages,
+                                forceInstantMasjids: settings.forceInstantMasjids,
+                                disabledMasjids: settings.disabledMasjids,
+                                enabledMasjids: settings.enabledMasjids,
+                              );
+                              final ok = await ImamNoticeService.syncSettingsToFirestore(newSettings);
+                              setModalState(() => isSaving = false);
+                              if (ctx.mounted) {
+                                Navigator.pop(ctx);
+                              }
+                              if (mounted) {
+                                setState(() {});
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ok
+                                          ? (isUrdu ? 'ترتیبات کلاؤڈ پر سنک ہو گئیں!' : 'Settings synced to Cloud Firestore!')
+                                          : (isUrdu ? 'مقامی طور پر محفوظ ہو گئیں (کلاؤڈ سنک کا انتظار ہے)' : 'Saved locally (pending cloud sync)'),
+                                      style: TextStyle(fontFamily: urduFont),
+                                    ),
+                                    backgroundColor: ok ? const Color(0xFF1B4332) : const Color(0xFFD97706),
+                                  ),
+                                );
+                              }
+                            },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _showCustomMasjidMessageDialog(JamaatMasjidInfo masjid) async {
+    final isUrdu = _isUrdu;
+    final urduFont = _urduFont;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final masjidName = masjid.getNameFor('urdu');
+    final currentCustom = ImamNoticeService.settings.getCustomMessage(masjid.id);
+    final controller = TextEditingController(text: currentCustom);
+
+    await showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        return AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF1E282A) : Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              const Icon(Icons.edit_note_rounded, color: Color(0xFF0284C7)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isUrdu ? 'مخصوص پیغام: $masjidName' : 'Custom Note: ${masjid.nameKey}',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                isUrdu
+                    ? 'یہ خصوصی پیغام صرف اس مسجد کے امام کو نظر آئے گا۔ اگر خالی چھوڑیں گے تو عام پیغام نظر آئے گا۔'
+                    : 'This message will only show for this mosque. Leave empty to use the global default.',
+                style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54, fontFamily: urduFont),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: controller,
+                maxLines: 4,
+                decoration: InputDecoration(
+                  labelText: isUrdu ? 'مخصوص تحریر' : 'Custom Body Text',
+                  hintText: isUrdu ? 'مثلاً: محترم امام صاحب، رمضان المبارک کے اوقات اپ ڈیٹ فرما دیں...' : 'e.g. Please update timings for Ramadan...',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                style: TextStyle(fontFamily: urduFont, fontSize: 12.5),
+              ),
+            ],
+          ),
+          actions: [
+            if (currentCustom.isNotEmpty)
+              TextButton(
+                onPressed: () async {
+                  final s = ImamNoticeService.settings;
+                  s.perMasjidCustomMessages.remove(masjid.id);
+                  await ImamNoticeService.syncSettingsToFirestore(s);
+                  if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                  if (mounted) setState(() {});
+                },
+                child: Text(
+                  isUrdu ? 'عام پر ری سیٹ کریں' : 'Reset to Default',
+                  style: const TextStyle(color: Color(0xFFB00020)),
+                ),
+              ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: Text(isUrdu ? 'منسوخ' : 'Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1B4332),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                final txt = controller.text.trim();
+                final s = ImamNoticeService.settings;
+                if (txt.isEmpty) {
+                  s.perMasjidCustomMessages.remove(masjid.id);
+                } else {
+                  s.perMasjidCustomMessages[masjid.id] = txt;
+                }
+                await ImamNoticeService.syncSettingsToFirestore(s);
+                if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                if (mounted) {
+                  setState(() {});
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        isUrdu ? 'مخصوص پیغام محفوظ ہو گیا!' : 'Custom message saved for ${masjid.nameKey}!',
+                        style: TextStyle(fontFamily: urduFont),
+                      ),
+                      backgroundColor: const Color(0xFF1B4332),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                }
+              },
+              child: Text(isUrdu ? 'محفوظ کریں' : 'Save'),
+            ),
+          ],
+        );
+      },
     );
   }
 }

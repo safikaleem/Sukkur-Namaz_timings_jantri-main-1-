@@ -48,7 +48,7 @@ class S {
   static const cityLabel         = 'شہر';
   static const yearLabel         = 'سال';
   static const footerNote        = 'تمام اوقات سکھر کی مقامی جنتری سے لیے گئے ہیں';
-  static const versionValue      = '1.5.4';
+  static const versionValue      = '1.5.5';
   static const cityValue         = 'سکھر، سندھ، پاکستان';
   static const notifSuffix       = 'کی اطلاع';
 
@@ -227,7 +227,7 @@ class S {
   }
 
   static const nextPrayerUrdu = nextPrayer;
-  static const nextPrayerSindhi = 'اڳلي نماز';
+  static const nextPrayerSindhi = 'ايندڙ نماز';
   static const nextPrayerArabic = 'الصلاة القادمة';
 
   static String getNextPrayerLabel(String language) {

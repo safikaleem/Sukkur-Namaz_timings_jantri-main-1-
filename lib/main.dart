@@ -33,7 +33,10 @@ import 'widgets/dr_slogan_footer.dart' show DrSloganFooter;
 import 'package:workmanager/workmanager.dart';
 import 'services/announcement_service.dart';
 import 'services/shortcut_service.dart';
+import 'services/app_activity_service.dart';
 import 'services/update_service.dart';
+import 'services/imam_notice_service.dart';
+import 'services/developer_log_service.dart';
 
 @pragma('vm:entry-point')
 void callbackDispatcher() {
@@ -91,6 +94,7 @@ void main() {
     final settings = SettingsProvider();
 
     // Fast parallel startup: run essential data loads concurrently to slash Cold Start TTID
+    DeveloperLogService.instance.info('Sukkur Salah initialized (v1.5.5)', tag: 'System');
     await Future.wait([
       settings.loadFromPrefs().catchError((e, s) => _reportError(e, s)),
       TimingsData.instance.load().catchError((e, s) => _reportError(e, s)),
@@ -110,6 +114,21 @@ void main() {
 /// (Firebase Crashlytics / Sentry) here to capture them in production.
 void _reportError(Object error, StackTrace? stack) {
   debugPrint('Uncaught error: $error\n$stack');
+  final isLayoutWarning = error.toString().contains('RenderFlex overflowed') ||
+      error.toString().contains('A RenderFlex overflowed');
+  if (isLayoutWarning) {
+    DeveloperLogService.instance.warn(
+      error.toString(),
+      tag: 'Layout',
+      details: stack?.toString(),
+    );
+  } else {
+    DeveloperLogService.instance.error(
+      error.toString(),
+      tag: 'Crash',
+      details: stack?.toString(),
+    );
+  }
 }
 
 class _WebPhoneFrame extends StatelessWidget {
@@ -178,6 +197,7 @@ class MainShell extends StatefulWidget {
 
 
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
+  static bool _workmanagerInitialized = false;
   int _currentIndex = 0;
   final Set<int> _visitedIndices = {0};
   final _scaffoldKey = GlobalKey<ScaffoldState>();
@@ -196,8 +216,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initStartupServices();
-      AnnouncementService.checkForAnnouncement(context);
-      UpdateService.checkForUpdate(context);
     });
   }
 
@@ -207,43 +225,63 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       final settings = Provider.of<SettingsProvider>(context, listen: false);
       settings.syncHijriCalendar();
 
-      // Load cached startup data and initialize notification service after first frame
+      // Load cached startup data and initialize notification service (no-op if already initialized on warm start)
       await Future.wait([
         NotificationService.instance.init().catchError((e, s) => _reportError(e, s)),
         JamaatTimesService.instance.loadLocalCache().catchError((e, s) => _reportError(e, s)),
         AnnouncementService.loadLocalCache().catchError((e, s) => _reportError(e, s)),
       ]);
 
-      JamaatTimesService.instance.fetchRemoteGistTimings();
-      if (settings.notificationsEnabled) {
-        _lastScheduled = DateTime.now();
-        // Syncs via native PrayerAlarmGuardian if today's 14-day schedule is already fresh,
-        // or builds the full 14-day schedule if needed.
-        NotificationService.instance.scheduleWeeklyNotificationsIfNeeded();
-      }
-      WidgetService.updateWidget();
-      unawaited(ShortcutService.instance.syncDynamicShortcuts(settings.language));
+      if (!mounted) return;
+
       ShortcutService.instance.getInitialShortcut().then((action) {
         if (action != null && mounted) {
           _navigateToShortcut(action);
         }
       });
-      Workmanager().initialize(
-        callbackDispatcher,
-      );
-      Workmanager().registerPeriodicTask(
-        'prayer_notification_reschedule',
-        'reschedule_weekly_notifications',
-        frequency: const Duration(hours: 6),
-        existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
-        constraints: Constraints(
-          networkType: NetworkType.notRequired,
-          requiresBatteryNotLow: false,
-          requiresCharging: false,
-          requiresDeviceIdle: false,
-          requiresStorageNotLow: false,
-        ),
-      );
+
+      // Defer non-critical network, telemetry, widget, shortcut & WorkManager init
+      // so warm/cold start first-frame render is never blocked on 3-4 GB RAM / Cortex-A75 devices.
+      Future.delayed(const Duration(milliseconds: 900), () {
+        if (!mounted) return;
+        final sp = Provider.of<SettingsProvider>(context, listen: false);
+        AppActivityService.recordAppOpen(
+          currentCity: sp.currentCity,
+          worldCityName: sp.cityName,
+          restoreLocaleIdentifier: sp.localeIdentifier,
+        );
+        AnnouncementService.checkForAnnouncement(context);
+        UpdateService.checkForUpdate(context);
+        ImamNoticeService.checkAndShowImamNotice(context);
+        JamaatTimesService.instance.fetchRemoteGistTimings();
+
+        if (sp.notificationsEnabled) {
+          _lastScheduled = DateTime.now();
+          NotificationService.instance.scheduleWeeklyNotificationsIfNeeded();
+        }
+        WidgetService.updateWidget();
+        unawaited(ShortcutService.instance.syncDynamicShortcuts(sp.language));
+
+        if (!_workmanagerInitialized) {
+          _workmanagerInitialized = true;
+          Workmanager().initialize(
+            callbackDispatcher,
+          );
+          Workmanager().registerPeriodicTask(
+            'prayer_notification_reschedule',
+            'reschedule_weekly_notifications',
+            frequency: const Duration(hours: 6),
+            existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+            constraints: Constraints(
+              networkType: NetworkType.notRequired,
+              requiresBatteryNotLow: false,
+              requiresCharging: false,
+              requiresDeviceIdle: false,
+              requiresStorageNotLow: false,
+            ),
+          );
+        }
+      });
       // Defer heavy background downloads & cache purges so Cold Start TTID is not delayed
       Future.delayed(const Duration(seconds: 4), () {
         if (!mounted) return;
@@ -348,6 +386,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           JamaatTimesService.instance.fetchRemoteGistTimings();
           AnnouncementService.checkForAnnouncement(context);
           UpdateService.checkForUpdate(context);
+          ImamNoticeService.checkAndShowImamNotice(context);
         } catch (e, s) {
           _reportError(e, s);
         }

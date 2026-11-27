@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/timings_data.dart';
 import 'developer_gist_service.dart';
+import 'app_activity_service.dart';
 
 class JamaatTiming {
   final String fajr;
@@ -3128,6 +3129,232 @@ class JamaatTimesService extends ChangeNotifier {
   final Map<String, String> _masjidDevNotes = {};
   final Map<String, bool> _locallyHiddenMasjidOverrides = {};
 
+  // ── Auto Notice & Imam Link Management ───────────────────
+  static const String _kLinkedImamMasjidKey = 'linked_imam_masjid_id';
+  static const String _kAllAutoNoticeEnabledKey = 'all_auto_notice_enabled';
+  static const String _kAutoNoticeDisabledKey = 'auto_notice_disabled_masjids';
+  static const String _kAutoNoticeEnabledKey = 'auto_notice_enabled_masjids';
+  static const String _kSnoozedUntilPrefix = 'auto_notice_snoozed_until_';
+  static const String _kLastVerifiedPrefix = 'auto_notice_last_verified_';
+
+  String? _linkedImamMasjidId;
+  String? get linkedImamMasjidId => _linkedImamMasjidId;
+
+  bool _allAutoNoticeEnabled = true;
+  bool get allAutoNoticeEnabled => _allAutoNoticeEnabled;
+
+  final Set<String> _autoNoticeEnabledMasjids = {};
+  final Set<String> _autoNoticeDisabledMasjids = {};
+
+  static final Map<String, int> _monthMap = {
+    'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6,
+    'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12,
+  };
+
+  static DateTime? parseDate(String dateStr) {
+    try {
+      final clean = dateStr.trim();
+      if (clean.isEmpty) return null;
+      final parts = clean.split(RegExp(r'\s+'));
+      if (parts.length >= 3) {
+        final day = int.tryParse(parts[0]);
+        final monthStr = parts[1].toLowerCase().substring(0, 3);
+        final month = _monthMap[monthStr];
+        final year = int.tryParse(parts[2]);
+        if (day != null && month != null && year != null) {
+          return DateTime(year, month, day);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  DateTime? getLatestUpdateDate(JamaatTiming timing) {
+    DateTime? latest;
+    final dates = [
+      parseDate(timing.fajrUpdated),
+      parseDate(timing.zuharUpdated),
+      parseDate(timing.asarUpdated),
+      parseDate(timing.ishaUpdated),
+      parseDate(timing.jummahUpdated),
+    ];
+    for (final d in dates) {
+      if (d != null) {
+        if (latest == null || d.isAfter(latest)) {
+          latest = d;
+        }
+      }
+    }
+    return latest;
+  }
+
+  bool isAutoNoticeEnabled(String masjidId) {
+    if (_allAutoNoticeEnabled) {
+      return !_autoNoticeDisabledMasjids.contains(masjidId);
+    } else {
+      return _autoNoticeEnabledMasjids.contains(masjidId);
+    }
+  }
+
+  Future<void> setAutoNoticeEnabled(String masjidId, bool enabled) async {
+    if (_allAutoNoticeEnabled) {
+      if (enabled) {
+        _autoNoticeDisabledMasjids.remove(masjidId);
+      } else {
+        _autoNoticeDisabledMasjids.add(masjidId);
+      }
+    } else {
+      if (enabled) {
+        _autoNoticeEnabledMasjids.add(masjidId);
+      } else {
+        _autoNoticeEnabledMasjids.remove(masjidId);
+      }
+    }
+    notifyListeners();
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setStringList(_kAutoNoticeDisabledKey, _autoNoticeDisabledMasjids.toList());
+      await prefs.setStringList(_kAutoNoticeEnabledKey, _autoNoticeEnabledMasjids.toList());
+    } catch (_) {}
+  }
+
+  Future<void> setAllAutoNoticeEnabled(bool enabled) async {
+    _allAutoNoticeEnabled = enabled;
+    _autoNoticeDisabledMasjids.clear();
+    _autoNoticeEnabledMasjids.clear();
+    notifyListeners();
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setBool(_kAllAutoNoticeEnabledKey, enabled);
+      await prefs.setStringList(_kAutoNoticeDisabledKey, []);
+      await prefs.setStringList(_kAutoNoticeEnabledKey, []);
+    } catch (_) {}
+  }
+
+  Future<void> linkImamMasjid(String masjidId) async {
+    _linkedImamMasjidId = masjidId;
+    notifyListeners();
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setString(_kLinkedImamMasjidKey, masjidId);
+    } catch (_) {}
+    try {
+      final masjid = findMasjidById(masjidId);
+      final masjidName = masjid?.getNameFor('urdu') ?? masjidId;
+      AppActivityService.recordImamCheckIn(
+        masjidId: masjidId,
+        masjidName: masjidName,
+        noticeShown: false,
+        noticeType: 'none',
+        lastAction: 'opened',
+      );
+    } catch (_) {}
+  }
+
+  Future<void> unlinkImamMasjid() async {
+    _linkedImamMasjidId = null;
+    notifyListeners();
+    try {
+      final prefs = await _getPrefs();
+      await prefs.remove(_kLinkedImamMasjidKey);
+    } catch (_) {}
+  }
+
+  Future<void> confirmTimingsUpToDate(String masjidId) async {
+    final now = DateTime.now();
+    final snoozeDate = now.add(const Duration(days: 5));
+    notifyListeners();
+    final masjid = findMasjidById(masjidId);
+    final masjidName = masjid?.getNameFor('urdu') ?? masjidId;
+    AppActivityService.recordImamAction(
+      masjidId: masjidId,
+      masjidName: masjidName,
+      action: 'confirmed',
+    );
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setString('$_kLastVerifiedPrefix$masjidId', now.toIso8601String());
+      await prefs.setString('$_kSnoozedUntilPrefix$masjidId', snoozeDate.toIso8601String());
+    } catch (_) {}
+  }
+
+  Future<void> snoozeNoticeForToday(String masjidId) async {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    notifyListeners();
+    final masjid = findMasjidById(masjidId);
+    final masjidName = masjid?.getNameFor('urdu') ?? masjidId;
+    AppActivityService.recordImamAction(
+      masjidId: masjidId,
+      masjidName: masjidName,
+      action: 'later',
+    );
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setString('$_kSnoozedUntilPrefix$masjidId', tomorrow.toIso8601String());
+    } catch (_) {}
+  }
+
+  Future<bool> shouldShowImamNotice(String masjidId) async {
+    if (!isAutoNoticeEnabled(masjidId)) return false;
+
+    try {
+      final prefs = await _getPrefs();
+      int overdueDays = 10;
+      bool isForceInstant = false;
+      final settingsJson = prefs.getString('cached_imam_notice_settings_json');
+      if (settingsJson != null) {
+        try {
+          final decoded = json.decode(settingsJson);
+          if (decoded is Map<String, dynamic>) {
+            overdueDays = decoded['overdueDays'] as int? ?? 10;
+            if (decoded['forceInstantNoticeAll'] == true) {
+              isForceInstant = true;
+            } else if (decoded['forceInstantMasjids'] is List && (decoded['forceInstantMasjids'] as List).contains(masjidId)) {
+              isForceInstant = true;
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (isForceInstant) {
+        return true;
+      }
+
+      final snoozeStr = prefs.getString('$_kSnoozedUntilPrefix$masjidId');
+      if (snoozeStr != null) {
+        final snoozedUntil = DateTime.tryParse(snoozeStr);
+        if (snoozedUntil != null && DateTime.now().isBefore(snoozedUntil)) {
+          return false;
+        }
+      }
+
+      final m = findMasjidById(masjidId);
+      if (m == null) return false;
+
+      final timing = getTimingFor(m);
+      final latestDate = getLatestUpdateDate(timing);
+      final verifiedStr = prefs.getString('$_kLastVerifiedPrefix$masjidId');
+      DateTime? effectiveDate = latestDate;
+      if (verifiedStr != null) {
+        final vDate = DateTime.tryParse(verifiedStr);
+        if (vDate != null && (effectiveDate == null || vDate.isAfter(effectiveDate))) {
+          effectiveDate = vDate;
+        }
+      }
+
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      if (effectiveDate == null) {
+        return true;
+      }
+      final effectiveDay = DateTime(effectiveDate.year, effectiveDate.month, effectiveDate.day);
+      return today.difference(effectiveDay).inDays >= overdueDays;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Returns the baseline Gist or built-in timing for a masjid (before Firestore overlay)
   JamaatTiming? getGistBaselineTimingFor(String masjidId) {
     return _gistTimings[masjidId] ?? _getDefaultTimingFor(masjidId);
@@ -3616,10 +3843,24 @@ class JamaatTimesService extends ChangeNotifier {
   static const String prefKeyFirestoreCache = 'cached_firestore_jamaat_times_json';
   static const String prefKeyPendingUpdates = 'pending_jamaat_firestore_updates_json';
   static const Set<String> _deletedMasjidIds = {'masjid_jallal'};
+  bool _localCacheLoaded = false;
+  Future<void>? _localCacheFuture;
 
   /// Loads cached timings from SharedPreferences so updated times are available
   /// immediately even if the device is offline or on slow network.
   Future<void> loadLocalCache() async {
+    if (_localCacheLoaded) return;
+    if (_localCacheFuture != null) return _localCacheFuture;
+    final future = _loadLocalCacheCore();
+    _localCacheFuture = future;
+    try {
+      await future;
+    } finally {
+      _localCacheFuture = null;
+    }
+  }
+
+  Future<void> _loadLocalCacheCore() async {
     try {
       final prefs = await SharedPreferences.getInstance();
 
@@ -3683,6 +3924,16 @@ class JamaatTimesService extends ChangeNotifier {
       _remoteCache.removeWhere((k, _) => _deletedMasjidIds.contains(k));
       _gistTimings.removeWhere((k, _) => _deletedMasjidIds.contains(k));
       _masjidPins.removeWhere((k, _) => _deletedMasjidIds.contains(k));
+
+      // Restore Auto Notice and Imam Linking state
+      _linkedImamMasjidId = prefs.getString(_kLinkedImamMasjidKey);
+      _allAutoNoticeEnabled = prefs.getBool(_kAllAutoNoticeEnabledKey) ?? true;
+      _autoNoticeDisabledMasjids.clear();
+      _autoNoticeDisabledMasjids.addAll(prefs.getStringList(_kAutoNoticeDisabledKey) ?? []);
+      _autoNoticeEnabledMasjids.clear();
+      _autoNoticeEnabledMasjids.addAll(prefs.getStringList(_kAutoNoticeEnabledKey) ?? []);
+
+      _localCacheLoaded = true;
       notifyListeners();
     } catch (e) {
       debugPrint('Failed to load local cached Jamaat times: $e');
@@ -4365,6 +4616,17 @@ class JamaatTimesService extends ChangeNotifier {
 
       // 4. Sync to GitHub Gist in background (if Developer GitHub token is configured)
       _syncTimingToGistAsync(masjidId, effective);
+
+      // 5. Record Imam timing update activity in Firestore
+      try {
+        final masjid = findMasjidById(masjidId);
+        final masjidName = masjid?.getNameFor('urdu') ?? masjidId;
+        AppActivityService.recordImamAction(
+          masjidId: masjidId,
+          masjidName: masjidName,
+          action: 'updated',
+        );
+      } catch (_) {}
 
       return synced;
     } catch (e) {

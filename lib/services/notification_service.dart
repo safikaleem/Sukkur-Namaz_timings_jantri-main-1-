@@ -151,12 +151,32 @@ class NotificationService {
   static const liveCountdownId = 999;
 
   Timer? _liveTimer;
+  bool _isInitialized = false;
+  Future<void>? _initFuture;
 
   // We will create dynamic azan channels based on the selected azan index.
   static String _getAzanChannelId(int index) => 'namaz_azan_v6_$index';
 
   Future<void> init({bool isBackgroundWorker = false}) async {
     if (kIsWeb) return;
+    if (_isInitialized && !isBackgroundWorker) {
+      unawaited(_purgePastDueTodayAlarms());
+      unawaited(dismissDeliveredNotifications());
+      return;
+    }
+    if (_initFuture != null && !isBackgroundWorker) {
+      return _initFuture;
+    }
+    final future = _initCore(isBackgroundWorker: isBackgroundWorker);
+    if (!isBackgroundWorker) _initFuture = future;
+    try {
+      await future;
+    } finally {
+      if (!isBackgroundWorker) _initFuture = null;
+    }
+  }
+
+  Future<void> _initCore({bool isBackgroundWorker = false}) async {
 
     // Ensure TimingsData is loaded
     await TimingsData.instance.load();
@@ -215,6 +235,7 @@ class NotificationService {
         await cancelLiveCountdown();
       }
     }
+    _isInitialized = true;
   }
 
   /// Deterministic slot in `0 .. scheduleHorizonDays - 1` for a calendar date.
@@ -1309,7 +1330,6 @@ class NotificationService {
   /// languages with specific rulings and advisories (e.g. Zawal makruh warning,
   /// Intiha-e-Sehar fasting closure, Fajr early azan advisory). In World mode,
   /// standard localized prayer alerts are preserved.
-  @visibleForTesting
   (String, String) prayerAlert({
     required PrayerTime prayer,
     required String language,
@@ -1771,6 +1791,112 @@ class NotificationService {
     }
   }
 
+  /// Fires a live preview of a specific prayer alert to the device's notification shade.
+  Future<void> showPreviewAlert({
+    required String title,
+    required String body,
+    required bool isRtl,
+  }) async {
+    if (kIsWeb || _plugin == null) return;
+    try {
+      await _plugin!.show(
+        99998,
+        title,
+        body,
+        _detailsFor(AlertMode.silent, 3, isRtl: isRtl),
+      );
+    } catch (e) {
+      debugPrint('Failed to show preview alert: $e');
+    }
+  }
+
+  /// Displays or schedules overdue notice notification for linked Imam/Muazan/Committee.
+  Future<void> showImamOverdueNotification({
+    required String masjidName,
+    required String masjidAddress,
+    String? language,
+  }) async {
+    if (kIsWeb || _plugin == null) return;
+    try {
+      final lang = language ?? 'urdu';
+      
+      String title;
+      String body;
+
+      // English & Urdu always show in Urdu as requested.
+      // Other languages show in their respective language.
+      switch (lang) {
+        case 'sindhi':
+          title = '🕌 سکر صلاۃ - ياد ڏياريندڙ جماعت اوقات';
+          body = 'محترم امام / مؤذن صاحب! $masjidName جا اوقات تبديل يا اپڊيٽ ناهن ٿيا. مهرباني ڪري تصديق ڪريو.';
+          break;
+        case 'arabic':
+          title = '🕌 سکھر صلاة - تذكير بمواقيت الجماعة';
+          body = 'فضيلة الإمام / المؤذن! لم يتم تحديث مواقيت $masjidName. يرجى مراجعتها وتأكيدها.';
+          break;
+        case 'persian':
+          title = '🕌 سکھر صلاۃ - یادآوری اوقات جماعت';
+          body = 'امام و مؤذن محترم! اوقات نماز $masjidName به‌روز نشده‌اند. لطفاً بررسی و تأیید فرمایید.';
+          break;
+        case 'hindi':
+          title = '🕌 सुक्कुर सलाह - नमाज़ के समय की सूचना';
+          body = 'आदरणीय इमाम / मुअज़्ज़िन साहिب! $masjidName के नमाज़ के समय अपडेट नहीं हुए हैं। कृपया पुष्टि करें।';
+          break;
+        case 'bengali':
+          title = '🕌 সুক্কুর সালাহ - জামাতের সময় স্মরণিকা';
+          body = 'শ্রদ্ধেয় ইমাম / মুয়াজ্জিন সাহেব! $masjidName-এর নামাজের সময় আপডেট করা হয়নি। অনুগ্রহ করে যাচাই করুন।';
+          break;
+        case 'turkish':
+          title = '🕌 Sukkur Salah - Cemaat Vakitleri Hatırlatıcısı';
+          body = 'Sayın İmam / Müezzin! $masjidName namaz vakitleri güncellenmedi. Lütfen kontrol edip onaylayınız.';
+          break;
+        case 'indonesian':
+          title = '🕌 Sukkur Salah - Pengingat Waktu Shalat';
+          body = 'Yth. Imam / Muadzin! Waktu shalat untuk $masjidName belum diperbarui. Silakan konfirmasi atau perbarui.';
+          break;
+        case 'french':
+          title = '🕌 Sukkur Salah - Rappel des Horaires de Prière';
+          body = 'Cher Imam / Muezzin ! Les horaires de prière pour $masjidName n\'ont pas été mis à jour. Veuillez vérifier.';
+          break;
+        case 'english':
+        case 'urdu':
+        default:
+          title = '🕌 سکھر صلاۃ - یاد دہانی جماعت اوقات';
+          body = 'محترم امام / مؤذن صاحب! $masjidName کے اوقات اپڈیٹ نہیں ہوئے۔ اگر تبدیلی ہوئی ہے تو براہِ کرم تصدیق فرما لیں۔';
+          break;
+      }
+
+      const androidDetails = AndroidNotificationDetails(
+        'sukkur_general',
+        'عام اطلاعات / General Notifications',
+        channelDescription: 'مسجد کے اوقات اور عام اطلاعات',
+        importance: Importance.high,
+        priority: Priority.high,
+        icon: '@drawable/ic_notification',
+      );
+      const details = NotificationDetails(
+        android: androidDetails,
+        iOS: DarwinNotificationDetails(),
+      );
+      await _plugin!.show(
+        88888,
+        title,
+        body,
+        details,
+      );
+    } catch (e) {
+      debugPrint('Failed to show Imam overdue notification: $e');
+    }
+  }
+
+  /// Cancels active Imam overdue notification when action is taken.
+  Future<void> cancelImamOverdueNotification() async {
+    if (kIsWeb || _plugin == null) return;
+    try {
+      await _plugin!.cancel(88888);
+    } catch (_) {}
+  }
+
   void startLiveCountdownTimer() {
     _liveTimer?.cancel();
     updateLiveCountdownNotification();
@@ -1853,11 +1979,15 @@ class NotificationService {
           translateFor(language, prayerRawName, prayerRawName, prayerRawName);
 
       final nextPrayerHeader = worldTranslations[language]?['Next Prayer'] ??
-          translateFor(language, 'Next Prayer', 'اگلی نماز', 'ابلي نماز', 'الصلاة القادمة');
+          translateFor(language, 'Next Prayer', 'اگلی نماز', 'ايندڙ نماز', 'الصلاة القادمة');
       final currentPrayerHeader = worldTranslations[language]?['Current Prayer'] ??
           translateFor(language, 'Current Prayer', 'موجودہ وقت', 'موجوده وقت', 'الصلاة الحالية');
 
-      final headerText = state.isElapsed ? currentPrayerHeader : nextPrayerHeader;
+      final headerText = getTimingHeader(
+        language: language,
+        isElapsed: state.isElapsed,
+        prayerName: prayerRawName,
+      );
       final title = '$mark$headerText: $prayerLocalized';
 
       final timeFormatted = '\u2066${state.prayer.displayTime} ${state.prayer.displayIsPm ? 'PM' : 'AM'}\u2069';
@@ -1967,8 +2097,11 @@ class NotificationService {
       final prayerRawName = state.prayer.name;
       final prayerLocalized = worldTranslations[language]?[prayerRawName] ??
           translateFor(language, prayerRawName, prayerRawName, prayerRawName);
-      final headerText =
-          state.isElapsed ? currentPrayerHeader : nextPrayerHeader;
+      final headerText = getTimingHeader(
+        language: language,
+        isElapsed: state.isElapsed,
+        prayerName: prayerRawName,
+      );
       final segTitle = '$mark$headerText: $prayerLocalized';
       final timeFormatted =
           '\u2066${state.prayer.displayTime} ${state.prayer.displayIsPm ? 'PM' : 'AM'}\u2069';

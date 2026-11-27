@@ -948,16 +948,16 @@ class OfflineAssistantService {
           ? _l10n(
               settings,
               en: 'At $localizedName ($localizedAddress), ${prayerTarget!.toUpperCase()} Jama\'at is at $specificTime.',
-              ur: '$localizedName ($localizedAddress) میں ${prayerTarget!.toUpperCase()} کی جماعت کا وقت $specificTime ہے۔',
-              sd: '$localizedName ($localizedAddress) ۾ ${prayerTarget!.toUpperCase()} جي جماعت جو وقت $specificTime آهي.',
-              ar: 'في $localizedName ($localizedAddress)، تقام صلاة الجماعة لـ ${prayerTarget!.toUpperCase()} في تمام $specificTime.',
-              bn: '$localizedName ($localizedAddress) এ ${prayerTarget!.toUpperCase()} এর জামাত $specificTime এ হয়।',
-              id: 'Di $localizedName ($localizedAddress), salat berjamaah ${prayerTarget!.toUpperCase()} adalah pukul $specificTime.',
-              tr: '$localizedName ($localizedAddress) camisinde ${prayerTarget!.toUpperCase()} cemaat vakti $specificTime.',
-              fr: 'À $localizedName ($localizedAddress), la prière en congrégation de ${prayerTarget!.toUpperCase()} est à $specificTime.',
-              hi: '$localizedName ($localizedAddress) में ${prayerTarget!.toUpperCase()} की जमाअत का समय $specificTime है।',
-              fa: 'در $localizedName ($localizedAddress)، نماز جماعت ${prayerTarget!.toUpperCase()} در ساعت $specificTime برگزار می‌شود.',
-              roman: '$localizedName ($localizedAddress) me ${prayerTarget!.toUpperCase()} ki jama\'at $specificTime par hoti hai.',
+              ur: '$localizedName ($localizedAddress) میں ${prayerTarget.toUpperCase()} کی جماعت کا وقت $specificTime ہے۔',
+              sd: '$localizedName ($localizedAddress) ۾ ${prayerTarget.toUpperCase()} جي جماعت جو وقت $specificTime آهي.',
+              ar: 'في $localizedName ($localizedAddress)، تقام صلاة الجماعة لـ ${prayerTarget.toUpperCase()} في تمام $specificTime.',
+              bn: '$localizedName ($localizedAddress) এ ${prayerTarget.toUpperCase()} এর জামাত $specificTime এ হয়।',
+              id: 'Di $localizedName ($localizedAddress), salat berjamaah ${prayerTarget.toUpperCase()} adalah pukul $specificTime.',
+              tr: '$localizedName ($localizedAddress) camisinde ${prayerTarget.toUpperCase()} cemaat vakti $specificTime.',
+              fr: 'À $localizedName ($localizedAddress), la prière en congrégation de ${prayerTarget.toUpperCase()} est à $specificTime.',
+              hi: '$localizedName ($localizedAddress) में ${prayerTarget.toUpperCase()} की जमाअत का समय $specificTime है।',
+              fa: 'در $localizedName ($localizedAddress)، نماز جماعت ${prayerTarget.toUpperCase()} در ساعت $specificTime برگزار می‌شود.',
+              roman: '$localizedName ($localizedAddress) me ${prayerTarget.toUpperCase()} ki jama\'at $specificTime par hoti hai.',
             )
           : _l10n(
               settings,
@@ -2827,7 +2827,7 @@ class OfflineAssistantService {
     }
 
     // 20e. Current App Version
-    if (hasAny(['version', 'current version', 'app version', '1.5.4', '1.5.3', 'ورژن', 'الإصدار', 'sürüm'])) {
+    if (hasAny(['version', 'current version', 'app version', '1.5.5', '1.5.4', '1.5.3', 'ورژن', 'الإصدار', 'sürüm'])) {
       return AssistantResult(
         type: AssistantResultType.appFeatureGuide,
         title: _l10n(settings,
@@ -2843,8 +2843,8 @@ class OfflineAssistantService {
           ar: 'تحقق من رقم الإصدار أسفل القائمة الجانبية.',
         ),
         conversationalReply: _l10n(settings,
-          en: 'You can see your installed Sukkur Salah version (e.g. Current version 1.5.4) at the very bottom of the Side Menu (☰). Tap "Check for Update" just above it to verify you have the latest release.',
-          ur: 'آپ سائیڈ مینو (☰) کے بالکل نیچے اپنا انسٹال شدہ ورژن (مثلاً Current version 1.5.4) دیکھ سکتے ہیں، اور اسی مینو میں "Check for Update" سے نیا ورژن چیک کر سکتے ہیں۔',
+          en: 'You can see your installed Sukkur Salah version (e.g. Current version 1.5.5) at the very bottom of the Side Menu (☰). Tap "Check for Update" just above it to verify you have the latest release.',
+          ur: 'آپ سائیڈ مینو (☰) کے بالکل نیچے اپنا انسٹال شدہ ورژن (مثلاً Current version 1.5.5) دیکھ سکتے ہیں، اور اسی مینو میں "Check for Update" سے نیا ورژن چیک کر سکتے ہیں۔',
           sd: 'سائيڊ مينيو (☰) جي بلڪل هيٺيان اوهان ايپ جو ورجن ڏسي سگهو ٿا.',
           ar: 'يمكنك رؤية رقم إصدار التطبيق الحالي في أسفل القائمة الجانبية (☰).',
         ),
@@ -3760,16 +3760,28 @@ class OfflineAssistantService {
         final hours = diff.inHours;
         final minutes = diff.inMinutes % 60;
         final diffStr = hours > 0 ? '$hours hr $minutes min' : '$minutes min';
+        final isNonPrayer = isNonPrayerTiming(p['name'] as String);
+        final title = isNonPrayer
+            ? _t(settings, 'Next: ${p['name']}', 'اگلا وقت: ${p['nameUr']}', 'ايندڙ: ${p['nameUr']}', 'التالي: ${p['name']}')
+            : _t(settings, 'Next Prayer: ${p['name']}', 'اگلی نماز: ${p['nameUr']}', 'ايندڙ نماز: ${p['nameUr']}', 'الصلاة القادمة: ${p['name']}');
+        final reply = isNonPrayer
+            ? _t(settings,
+                'The next timing in Sukkur is ${p['name']} at ${p['time']} ${p['isPM'] == true ? "PM" : "AM"}. Time remaining: $diffStr.',
+                'سکھر میں اگلا وقت ${p['nameUr']} کا ہے جو ${p['time']} بجے ہوگا۔ باقی وقت: $diffStr ہے۔',
+                'سکر ۾ ايندڙ وقت ${p['nameUr']} جو آهي جيڪو ${p['time']} تي ٿيندو. باقي وقت: $diffStr.',
+                'الوقت القادم في سكر هو ${p['name']} في تمام الساعة ${p['time']}. الوقت المتبقي: $diffStr.',
+              )
+            : _t(settings, 
+                'The next prayer in Sukkur is ${p['name']} at ${p['time']} ${p['isPM'] == true ? "PM" : "AM"}. Time remaining: $diffStr.',
+                'سکھر میں اگلی نماز ${p['nameUr']} ہے جو ${p['time']} بجے شروع ہوگی۔ باقی وقت: $diffStr ہے۔',
+                'سکر ۾ ايندڙ نماز جو وقت ${p['time']} آهي. باقي وقت: $diffStr.',
+                'الصلاة القادمة في سكر هي ${p['name']} في تمام الساعة ${p['time']}. الوقت المتبقي: $diffStr.',
+              );
         return AssistantResult(
           type: AssistantResultType.countdown,
-          title: _t(settings, 'Next Prayer: ${p['name']}', 'اگلی نماز: ${p['nameUr']}', 'ايندڙ نماز: ${p['nameUr']}', 'الصلاة القادمة: ${p['name']}'),
+          title: title,
           subtitle: 'At ${p['time']} ${p['isPM'] == true ? "PM" : "AM"} • Remaining: $diffStr',
-          conversationalReply: _t(settings, 
-            'The next prayer in Sukkur is ${p['name']} at ${p['time']} ${p['isPM'] == true ? "PM" : "AM"}. Time remaining: $diffStr.',
-            'سکھر میں اگلی نماز ${p['nameUr']} ہے جو ${p['time']} بجے شروع ہوگی۔ باقی وقت: $diffStr ہے۔',
-            'سکر ۾ ايندڙ نماز جو وقت ${p['time']} آهي. باقي وقت: $diffStr.',
-            'الصلاة القادمة في سكر هي ${p['name']} في تمام الساعة ${p['time']}. الوقت المتبقي: $diffStr.',
-          ),
+          conversationalReply: reply,
           badgeText: diffStr,
           highlightedPrayer: p['name'] as String,
           highlightedTime: '${p['time']} ${p['isPM'] == true ? "PM" : "AM"}',
@@ -3845,16 +3857,16 @@ class OfflineAssistantService {
                 ? _l10n(
                     settings,
                     en: 'In ${city.name}, today\'s ${prayerTarget!.toUpperCase()} prayer time is at $highlightedTime.',
-                    ur: '${city.name} میں آج ${prayerTarget!.toUpperCase()} کا وقت $highlightedTime پر ہے۔',
-                    sd: '${city.name} ۾ اڄ ${prayerTarget!.toUpperCase()} جو وقت $highlightedTime تي آهي.',
-                    ar: 'في ${city.name}، موعد صلاة ${prayerTarget!.toUpperCase()} اليوم في تمام $highlightedTime.',
-                    bn: '${city.name} এ আজকের ${prayerTarget!.toUpperCase()} নামাজের সময় $highlightedTime এ।',
-                    id: 'Di ${city.name}, jadwal salat ${prayerTarget!.toUpperCase()} hari ini adalah pukul $highlightedTime.',
-                    tr: '${city.name} için bugünkü ${prayerTarget!.toUpperCase()} namaz vakti $highlightedTime.',
-                    fr: 'À ${city.name}, l\'heure de prière du ${prayerTarget!.toUpperCase()} aujourd\'hui est à $highlightedTime.',
-                    hi: '${city.name} में आज ${prayerTarget!.toUpperCase()} का समय $highlightedTime पर है।',
-                    fa: 'در ${city.name}، وقت نماز ${prayerTarget!.toUpperCase()} امروز ساعت $highlightedTime است.',
-                    roman: '${city.name} me aaj ${prayerTarget!.toUpperCase()} ka waqt $highlightedTime par hai.',
+                    ur: '${city.name} میں آج ${prayerTarget.toUpperCase()} کا وقت $highlightedTime پر ہے۔',
+                    sd: '${city.name} ۾ اڄ ${prayerTarget.toUpperCase()} جو وقت $highlightedTime تي آهي.',
+                    ar: 'في ${city.name}، موعد صلاة ${prayerTarget.toUpperCase()} اليوم في تمام $highlightedTime.',
+                    bn: '${city.name} এ আজকের ${prayerTarget.toUpperCase()} নামাজের সময় $highlightedTime এ।',
+                    id: 'Di ${city.name}, jadwal salat ${prayerTarget.toUpperCase()} hari ini adalah pukul $highlightedTime.',
+                    tr: '${city.name} için bugünkü ${prayerTarget.toUpperCase()} namaz vakti $highlightedTime.',
+                    fr: 'À ${city.name}, l\'heure de prière du ${prayerTarget.toUpperCase()} aujourd\'hui est à $highlightedTime.',
+                    hi: '${city.name} में आज ${prayerTarget.toUpperCase()} का समय $highlightedTime पर है।',
+                    fa: 'در ${city.name}، وقت نماز ${prayerTarget.toUpperCase()} امروز ساعت $highlightedTime است.',
+                    roman: '${city.name} me aaj ${prayerTarget.toUpperCase()} ka waqt $highlightedTime par hai.',
                   )
                 : _l10n(
                     settings,
