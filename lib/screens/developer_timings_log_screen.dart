@@ -2043,6 +2043,43 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                             ),
                           ),
                         ),
+                        // Permanent Delete button
+                        GestureDetector(
+                          onTap: () => _confirmDeleteMasjid(masjid),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF3B1518) : const Color(0xFFFEE2E2),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: isDark
+                                    ? const Color(0xFFEF4444).withValues(alpha: 0.5)
+                                    : const Color(0xFFB91C1C).withValues(alpha: 0.4),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.delete_forever_rounded,
+                                  size: 12,
+                                  color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  t('Delete', 'حذف کریں'),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    fontFamily: urduFont,
+                                    color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                         // Auto Notice Enable/Disable toggle button
                         Builder(
                           builder: (ctx) {
@@ -2544,6 +2581,96 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
               res.success
                   ? (hide ? _t('Mosque hidden & synced to Gist!', 'مسجد پوشیدہ اور گسٹ پر سنک ہو گئی!') : _t('Mosque unhidden & synced to Gist!', 'مسجد ظاہر اور گسٹ پر سنک ہو گئی!'))
                   : (isUrdu ? 'مقامی اسٹیٹس اپڈیٹ ہو گیا۔ گسٹ سنک: ${res.message}' : 'Local status updated. Gist sync: ${res.message}'),
+              style: TextStyle(fontFamily: urduFont),
+            ),
+            backgroundColor: res.success ? const Color(0xFF1B4332) : const Color(0xFFE65100),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+        setState(() {});
+      }
+    }
+  }
+
+  /// Confirmation dialog before permanently deleting a masjid from the app, Gist, and Firestore
+  Future<void> _confirmDeleteMasjid(JamaatMasjidInfo masjid) async {
+    final isUrdu = _isUrdu;
+    final urduFont = _urduFont;
+    final masjidName = isUrdu ? masjid.getNameFor('urdu') : masjid.nameKey;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF1E282A) : Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.red.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.delete_forever_rounded, color: Colors.red, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  _t('Delete Mosque Permanently?', 'مسجد مکمل طور پر حذف کریں؟'),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            isUrdu
+                ? 'کیا آپ واقعی "$masjidName" کو مکمل طور پر حذف کرنا چاہتے ہیں؟\n\nیہ مسجد ایپ، ڈویلپر لسٹ، گسٹ اور فائر اسٹور سے ہمیشہ کے لیے ہٹ جائے گی۔'
+                : 'Are you sure you want to permanently delete "${masjid.nameKey}"?\n\nThis will remove it from the app, Developer list, Gist, and Firestore.',
+            style: TextStyle(fontSize: 13, fontFamily: urduFont, color: isDark ? Colors.white70 : Colors.black87),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(_t('Cancel', 'منسوخ'), style: TextStyle(fontFamily: urduFont)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFB91C1C),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                _t('Delete', 'حذف کریں'),
+                style: TextStyle(fontFamily: urduFont),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _t('Deleting mosque from Gist & Firestore...', 'مسجد گسٹ اور فائر اسٹور سے حذف کی جا رہی ہے...'),
+            style: TextStyle(fontFamily: urduFont),
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+
+      final res = await JamaatTimesService.instance.deleteMasjidPermanently(masjid.id);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              res.success
+                  ? _t('Mosque permanently deleted!', 'مسجد مکمل طور پر حذف ہو گئی!')
+                  : (isUrdu ? 'مقامی طور پر حذف ہو گئی۔ سنک: ${res.message}' : 'Deleted locally. Sync: ${res.message}'),
               style: TextStyle(fontFamily: urduFont),
             ),
             backgroundColor: res.success ? const Color(0xFF1B4332) : const Color(0xFFE65100),

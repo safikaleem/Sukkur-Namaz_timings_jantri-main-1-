@@ -94,7 +94,7 @@ void main() {
     final settings = SettingsProvider();
 
     // Fast parallel startup: run essential data loads concurrently to slash Cold Start TTID
-    DeveloperLogService.instance.info('Sukkur Salah initialized (v1.5.5)', tag: 'System');
+    DeveloperLogService.instance.info('Sukkur Salah initialized (v1.5.6)', tag: 'System');
     await Future.wait([
       settings.loadFromPrefs().catchError((e, s) => _reportError(e, s)),
       TimingsData.instance.load().catchError((e, s) => _reportError(e, s)),

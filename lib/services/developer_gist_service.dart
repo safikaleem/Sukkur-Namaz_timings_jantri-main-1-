@@ -152,6 +152,24 @@ class DeveloperGistService {
     return {};
   }
 
+  void _mergeMasjidEntry(Map<String, dynamic> target, Map<String, dynamic> updates) {
+    updates.forEach((k, v) {
+      if (v != null) target[k] = v;
+    });
+    if (updates.containsKey('contacts') &&
+        updates['contacts'] is List &&
+        (updates['contacts'] as List).isEmpty) {
+      target.remove('contacts');
+      target.remove('phone');
+    }
+    if (updates.containsKey('phone') && updates['phone'].toString().trim().isEmpty) {
+      target.remove('phone');
+    }
+    if (updates.containsKey('dev_note') && updates['dev_note'].toString().trim().isEmpty) {
+      target.remove('dev_note');
+    }
+  }
+
   /// Saves or appends a masjid map to jamaat_times.json in GitHub Gist
   Future<({bool success, String message})> saveMasjidToGist(
     Map<String, dynamic> newMasjidMap,
@@ -251,12 +269,12 @@ class DeveloperGistService {
         final kIndex = karachiMasjids.indexWhere((m) => m['id']?.toString().trim() == newId);
         if (kIndex >= 0) {
           final mergedK = Map<String, dynamic>.from(karachiMasjids[kIndex]);
-          newMasjidMap.forEach((k, v) {
-            if (v != null) mergedK[k] = v;
-          });
+          _mergeMasjidEntry(mergedK, newMasjidMap);
           karachiMasjids[kIndex] = mergedK;
         } else {
-          karachiMasjids.add(newMasjidMap);
+          final freshK = <String, dynamic>{};
+          _mergeMasjidEntry(freshK, newMasjidMap);
+          karachiMasjids.add(freshK);
         }
         gistData['karachi_masjids'] = karachiMasjids;
 
@@ -266,9 +284,7 @@ class DeveloperGistService {
         final legacyCopy = legacyIndex >= 0
             ? Map<String, dynamic>.from(masjids[legacyIndex])
             : <String, dynamic>{};
-        newMasjidMap.forEach((k, v) {
-          if (v != null) legacyCopy[k] = v;
-        });
+        _mergeMasjidEntry(legacyCopy, newMasjidMap);
         legacyCopy['hidden'] = true;
         if (legacyIndex >= 0) {
           masjids[legacyIndex] = legacyCopy;
@@ -283,12 +299,12 @@ class DeveloperGistService {
         final existingIndex = masjids.indexWhere((m) => m['id']?.toString().trim() == newId);
         if (existingIndex >= 0) {
           final merged = Map<String, dynamic>.from(masjids[existingIndex]);
-          newMasjidMap.forEach((k, v) {
-            if (v != null) merged[k] = v;
-          });
+          _mergeMasjidEntry(merged, newMasjidMap);
           masjids[existingIndex] = merged;
         } else {
-          masjids.add(newMasjidMap);
+          final fresh = <String, dynamic>{};
+          _mergeMasjidEntry(fresh, newMasjidMap);
+          masjids.add(fresh);
         }
       }
 
@@ -303,6 +319,61 @@ class DeveloperGistService {
       return await updateGistFiles(jamaatTimesContent: updatedJsonStr);
     } catch (e) {
       return (success: false, message: 'Failed to update Gist: $e');
+    }
+  }
+
+  /// Permanently removes a masjid from jamaat_times.json in GitHub Gist
+  /// and records its ID in `deleted_masjids` so all clients drop it.
+  Future<({bool success, String message})> deleteMasjidFromGist(
+    String masjidId,
+  ) async {
+    final token = await getGistToken();
+    if (token == null || token.isEmpty) {
+      return (
+        success: false,
+        message: 'GitHub Personal Access Token is required. Please set it in Developer settings.',
+      );
+    }
+
+    final cleanId = masjidId.trim();
+    if (cleanId.isEmpty) {
+      return (success: false, message: 'Invalid masjid ID.');
+    }
+
+    try {
+      final currentData = await fetchJamaatTimesJson();
+      final Map<String, dynamic> gistData = currentData.isNotEmpty
+          ? Map<String, dynamic>.from(currentData)
+          : {
+              'master_pin': '25081989',
+              'masjids': <Map<String, dynamic>>[],
+            };
+
+      if (gistData['masjids'] is List) {
+        gistData['masjids'] = (gistData['masjids'] as List)
+            .where((m) => m is Map && m['id']?.toString().trim() != cleanId)
+            .toList();
+      }
+      if (gistData['karachi_masjids'] is List) {
+        gistData['karachi_masjids'] = (gistData['karachi_masjids'] as List)
+            .where((m) => m is Map && m['id']?.toString().trim() != cleanId)
+            .toList();
+      }
+
+      final deletedSet = <String>{};
+      if (gistData['deleted_masjids'] is List) {
+        for (final d in (gistData['deleted_masjids'] as List)) {
+          final idStr = d?.toString().trim() ?? '';
+          if (idStr.isNotEmpty) deletedSet.add(idStr);
+        }
+      }
+      deletedSet.add(cleanId);
+      gistData['deleted_masjids'] = deletedSet.toList();
+
+      const encoder = JsonEncoder.withIndent('  ');
+      return await updateGistFiles(jamaatTimesContent: encoder.convert(gistData));
+    } catch (e) {
+      return (success: false, message: 'Failed to delete masjid from Gist: $e');
     }
   }
 

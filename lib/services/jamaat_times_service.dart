@@ -3066,6 +3066,455 @@ class JamaatTimesService extends ChangeNotifier {
         jummah: '01:15 PM',
       ),
     ),
+
+    JamaatMasjidInfo(
+      id: 'jama_zunurain_masjid_gulshan_e_rehmat_colony_near_arain_airport_road_sukkur',
+      nameKey: 'Jama Zunurain Masjid',
+      addressKey: 'Gulshan e Rehmat colony,  near Arain, Airport road Sukkur',
+      pin: '69691919',
+      phone: '03113872392',
+      contacts: [MasjidContact(name: 'Lutfullah Soomro sb', phone: '03113872392')],
+      defaultTimings: JamaatTiming(
+        fajr: '06:20 AM',
+        zuhar: '02:00 PM',
+        asar: '04:30 PM',
+        maghrib: 'Sunset',
+        isha: '07:15 PM',
+        jummah: '01:30 PM',
+      ),
+      localizedNames: {
+        'urdu': 'جامع ذوالنورین مسجد',
+        'sindhi': 'جامع ذوالنورين مسجد',
+        'arabic': 'مسجد جامع ذوالنورين',
+        'hindi': 'जामा ज़ुनुरेन मस्जिद',
+        'bengali': 'জামে জুনুরাইন মসজিদ',
+        'persian': 'مسجد جامع ذوالنورین',
+        'turkish': 'Jama Zunurain Camii',
+        'french': 'Mosquée Jama Zunurain',
+        'indonesian': 'Jama Zunurain Masjid',
+        'english': 'Jama Zunurain Masjid',
+      },
+      localizedAddresses: {
+        'urdu': 'گلشن رحمت کالونی، نزد آرائیں، ائیرپورٹ روڈ سکھر',
+        'sindhi': 'گلشن رحمت ڪالوني، ویجھو آرين، ايئرپورٽ روڊ سکر',
+        'arabic': 'مستعمرة جولشان رحمت، بالقرب من أرين، طريق المطار سکر',
+        'hindi': 'गुलशन-ए-रहमत कॉलोनी, अरain के पास, एयरपोर्ट रोड, सुक्कुर।',
+        'bengali': 'গুলশান ই রহমত কলোনী, আরাইনের কাছে, এয়ারপোর্ট রোড শুক্কুর',
+        'persian': 'کلنی گلشن رحمت، نزدیک آرائین، جاده فرودگاه سکر',
+        'turkish': 'Gulshan e Rehmat kolonisi, Arain yakınlarında, Havaalanı yolu Sukkur',
+        'french': 'Colonie de Gulshan e Rehmat, près d\'Arain, route de l\'aéroport de Sukkur',
+        'indonesian': 'Koloni Gulshan e Rehmat, dekat Arain, jalan bandara Sukkur',
+        'english': 'Gulshan e Rehmat colony,  near Arain, Airport road Sukkur',
+      },
+    ),
+    JamaatMasjidInfo(
+      id: 'jama_khatamunabiyeen_masjid_mashaallah_housing_scheme_near_sabzi_mandi_sukkur',
+      nameKey: 'Jama Khatamunabiyeenﷺ Masjid',
+      addressKey: 'MashaAllah Housing Scheme, near Sabzi Mandi, Sukkur',
+      pin: '85857575',
+      phone: '03153149439',
+      contacts: [MasjidContact(name: 'Qari Mazhar uddin chachar sb', phone: '03153149439')],
+      defaultTimings: JamaatTiming(
+        fajr: '06:30 AM',
+        zuhar: '02:00 PM',
+        asar: '04:15 PM',
+        maghrib: 'Sunset',
+        isha: '07:15 PM',
+        jummah: '01:45 PM',
+      ),
+      localizedNames: {
+        'urdu': 'جامع خاتم النبیین ﷺ مسجد',
+        'sindhi': 'جامع خاتم النبيين ﷺ مسجد',
+        'arabic': 'مسجد جامع خاتم النبيين ﷺ',
+        'hindi': 'जामा ख़ातमुनाबियान ﷺ मस्जिद',
+        'bengali': 'জামে খাতামুনাবিয়ীন ﷺ মসজিদ',
+        'persian': 'مسجد جامع خاتم النبیین علیه السلام',
+        'turkish': 'Jama Khatamunabiyeen ﷺ Mescidi',
+        'french': 'Jama Khatamunabiyeen ﷺ Masjid',
+        'indonesian': 'Jama Khatamunabiyeen ﷺ Masjid',
+        'english': 'Jama Khatamunabiyeenﷺ Masjid',
+      },
+      localizedAddresses: {
+        'urdu': 'ماشاءاللہ ھاؤسنگ اسکیم، نزد سبزی منڈی، سکھر',
+        'sindhi': 'ماشاءَ الله هائوسنگ اسڪيم، نزد سبزي منڊي، سکر',
+        'arabic': 'مخطط الإسكان ما شاء الله، بالقرب من سوق الخضار، سکر',
+        'hindi': 'माशाअल्लाह हाउसिंग स्कीम, सब्जी मंडी के पास, सुक्कुर',
+        'bengali': 'মাশাআল্লাহ হাউজিং স্কিম, সবজি মান্ডির কাছে, শুক্কুর',
+        'persian': 'طرح مسکن ماشا الله، نزدیک بازار سبزی، سکر',
+        'turkish': 'MaşaAllah Konut Planı, Sabzi Mandi, Sukkur yakınında',
+        'french': 'Programme de logement MashaAllah, près de Sabzi Mandi, Sukkur',
+        'indonesian': 'MashaAllah Housing Scheme, near Sabzi Mandi, Sukkur',
+        'english': 'MashaAllah Housing Scheme, near Sabzi Mandi, Sukkur',
+      },
+    ),
+    JamaatMasjidInfo(
+      id: 'jama_masjid_al_hakeem_sindh_society_100_feet_road_sukkur',
+      nameKey: 'Jama Masjid Al Hakeem',
+      addressKey: 'Sindh Society, 100 feet road, Sukkur',
+      pin: '81810101',
+      phone: '03113111590',
+      contacts: [MasjidContact(name: 'Imam Umar Din Chachar', phone: '03113111590')],
+      defaultTimings: JamaatTiming(
+        fajr: '06:25 AM',
+        zuhar: '01:30 PM',
+        asar: '04:30 PM',
+        maghrib: 'Sunset',
+        isha: '07:30 PM',
+        jummah: '01:30 PM',
+      ),
+      localizedNames: {
+        'urdu': 'جامع مسجد الحکیم',
+        'sindhi': 'جامع مسجد الحڪيم',
+        'arabic': 'جامع مسجد الحکیم',
+        'hindi': 'जामा मस्जिद अल हकीम',
+        'bengali': 'জামে মসজিদ আল হাকিম',
+        'persian': 'جامع مسجد الحکیم',
+        'turkish': 'Jama Mescidi Hakeem',
+        'french': 'Jama Masjid Al Hakeem',
+        'indonesian': 'Jama Masjid Al Hakeem',
+        'english': 'Jama Masjid Al Hakeem',
+      },
+      localizedAddresses: {
+        'urdu': 'سندھ سوسائیٹی، سو (100) فٹ روڈ، سکھر',
+        'sindhi': 'سنڌ سوسائٽي، سئو  (100) فوٽ روڊ، سکر',
+        'arabic': 'جمعية السند، طريق المائة (100) قدم، سکر',
+        'hindi': 'सिंध सोसायटी, 100 फीट रोड, सुक्कुर',
+        'bengali': 'সিন্ধু সোসাইটি, 100 ফুট রোড, শুক্কুর',
+        'persian': 'انجمن سند، جاده صد (100) پا، سکر',
+        'turkish': 'Sindh Topluluğu, 30 metrelik yol, Sukkur',
+        'french': 'Société Sindh, route de 100 pieds, Sukkur',
+        'indonesian': 'Masyarakat Sindh, jalan 100 kaki, Sukkur',
+        'english': 'Sindh Society, 100 feet road, Sukkur',
+      },
+    ),
+    JamaatMasjidInfo(
+      id: 'auliya_masjid_nusrat_colony_number_5_old_sukkur',
+      nameKey: 'Auliya Masjid',
+      addressKey: 'Nusrat Colony Number 5, Old Sukkur',
+      pin: '76867686',
+      phone: '03353136786',
+      devNote: 'Add by msg',
+      contacts: [MasjidContact(name: 'Imam Amanullah Sb', phone: '03353136786')],
+      defaultTimings: JamaatTiming(
+        fajr: '06:30 AM',
+        zuhar: '02:00 PM',
+        asar: '04:15 PM',
+        maghrib: 'Sunset',
+        isha: '07:15 PM',
+        jummah: '02:00 PM',
+      ),
+      localizedNames: {
+        'english': 'Auliya Masjid',
+        'urdu': 'اولیاء مسجد',
+        'sindhi': 'اولیاء مسجد',
+        'arabic': 'مسجد الأولياء',
+        'hindi': 'औलिया मस्जिद',
+        'bengali': 'আউলিয়া মসজিদ',
+        'persian': 'اولیاء مسجد',
+        'turkish': 'Evliya Camii',
+        'french': 'Mosquée Auliya',
+        'indonesian': 'Auliya Masjid',
+      },
+      localizedAddresses: {
+        'english': 'Nusrat Colony Number 5, Old Sukkur',
+        'urdu': 'نصرت کالونی نمبر پانچ (5)،  پرانا سکھر',
+        'sindhi': 'نصرت ڪالوني نمبر پنج (5)، پراڻي سکر',
+        'arabic': 'مستعمرة نصرت رقم خمسة (5) سكر القديم',
+        'hindi': 'नुसरत कॉलोनी नंबर 5, ओल्ड सुक्कुर',
+        'bengali': 'নুসরাত কলোনি নম্বর 5, পুরাতন শুক্কুর',
+        'persian': 'مستعمره نصرت شماره پنج (5)، سوکور قدیم',
+        'turkish': 'Nusrat Kolonisi 5 Numara, Eski Şükür',
+        'french': 'Colonie Nusrat numéro 5, Old Sukkur',
+        'indonesian': 'Koloni Nusrat Nomor 5, Sukkur Tua',
+      },
+    ),
+    JamaatMasjidInfo(
+      id: 'jama_bilal_masjid_solangi_mohalla_barrage_colony_sukkur',
+      nameKey: 'Jama Bilal Masjid',
+      addressKey: 'Solangi Mohalla, Barrage Colony Sukkur',
+      pin: '12171218',
+      phone: '03043538593',
+      devNote: 'imam khateeb masjid',
+      contacts: [MasjidContact(name: 'Masood Ahmed Memon sb', phone: '03043538593')],
+      defaultTimings: JamaatTiming(
+        fajr: '07:30 AM',
+        zuhar: '02:00 PM',
+        asar: '04:30 PM',
+        maghrib: 'Sunset',
+        isha: '07:30 PM',
+        jummah: '02:00 PM',
+      ),
+      localizedNames: {
+        'urdu': 'جامع بلال مسجد',
+        'sindhi': 'جامع بلال مسجد',
+        'arabic': 'مسجد جامع بلال',
+        'hindi': 'जामा बिलाल मस्जिद',
+        'bengali': 'জামে বিলাল মসজিদ',
+        'persian': 'جامع بلال مسجد',
+        'turkish': 'Jama Bilal Camii',
+        'french': 'Mosquée Jama Bilal',
+        'indonesian': 'Jama Bilal Masjid',
+        'english': 'Jama Bilal Masjid',
+      },
+      localizedAddresses: {
+        'urdu': 'سولنگی محلہ، بیراج کالونی، سکھر',
+        'sindhi': 'سولنگي محلو، بئراج ڪالوني، سکر',
+        'arabic': 'محلة سولنغي، مستعمرة البراج، سكر',
+        'hindi': 'सोलंगी मोहल्ला, बैराज कॉलोनी सुक्कुर',
+        'bengali': 'সলঙ্গী মহল্লা, ব্যারেজ কলোনি শুক্কুর',
+        'persian': 'محله سولنگی، کلونی بیراج، سکر',
+        'turkish': 'Solangi Mohalla, Baraj Kolonisi Sukkur',
+        'french': 'Solangi Mohalla, colonie de barrage de Sukkur',
+        'indonesian': 'Solangi Mohalla, Rentetan Koloni Sukkur',
+        'english': 'Solangi Mohalla, Barrage Colony Sukkur',
+      },
+    ),
+    JamaatMasjidInfo(
+      id: 'jama_masjid_al_farooq_sukkur_housing_society_near_abad_police_station_airport_road_sukkur',
+      nameKey: 'Jama Masjid Al Farooq',
+      addressKey: 'Sukkur Housing Society, Near Abad Police Station, Airport road Sukkur',
+      pin: '94942424',
+      phone: '03337105458',
+      devNote: 'Added By Irfan Noor sb',
+      contacts: [MasjidContact(name: 'Irfan Noor sb', phone: '03337105458')],
+      defaultTimings: JamaatTiming(
+        fajr: '06:30 AM',
+        zuhar: '01:00 PM',
+        asar: '04:30 PM',
+        maghrib: 'Sunset',
+        isha: '07:15 PM',
+        jummah: '01:00 PM',
+      ),
+      localizedNames: {
+        'english': 'Jama Masjid Al Farooq',
+        'urdu': 'جامع مسجد الفاروق',
+        'sindhi': 'جامع مسجد الفاروق',
+        'arabic': 'جامع مسجد الفاروق',
+        'hindi': 'जामा मस्जिद अल फारूक',
+        'bengali': 'জামে মসজিদ আল ফারুক',
+        'persian': 'مسجد جامع الفاروق',
+        'turkish': 'Jama Mescidi Faruk',
+        'french': 'Jama Masjid Al Farooq',
+        'indonesian': 'Jama Masjid Al Farooq',
+      },
+      localizedAddresses: {
+        'english': 'Sukkur Housing Society, Near Abad Police Station, Airport road Sukkur',
+        'urdu': 'سکھر ھائوسنگ سوسائیٹی، نزد آباد پولیس اسٹیش،  ائرپورٹ روڈ سکھر',
+        'sindhi': 'سکر هائوسنگ سوسائٽي، ویجھو پوليس اسٽيشن، ايئرپورٽ روڊ، سکر',
+        'arabic': 'جمعية سکر للإسكان، بالقرب من مركز شرطة نيز آباد، طريق المطار سکر',
+        'hindi': 'सुक्कुर हाउसिंग सोसाइटी, अबाद पुलिस स्टेशन के पास, एयरपोर्ट रोड सुक्कुर',
+        'bengali': 'শুক্কুর হাউজিং সোসাইটি, আবাদ থানার কাছে, এয়ারপোর্ট রোড শুক্কুর',
+        'persian': 'جامعه مسکن سکر، نزدیک پاسگاه پلیس هم آباد، جاده فرودگاه سکر',
+        'turkish': 'Sukkur Konut Derneği, Abad Karakolu Yanı, Havaalanı yolu Sukkur',
+        'french': 'Société de logement de Sukkur, près du poste de police d\'Abad, route de l\'aéroport de Sukkur',
+        'indonesian': 'Perumahan Masyarakat Sukkur, Dekat Polsek Abad, Jalan Bandara Sukkur',
+      },
+    ),
+    JamaatMasjidInfo(
+      id: 'masjid_umar_farooq_near_sukkur_barrage_sukkur',
+      nameKey: 'Masjid Umar Farooq',
+      addressKey: 'Near Sukkur Barrage, Sukkur',
+      pin: '67996799',
+      phone: '03337174496',
+      devNote: 'Added by msg',
+      contacts: [MasjidContact(name: 'Imam Arif Sb', phone: '03337174496')],
+      defaultTimings: JamaatTiming(
+        fajr: '06:30 AM',
+        zuhar: '01:30 PM',
+        asar: '04:30 PM',
+        maghrib: 'Sunset',
+        isha: '07:30 PM',
+        jummah: '01:25 PM',
+      ),
+      localizedNames: {
+        'english': 'Masjid Umar Farooq',
+        'urdu': 'مسجد عمر فاروق',
+        'sindhi': 'عمر فاروق مسجد',
+        'arabic': 'مسجد عمر فاروق',
+        'hindi': 'उमर फारूक मस्जिद',
+        'bengali': 'ওমর ফারুক মসজিদ',
+        'persian': 'مسجد عمر فاروق',
+        'turkish': 'Ömer Faruk Camii',
+        'french': 'Mosquée Omar Farooq',
+        'indonesian': 'Masjid Omar Farooq',
+      },
+      localizedAddresses: {
+        'english': 'Near Sukkur Barrage, Sukkur',
+        'urdu': 'نزد سکھر بیراج، سکھر',
+        'sindhi': 'سکر بئراج جي ويجهو، سکر',
+        'arabic': 'بالقرب من قناطر سکر، سکر',
+        'hindi': 'सुक्कुर बैराज के पास, सुक्कुर',
+        'bengali': 'শুক্কুর ব্যারাজের কাছে, শুক্কুর',
+        'persian': 'نزدیک رگبار سک0ر، سکر',
+        'turkish': 'Şükkur Barajı yakınında, Şükkur',
+        'french': 'Près du barrage de Sukkur, Sukkur',
+        'indonesian': 'Dekat Rentetan Sukkur, Sukkur',
+      },
+    ),
+    JamaatMasjidInfo(
+      id: 'jama_bilal_masjid3',
+      nameKey: 'Jama Bilal Masjid',
+      addressKey: 'Old bus stand, Near Benazir Bhutto Family Park, Military Road, Sukkur',
+      pin: '39395959',
+      phone: '03003292166',
+      devNote: 'Added by msg',
+      contacts: [MasjidContact(name: 'Imam?', phone: '03003292166')],
+      defaultTimings: JamaatTiming(
+        fajr: '06:30 AM',
+        zuhar: '01:45 PM',
+        asar: '04:30 PM',
+        maghrib: 'Sunset',
+        isha: '07:30 PM',
+        jummah: '02:00 PM',
+      ),
+      localizedNames: {
+        'english': 'Jama Bilal Masjid',
+        'urdu': 'جامع بلال مسجد',
+        'sindhi': 'جامع بلال مسجد',
+        'arabic': 'مسجد جامع بلال',
+        'hindi': 'जामा बिलाल मस्जिद',
+        'bengali': 'জামে বিলাল মসজিদ',
+        'persian': 'جامع بلال مسجد',
+        'turkish': 'Jama Bilal Camii',
+        'french': 'Mosquée Jama Bilal',
+        'indonesian': 'Jama Bilal Masjid',
+      },
+      localizedAddresses: {
+        'english': 'Old bus stand, Near Benazir Bhutto Family Park, Military Road, Sukkur',
+        'urdu': 'پرانہ بس اسٹینڈ، نزد بینظیر بھٹو فیملی پارک، ملٹری روڈ، سکھر',
+        'sindhi': 'پراڻو بس اسٽينڊ، نزد بينظير ڀٽو فيملي پارڪ، ملٽري روڊ، سکر',
+        'arabic': 'موقف الحافلات القديم، بالقرب من حديقة بينظير بوتو العائلية، الطريق العسكري، سوكور',
+        'hindi': 'पुराना बस स्टैंड, बेनजीर भुट्टो फैमिली पार्क के पास, मिलिट्री रोड, सुक्कुर',
+        'bengali': 'পুরাতন বাস স্ট্যান্ড, বেনজির ভুট্টো ফ্যামিলি পার্কের কাছে, মিলিটারি রোড, শুক্কুর',
+        'persian': 'ایستگاه اتوبوس قدیمی، نزدیک پارک خانوادگی بی نظیر بوتو، جاده نظامی، سوکور',
+        'turkish': 'Eski otobüs durağı, Benazir Butto Aile Parkı Yanı, Askeri Yol, Sukkur',
+        'french': 'Ancien arrêt de bus, près du parc familial Benazir Bhutto, route militaire, Sukkur',
+        'indonesian': 'Halte bus tua, Dekat Taman Keluarga Benazir Bhutto, Jalan Militer, Sukkur',
+      },
+    ),
+    JamaatMasjidInfo(
+      id: 'chaand_masjid_takkar_sukkur',
+      nameKey: 'Chaand Masjid',
+      addressKey: 'Takkar, Sukkur',
+      pin: '33222233',
+      phone: '03457202020',
+      devNote: 'Added by his self,contacted by msg',
+      contacts: [MasjidContact(name: 'Amir Siddiqui', phone: '03457202020')],
+      defaultTimings: JamaatTiming(
+        fajr: '06:30 AM',
+        zuhar: '01:45 PM',
+        asar: '04:30 PM',
+        maghrib: 'Sunset',
+        isha: '07:30 PM',
+        jummah: '02:00 PM',
+      ),
+      localizedNames: {
+        'english': 'Chaand Masjid',
+        'urdu': 'چاند مسجد',
+        'sindhi': 'چنڊ مسجد',
+        'arabic': 'مسجد تشاند',
+        'hindi': 'चांद मस्जिद',
+        'bengali': 'চাঁদ মসজিদ',
+        'persian': 'چاند مسجد',
+        'turkish': 'Chand Mescidi',
+        'french': 'Mosquée Chand',
+        'indonesian': 'Masjid Chand',
+      },
+      localizedAddresses: {
+        'english': 'Takkar, Sukkur',
+        'urdu': 'ٹکر، سکھر',
+        'sindhi': 'ٽڪر ، سکر',
+        'arabic': 'تاكر، سکر',
+        'hindi': 'धन्यवाद, सुक्कुर',
+        'bengali': 'ধন্যবাদ, শুক্কুর',
+        'persian': 'تاکر، سکر',
+        'turkish': 'Teşekkür ederim Şükür',
+        'french': 'Merci, Sukkur',
+        'indonesian': 'Terima kasih, Sukkur',
+      },
+    ),
+    JamaatMasjidInfo(
+      id: 'muhammad_bin_qasim_masjid_takkar_sukkur',
+      nameKey: 'Muhammad Bin Qasim Masjid',
+      addressKey: 'Takkar, Sukkur',
+      pin: '11222211',
+      phone: '03457202020',
+      devNote: 'added by his self',
+      contacts: [MasjidContact(name: 'Amair Siddiqui Namazi', phone: '03457202020')],
+      defaultTimings: JamaatTiming(
+        fajr: '06:15 AM',
+        zuhar: '01:00 PM',
+        asar: '04:10 PM',
+        maghrib: 'Sunset',
+        isha: '07:05 PM',
+        jummah: '01:30 PM',
+      ),
+      localizedNames: {
+        'english': 'Muhammad Bin Qasim Masjid',
+        'urdu': 'محمد بن قاسم مسجد',
+        'sindhi': 'محمد بن قاسم مسجد',
+        'arabic': 'مسجد محمد بن القاسم',
+        'hindi': 'मुहम्मद बिन कासिम मस्जिद',
+        'bengali': 'মুহাম্মদ বিন কাসিম মসজিদ',
+        'persian': 'محمد بن قاسم مسجد',
+        'turkish': 'Muhammed Bin Kasım Camii',
+        'french': 'Mosquée Muhammad Bin Qasim',
+        'indonesian': 'Muhammad Bin Qasim Masjid',
+      },
+      localizedAddresses: {
+        'english': 'Takkar, Sukkur',
+        'urdu': 'ٹکر، سکھر',
+        'sindhi': 'ٽڪر ، سکر',
+        'arabic': 'تاكر، سکر',
+        'hindi': 'धन्यवाद, सुक्कुर',
+        'bengali': 'ধন্যবাদ, শুক্কুর',
+        'persian': 'تاکر، سکر',
+        'turkish': 'Teşekkür ederim Şükür',
+        'french': 'Merci, Sukkur',
+        'indonesian': 'Terima kasih, Sukkur',
+      },
+    ),
+    JamaatMasjidInfo(
+      id: 'bismillah_masjid_fish_market_barrage_road_sukkur',
+      nameKey: 'Bismillah Masjid',
+      addressKey: 'Fish Market, Barrage road, Sukkur',
+      pin: '93936363',
+      phone: '03483323334',
+      devNote: 'Son of Muhammad Ali sb, added by msg',
+      contacts: [MasjidContact(name: 'Aslam Memon sb', phone: '03483323334')],
+      defaultTimings: JamaatTiming(
+        fajr: '05:45 AM',
+        zuhar: '01:00 PM',
+        asar: '04:05 PM',
+        maghrib: 'Sunset',
+        isha: '07:00 PM',
+        jummah: '12:45 PM',
+      ),
+      localizedNames: {
+        'english': 'Bismillah Masjid',
+        'urdu': 'بسم اللہ مسجد',
+        'sindhi': 'بسم الله مسجد',
+        'arabic': 'مسجد بسم الله',
+        'hindi': 'बिस्मिल्लाह मस्जिद',
+        'bengali': 'বিসমিল্লাহ মসজিদ',
+        'persian': 'بسم الله مسجد',
+        'turkish': 'Bismillah Camii',
+        'french': 'Mosquée Bismillah',
+        'indonesian': 'Masjid Bismillah',
+      },
+      localizedAddresses: {
+        'english': 'Fish Market, Barrage road, Sukkur',
+        'urdu': 'مچھلی مارکیٹ، بیراج روڈ، سکھر',
+        'sindhi': 'مڇي مارڪيٽ، بئراج روڊ، سکر',
+        'arabic': 'سوق السمك، طريق الوابل، سکر',
+        'hindi': 'मछली बाज़ार, बैराज रोड, सुक्कुर',
+        'bengali': 'মাছের বাজার, ব্যারেজ রোড, শুক্কুর',
+        'persian': 'بازار ماهی، جاده باراژ، سکر',
+        'turkish': 'Balık Pazarı, Baraj yolu, Şükkur',
+        'french': 'Marché aux poissons, route du barrage, Sukkur',
+        'indonesian': 'Pasar Ikan, Jalan Bendungan, Sukkur',
+      },
+    ),
   ];
 
   // Pre-configured Karachi masjids list (built-in)
@@ -3682,6 +4131,7 @@ class JamaatTimesService extends ChangeNotifier {
   }) async {
     // 1. Update in-memory dynamic masjids list
     _locallyHiddenMasjidOverrides[masjidId] = hide;
+    _locallyUpdatedMasjidIds.add(masjidId);
     final index = _dynamicMasjids.indexWhere((m) => m.id == masjidId);
     if (index >= 0) {
       final m = _dynamicMasjids[index];
@@ -3704,13 +4154,14 @@ class JamaatTimesService extends ChangeNotifier {
 
     notifyListeners();
 
-    // 2. Persist locally in SharedPreferences
+    // 2. Persist locally in SharedPreferences and cached bundle
     try {
       final prefs = await _getPrefs();
       await prefs.setBool('masjid_hidden_$masjidId', hide);
     } catch (_) {}
+    _persistCacheAsync(masjidId);
 
-    // 3. Prepare payload for Gist
+    // 3. Prepare payload for Gist & Firestore
     final masjid = findMasjidById(masjidId);
     final activeTiming = _remoteCache[masjidId] ?? masjid?.defaultTimings ?? const JamaatTiming(fajr: '', zuhar: '', asar: '', maghrib: 'Sunset', isha: '', jummah: '');
     final jsonMap = activeTiming.toJson();
@@ -3727,12 +4178,97 @@ class JamaatTimesService extends ChangeNotifier {
       jsonMap['city'] = JamaatMasjidInfo.resolveCity(id: masjidId, address: '');
     }
     jsonMap['hidden'] = hide;
+    jsonMap['manually_hidden'] = hide;
     final pin = getMasjidPin(masjidId);
     if (pin != null && pin.isNotEmpty) {
       jsonMap['pin'] = pin;
     }
 
-    final res = await DeveloperGistService.instance.saveMasjidToGist(jsonMap);
+    final gistFuture = DeveloperGistService.instance.saveMasjidToGist(jsonMap);
+    final fsFuture = _syncTimingToFirestore(masjidId, activeTiming);
+    final res = await gistFuture;
+    final fsOk = await fsFuture;
+    if (res.success && !fsOk) {
+      return (success: false, message: 'Gist updated, but Firestore sync failed.');
+    }
+    return res;
+  }
+
+  void _removeMasjidFromMemory(String masjidId) {
+    _dynamicMasjids.removeWhere((m) => m.id == masjidId);
+    _firestoreTimings.remove(masjidId);
+    _remoteCache.remove(masjidId);
+    _gistTimings.remove(masjidId);
+    _pendingLocalTimings.remove(masjidId);
+    _masjidPins.remove(masjidId);
+    _masjidPhones.remove(masjidId);
+    _masjidContacts.remove(masjidId);
+    _masjidDevNotes.remove(masjidId);
+    _locallyHiddenMasjidOverrides.remove(masjidId);
+  }
+
+  Future<void> _persistDeletedMasjidsAsync() async {
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setStringList(prefKeyDeletedMasjids, _deletedMasjidIds.toList());
+    } catch (_) {}
+  }
+
+  Future<bool> _syncDeletedMasjidToFirestore(String masjidId) async {
+    final safeField = _escapeFirestoreFieldPath(masjidId);
+    final bundlePatchUrl = Uri.parse(
+      '$_firestoreBundleUrl?updateMask.fieldPaths=${Uri.encodeQueryComponent(safeField)}',
+    );
+    final bundleBody = json.encode({
+      'fields': {
+        masjidId: {
+          'stringValue': json.encode({
+            'id': masjidId,
+            'removed': true,
+            'hidden': true,
+          }),
+        },
+      },
+    });
+    for (int attempt = 1; attempt <= 2; attempt++) {
+      try {
+        final res = await http
+            .patch(
+              bundlePatchUrl,
+              headers: const {'Content-Type': 'application/json'},
+              body: bundleBody,
+            )
+            .timeout(const Duration(seconds: 8));
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          return true;
+        }
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  /// Permanently deletes a masjid from memory, local cache, GitHub Gist, and Firestore.
+  Future<({bool success, String message})> deleteMasjidPermanently(String masjidId) async {
+    final cleanId = masjidId.trim();
+    if (cleanId.isEmpty) {
+      return (success: false, message: 'Invalid masjid ID.');
+    }
+
+    _deletedMasjidIds.add(cleanId);
+    _locallyUpdatedMasjidIds.add(cleanId);
+    _removeMasjidFromMemory(cleanId);
+    notifyListeners();
+
+    await _persistDeletedMasjidsAsync();
+    _persistCacheAsync(cleanId);
+
+    final gistFuture = DeveloperGistService.instance.deleteMasjidFromGist(cleanId);
+    final fsFuture = _syncDeletedMasjidToFirestore(cleanId);
+    final res = await gistFuture;
+    final fsOk = await fsFuture;
+    if (res.success && !fsOk) {
+      return (success: false, message: 'Removed from Gist, but Firestore sync failed.');
+    }
     return res;
   }
 
@@ -3842,7 +4378,8 @@ class JamaatTimesService extends ChangeNotifier {
   static const String prefKeyJamaatCache = 'cached_jamaat_times_json';
   static const String prefKeyFirestoreCache = 'cached_firestore_jamaat_times_json';
   static const String prefKeyPendingUpdates = 'pending_jamaat_firestore_updates_json';
-  static const Set<String> _deletedMasjidIds = {'masjid_jallal'};
+  static const String prefKeyDeletedMasjids = 'deleted_masjid_ids_list';
+  final Set<String> _deletedMasjidIds = {'masjid_jallal'};
   bool _localCacheLoaded = false;
   Future<void>? _localCacheFuture;
 
@@ -3864,11 +4401,19 @@ class JamaatTimesService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // Restore manual developer hide/unhide overrides
-      for (final m in [...sukkurMasjids, ...karachiMasjids]) {
-        final val = prefs.getBool('masjid_hidden_${m.id}');
-        if (val != null) {
-          _locallyHiddenMasjidOverrides[m.id] = val;
+      final savedDeleted = prefs.getStringList(prefKeyDeletedMasjids);
+      if (savedDeleted != null) {
+        _deletedMasjidIds.addAll(savedDeleted);
+      }
+
+      // Restore manual developer hide/unhide overrides (built-in and dynamic masjids)
+      for (final key in prefs.getKeys()) {
+        if (key.startsWith('masjid_hidden_')) {
+          final id = key.substring('masjid_hidden_'.length);
+          final val = prefs.get(key);
+          if (id.isNotEmpty && val is bool) {
+            _locallyHiddenMasjidOverrides[id] = val;
+          }
         }
       }
 
@@ -3983,12 +4528,73 @@ class JamaatTimesService extends ChangeNotifier {
     return result;
   }
 
+  List<MasjidContact> _ingestMasjidMetadata(String id, Map<String, dynamic> rawMap) {
+    final pin = rawMap['pin']?.toString().trim();
+    final phone = (rawMap['phone'] ?? rawMap['mobile'] ?? rawMap['contact'])?.toString().trim();
+    final devNote = (rawMap['dev_note'] ?? rawMap['note'] ?? rawMap['devNote'])?.toString().trim();
+    final List<MasjidContact> parsedContacts = [];
+    if (rawMap['contacts'] is List) {
+      for (final c in (rawMap['contacts'] as List)) {
+        final mc = MasjidContact.fromJson(c);
+        if (mc.isNotEmpty) parsedContacts.add(mc);
+      }
+    } else if (phone != null && phone.isNotEmpty) {
+      parsedContacts.add(MasjidContact(name: 'Imam / Muazan', phone: phone));
+    }
+
+    if (!_locallyUpdatedMasjidIds.contains(id)) {
+      if (pin != null && pin.isNotEmpty) {
+        _masjidPins[id] = pin;
+      }
+      if (phone != null && phone.isNotEmpty) {
+        _masjidPhones[id] = phone;
+      }
+      if (devNote != null && devNote.isNotEmpty) {
+        _masjidDevNotes[id] = devNote;
+      }
+      if (parsedContacts.isNotEmpty) {
+        _masjidContacts[id] = parsedContacts;
+      }
+    }
+    return parsedContacts;
+  }
+
+  bool _resolveHiddenState(
+    String masjidId,
+    Map<String, dynamic> rawMap, {
+    bool checkEnabledAndRemoved = false,
+  }) {
+    final userOverride = _locallyHiddenMasjidOverrides[masjidId];
+    if (userOverride != null) {
+      return userOverride;
+    }
+    bool isHidden = rawMap['hidden'] == true ||
+        (checkEnabledAndRemoved &&
+            (rawMap['enabled'] == false || rawMap['removed'] == true));
+    if (karachiMasjids.any((m) => m.id == masjidId) &&
+        rawMap['manually_hidden'] != true) {
+      isHidden = false;
+    }
+    return isHidden;
+  }
+
   bool _parseAndApplyJson(String jsonStr, {bool isFromLocalCache = false}) {
     try {
       final data = json.decode(jsonStr);
       if (data is Map<String, dynamic> && (data.containsKey('masjids') || data.containsKey('karachi_masjids'))) {
         if (data['master_pin'] != null && data['master_pin'].toString().trim().isNotEmpty) {
           _masterAdminPin = data['master_pin'].toString().trim();
+        }
+        if (data['deleted_masjids'] is List) {
+          for (final d in (data['deleted_masjids'] as List)) {
+            final dId = d?.toString().trim() ?? '';
+            if (dId.isNotEmpty) {
+              _deletedMasjidIds.add(dId);
+            }
+          }
+          if (!isFromLocalCache) {
+            _persistDeletedMasjidsAsync();
+          }
         }
         final List<Map<String, dynamic>> allItems = [];
         if (data['masjids'] is List) {
@@ -4016,41 +4622,13 @@ class JamaatTimesService extends ChangeNotifier {
           if (item.containsKey('id')) {
             final id = item['id'].toString();
             if (_deletedMasjidIds.contains(id)) continue;
-            final pin = item['pin']?.toString().trim();
-            if (pin != null && pin.isNotEmpty) {
-              _masjidPins[id] = pin;
-            }
-            final phone = (item['phone'] ?? item['mobile'] ?? item['contact'])?.toString().trim();
-            if (phone != null && phone.isNotEmpty) {
-              _masjidPhones[id] = phone;
-            }
-            final devNote = (item['dev_note'] ?? item['note'] ?? item['devNote'])?.toString().trim();
-            if (devNote != null && devNote.isNotEmpty) {
-              _masjidDevNotes[id] = devNote;
-            }
-            List<MasjidContact> parsedContacts = [];
-            if (item['contacts'] is List) {
-              for (final c in (item['contacts'] as List)) {
-                final mc = MasjidContact.fromJson(c);
-                if (mc.isNotEmpty) parsedContacts.add(mc);
-              }
-            } else if (phone != null && phone.isNotEmpty) {
-              parsedContacts.add(MasjidContact(name: 'Imam / Muazan', phone: phone));
-            }
-            if (parsedContacts.isNotEmpty) {
-              _masjidContacts[id] = parsedContacts;
-            }
+            final parsedContacts = _ingestMasjidMetadata(id, item);
+            final pin = _masjidPins[id];
+            final phone = _masjidPhones[id];
+            final devNote = _masjidDevNotes[id];
             final name = item['name'] ?? item['nameKey'] ?? id;
             final address = item['address'] ?? item['addressKey'] ?? 'Sukkur';
-            bool isHidden = item['hidden'] == true || item['enabled'] == false || item['removed'] == true;
-            if (karachiMasjids.any((m) => m.id == id)) {
-              final userOverride = _locallyHiddenMasjidOverrides[id];
-              if (userOverride != null) {
-                isHidden = userOverride;
-              } else if (item['manually_hidden'] != true) {
-                isHidden = false;
-              }
-            }
+            final bool isHidden = _resolveHiddenState(id, item, checkEnabledAndRemoved: true);
             final timing = JamaatTiming.fromJson(item);
             final localizedNames = _extractLocalizedStrings(item, 'name');
             final localizedAddresses = _extractLocalizedStrings(item, 'address');
@@ -4764,6 +5342,12 @@ class JamaatTimesService extends ChangeNotifier {
     }
 
     _masjidPins[masjidId] = cleanPin;
+    final dynIdx = _dynamicMasjids.indexWhere((m) => m.id == masjidId);
+    if (dynIdx >= 0) {
+      _dynamicMasjids[dynIdx] = _dynamicMasjids[dynIdx].copyWith(pin: cleanPin);
+    }
+    _locallyUpdatedMasjidIds.add(masjidId);
+    notifyListeners();
     _persistCacheAsync(masjidId);
 
     final token = await DeveloperGistService.instance.getGistToken();
@@ -4803,9 +5387,14 @@ class JamaatTimesService extends ChangeNotifier {
         jsonMap['dev_note'] = currentDevNote;
       }
 
-      final res = await DeveloperGistService.instance.saveMasjidToGist(jsonMap);
-      if (res.success) {
-        return (success: true, message: 'Masjid PIN updated and synced to GitHub Gist!');
+      final gistFuture = DeveloperGistService.instance.saveMasjidToGist(jsonMap);
+      final fsFuture = _syncTimingToFirestore(masjidId, activeTiming);
+      final res = await gistFuture;
+      final fsOk = await fsFuture;
+      if (res.success && fsOk) {
+        return (success: true, message: 'Masjid PIN updated and synced to GitHub Gist & Firestore!');
+      } else if (res.success) {
+        return (success: true, message: 'PIN synced to Gist, but Firestore sync failed.');
       } else {
         return (success: true, message: 'PIN updated locally. Gist notice: ${res.message}');
       }
@@ -4868,17 +5457,22 @@ class JamaatTimesService extends ChangeNotifier {
         jsonMap['contacts'] = cleanContacts.map((c) => c.toJson()).toList();
         jsonMap['phone'] = cleanContacts.first.phone.trim();
       } else {
-        jsonMap.remove('contacts');
-        jsonMap.remove('phone');
+        jsonMap['contacts'] = <dynamic>[];
+        jsonMap['phone'] = '';
       }
       final currentDevNote = _masjidDevNotes[masjidId] ?? masjid?.devNote;
       if (currentDevNote != null && currentDevNote.isNotEmpty) {
         jsonMap['dev_note'] = currentDevNote;
       }
 
-      final res = await DeveloperGistService.instance.saveMasjidToGist(jsonMap);
-      if (res.success) {
+      final gistFuture = DeveloperGistService.instance.saveMasjidToGist(jsonMap);
+      final fsFuture = _syncTimingToFirestore(masjidId, activeTiming);
+      final res = await gistFuture;
+      final fsOk = await fsFuture;
+      if (res.success && fsOk) {
         return (success: true, message: 'Masjid contacts updated and synced to GitHub Gist & Firestore!');
+      } else if (res.success) {
+        return (success: true, message: 'Contacts synced to Gist, but Firestore sync failed.');
       } else {
         return (success: true, message: 'Contacts updated locally. Gist notice: ${res.message}');
       }
@@ -4949,14 +5543,19 @@ class JamaatTimesService extends ChangeNotifier {
       if (cleanNote.isNotEmpty) {
         jsonMap['dev_note'] = cleanNote;
       } else {
-        jsonMap.remove('dev_note');
+        jsonMap['dev_note'] = '';
       }
 
-      final res = await DeveloperGistService.instance.saveMasjidToGist(jsonMap);
-      if (res.success) {
-        return (success: true, message: 'Private note updated and synced to GitHub Gist!');
+      final gistFuture = DeveloperGistService.instance.saveMasjidToGist(jsonMap);
+      final fsFuture = _syncTimingToFirestore(masjidId, activeTiming);
+      final res = await gistFuture;
+      final fsOk = await fsFuture;
+      if (res.success && fsOk) {
+        return (success: true, message: 'Private note updated and synced to GitHub Gist & Firestore!');
+      } else if (res.success) {
+        return (success: true, message: 'Private note synced to Gist, but Firestore sync failed.');
       } else {
-        return (success: true, message: 'Note updated locally. Gist notice: ${res.message}');
+        return (success: true, message: 'Private note updated locally. Gist notice: ${res.message}');
       }
     } catch (e) {
       return (success: false, message: 'Failed to sync note to Gist: $e');
@@ -5015,13 +5614,30 @@ class JamaatTimesService extends ChangeNotifier {
       timingMap['name'] = masjidInfo.nameKey;
       timingMap['address'] = masjidInfo.addressKey;
       timingMap['city'] = masjidInfo.city;
-      if (masjidInfo.isHidden) timingMap['hidden'] = true;
+      if (masjidInfo.isHidden) {
+        timingMap['hidden'] = true;
+        timingMap['manually_hidden'] = true;
+      }
       if (masjidInfo.localizedNames.isNotEmpty) timingMap['names'] = masjidInfo.localizedNames;
       if (masjidInfo.localizedAddresses.isNotEmpty) timingMap['addresses'] = masjidInfo.localizedAddresses;
     } else {
       timingMap['name'] = masjidId;
       timingMap['address'] = '';
       timingMap['city'] = JamaatMasjidInfo.resolveCity(id: masjidId, address: '');
+    }
+    final contacts = _masjidContacts[masjidId] ?? masjidInfo?.contacts;
+    if (contacts != null && contacts.isNotEmpty) {
+      timingMap['contacts'] = contacts.map((c) => c.toJson()).toList();
+      timingMap['phone'] = contacts.first.phone;
+    } else {
+      final phone = _masjidPhones[masjidId] ?? masjidInfo?.phone;
+      if (phone != null && phone.isNotEmpty) {
+        timingMap['phone'] = phone;
+      }
+    }
+    final devNote = _masjidDevNotes[masjidId] ?? masjidInfo?.devNote;
+    if (devNote != null && devNote.isNotEmpty) {
+      timingMap['dev_note'] = devNote;
     }
 
     final bundleBody = json.encode({
@@ -5283,6 +5899,7 @@ class JamaatTimesService extends ChangeNotifier {
       final karachiList = activeList.where((m) => m.city == 'karachi').toList();
       final Map<String, dynamic> exportData = {
         'master_pin': _masterAdminPin,
+        'deleted_masjids': _deletedMasjidIds.toList(),
         'masjids': activeList.map((m) {
           final t = _remoteCache[m.id] ?? m.defaultTimings;
           final jsonMap = t.toJson();
@@ -5406,27 +6023,14 @@ class JamaatTimesService extends ChangeNotifier {
               try {
                 final rawMap = json.decode(valMap['stringValue'].toString());
                 if (rawMap is Map<String, dynamic>) {
-                  if (rawMap['pin'] != null && rawMap['pin'].toString().trim().isNotEmpty) {
-                    _masjidPins[masjidId] = rawMap['pin'].toString().trim();
+                  if (rawMap['removed'] == true || rawMap['deleted'] == true) {
+                    _deletedMasjidIds.add(masjidId);
+                    _removeMasjidFromMemory(masjidId);
+                    _persistDeletedMasjidsAsync();
+                    anyApplied = true;
+                    continue;
                   }
-                  if (rawMap['phone'] != null && rawMap['phone'].toString().trim().isNotEmpty) {
-                    _masjidPhones[masjidId] = rawMap['phone'].toString().trim();
-                  }
-                  if (rawMap['dev_note'] != null && rawMap['dev_note'].toString().trim().isNotEmpty) {
-                    _masjidDevNotes[masjidId] = rawMap['dev_note'].toString().trim();
-                  }
-                  List<MasjidContact> parsedContacts = [];
-                  if (rawMap['contacts'] is List) {
-                    for (final c in (rawMap['contacts'] as List)) {
-                      final mc = MasjidContact.fromJson(c);
-                      if (mc.isNotEmpty) parsedContacts.add(mc);
-                    }
-                  } else if (rawMap['phone'] != null && rawMap['phone'].toString().trim().isNotEmpty) {
-                    parsedContacts.add(MasjidContact(name: 'Imam / Muazan', phone: rawMap['phone'].toString().trim()));
-                  }
-                  if (parsedContacts.isNotEmpty) {
-                    _masjidContacts[masjidId] = parsedContacts;
-                  }
+                  final parsedContacts = _ingestMasjidMetadata(masjidId, rawMap);
                   final timing = JamaatTiming.fromJson(rawMap);
                   if (!_pendingLocalTimings.containsKey(masjidId)) {
                     _firestoreTimings[masjidId] = timing;
@@ -5437,15 +6041,7 @@ class JamaatTimesService extends ChangeNotifier {
                   if (rawMap.containsKey('name') || rawMap.containsKey('names')) {
                     final name = rawMap['name']?.toString() ?? masjidId;
                     final address = rawMap['address']?.toString() ?? 'Sukkur';
-                    bool isHidden = rawMap['hidden'] == true;
-                    if (karachiMasjids.any((m) => m.id == masjidId)) {
-                      final userOverride = _locallyHiddenMasjidOverrides[masjidId];
-                      if (userOverride != null) {
-                        isHidden = userOverride;
-                      } else {
-                        isHidden = false;
-                      }
-                    }
+                    final bool isHidden = _resolveHiddenState(masjidId, rawMap);
                     final localizedNames = _extractLocalizedStrings(rawMap, 'name');
                     final localizedAddresses = _extractLocalizedStrings(rawMap, 'address');
                     final String city = JamaatMasjidInfo.resolveCity(
