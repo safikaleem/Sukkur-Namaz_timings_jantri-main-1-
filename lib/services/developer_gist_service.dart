@@ -90,7 +90,7 @@ class DeveloperGistService {
 
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final url = '$hijriCalendarRawUrl?t=$timestamp';
-    final res = await http.get(Uri.parse(url));
+    final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
     if (res.statusCode == 200) {
       final decoded = jsonDecode(res.body);
       if (decoded is Map<String, dynamic> && decoded['month_starts'] is Map) {
@@ -118,7 +118,7 @@ class DeveloperGistService {
 
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final url = '$announcementRawUrl?t=$timestamp';
-    final res = await http.get(Uri.parse(url));
+    final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
     if (res.statusCode == 200) {
       final decoded = jsonDecode(res.body);
       if (decoded is Map<String, dynamic>) {
@@ -142,7 +142,7 @@ class DeveloperGistService {
 
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final url = '$jamaatTimesRawUrl?t=$timestamp';
-    final res = await http.get(Uri.parse(url));
+    final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
     if (res.statusCode == 200) {
       final decoded = jsonDecode(res.body);
       if (decoded is Map<String, dynamic>) {

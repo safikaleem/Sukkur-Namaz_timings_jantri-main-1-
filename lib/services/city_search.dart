@@ -105,33 +105,58 @@ class CitySearch {
     final substringMatches = <CityResult>[];
     final countryMatches = <CityResult>[];
     final seen = <String>{};
+    final hasAliasTargets = aliasTargetSet.isNotEmpty;
+    final hasCountryTargets = countryTargetSet.isNotEmpty;
+    final hasQNorm = qNorm.isNotEmpty;
+
+    bool tryAdd(List<CityResult> bucket, CityResult city) {
+      if (SukkurLocation.covers(city.latitude, city.longitude, city.name)) {
+        return false;
+      }
+      final key = '${city.name}_${city.countryCode}_${city.latitude}_${city.longitude}';
+      if (!seen.add(key)) return false;
+      bucket.add(city);
+      return true;
+    }
 
     for (final city in cities) {
-      if (SukkurLocation.covers(city.latitude, city.longitude, city.name)) {
+      final nameLower = city.name.toLowerCase();
+
+      if (hasAliasTargets && aliasTargetSet.contains(nameLower)) {
+        if (tryAdd(aliasMatches, city) && aliasMatches.length >= limit) break;
         continue;
       }
-      final nameLower = city.name.toLowerCase();
+
+      if (nameLower.startsWith(q) || (hasQNorm && nameLower.startsWith(qNorm))) {
+        if (tryAdd(prefixMatches, city) && !hasAliasTargets && prefixMatches.length >= limit) {
+          break;
+        }
+        continue;
+      }
+
+      if (prefixMatches.length >= limit) {
+        // Enough higher-priority prefix matches already collected; only keep scanning
+        // if multilingual alias matches might still appear later in the list.
+        if (!hasAliasTargets) break;
+        continue;
+      }
+
+      if (nameLower.contains(q) || (hasQNorm && nameLower.contains(qNorm))) {
+        if (substringMatches.length < limit) {
+          tryAdd(substringMatches, city);
+        }
+        continue;
+      }
+
       final countryLower = city.countryName.toLowerCase();
-      final key = '${city.name}_${city.countryCode}_${city.latitude}_${city.longitude}';
-
-      if (seen.contains(key)) continue;
-
-      if (aliasTargetSet.contains(nameLower)) {
-        seen.add(key);
-        aliasMatches.add(city);
-        if (aliasMatches.length >= limit) break;
-      } else if (nameLower.startsWith(q) || (qNorm.isNotEmpty && nameLower.startsWith(qNorm))) {
-        seen.add(key);
-        prefixMatches.add(city);
-      } else if (nameLower.contains(q) ||
-          (qNorm.isNotEmpty && nameLower.contains(qNorm)) ||
-          countryLower.startsWith(q) ||
-          (qNorm.isNotEmpty && countryLower.startsWith(qNorm))) {
-        seen.add(key);
-        substringMatches.add(city);
-      } else if (countryTargetSet.contains(countryLower)) {
-        seen.add(key);
-        countryMatches.add(city);
+      if (countryLower.startsWith(q) || (hasQNorm && countryLower.startsWith(qNorm))) {
+        if (substringMatches.length < limit) {
+          tryAdd(substringMatches, city);
+        }
+      } else if (hasCountryTargets && countryTargetSet.contains(countryLower)) {
+        if (countryMatches.length < limit) {
+          tryAdd(countryMatches, city);
+        }
       }
     }
 

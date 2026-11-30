@@ -246,7 +246,7 @@ class _PdfMushafReaderState extends State<PdfMushafReader> {
         return PdfDocument.openData(bd.buffer.asUint8List());
       } catch (e) {
         final url = '${QuranDownloadService.baseUrl}$fileName';
-        final res = await http.get(Uri.parse(url));
+        final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 25));
         if (res.statusCode == 200) {
           return PdfDocument.openData(res.bodyBytes);
         }
@@ -377,8 +377,10 @@ class _PdfMushafReaderState extends State<PdfMushafReader> {
     // Chained onto the queue so renders never overlap.
     final result = _renderQueue.then((_) async {
       try {
+        if (_disposed) throw StateError('reader disposed');
         final location = locationForPage(page, widget.settings.quranType);
         final document = await _juz(location.parah);
+        if (_disposed) throw StateError('reader disposed');
         final pdfPage = await document.getPage(location.localPage);
         try {
           final scale = _renderWidthPx / pdfPage.width;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,21 +8,24 @@ import 'package:audioplayers/audioplayers.dart';
 import '../providers/settings_provider.dart';
 import '../utils/app_theme.dart';
 import '../widgets/dr_slogan_header.dart';
+import '../widgets/tasbeeh_nature_scene.dart';
 
 enum TasbeehThemeMode { defaultTheme, teal }
 
 class TasbeehScreen extends StatefulWidget {
-  const TasbeehScreen({super.key});
+  final bool isActive;
+  const TasbeehScreen({super.key, this.isActive = true});
 
   @override
   State<TasbeehScreen> createState() => _TasbeehScreenState();
 }
 
-class _TasbeehScreenState extends State<TasbeehScreen> {
+class _TasbeehScreenState extends State<TasbeehScreen> with WidgetsBindingObserver {
   int _count = 0;
   bool _vibrateOn = false;
   bool _soundOn = false;
   bool _showColorSelector = false;
+  bool _isNatureMode = false;
   int? _target;
   int _completedCycles = 0;
   bool? _localIsDark;
@@ -29,11 +33,23 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
   AudioPlayer? _audioPlayer;
   bool _audioInitialized = false;
   DateTime _lastClickSoundTime = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _saveDebounce;
+  bool _hasUnsavedState = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadVibrateSetting();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _flushCounterState();
+    }
   }
 
   Future<void> _ensureAudioInitialized() async {
@@ -49,6 +65,8 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _flushCounterState();
     _audioPlayer?.dispose();
     super.dispose();
   }
@@ -64,14 +82,32 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
       _completedCycles = prefs.getInt('tasbeeh_cycles') ?? 0;
       final savedTarget = prefs.getInt('tasbeeh_target') ?? -1;
       _target = savedTarget > 0 ? savedTarget : null;
+      _isNatureMode = false;
     });
   }
 
-  Future<void> _saveCounterState() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('tasbeeh_count', _count);
-    await prefs.setInt('tasbeeh_cycles', _completedCycles);
-    await prefs.setInt('tasbeeh_target', _target ?? -1);
+  void _saveCounterState() {
+    _hasUnsavedState = true;
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 350), _flushCounterState);
+  }
+
+  Future<void> _flushCounterState() async {
+    _saveDebounce?.cancel();
+    _saveDebounce = null;
+    if (!_hasUnsavedState) return;
+    _hasUnsavedState = false;
+    final count = _count;
+    final cycles = _completedCycles;
+    final target = _target ?? -1;
+    final nature = _isNatureMode;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('tasbeeh_count', count);
+      await prefs.setInt('tasbeeh_cycles', cycles);
+      await prefs.setInt('tasbeeh_target', target);
+      await prefs.setBool('tasbeeh_nature_mode', nature);
+    } catch (_) {}
   }
 
   Future<void> _triggerVibrate() async {
@@ -231,12 +267,30 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
     }
 
     final digitsStr = _count.toString();
+    final showNature = _isNatureMode;
+    final topPad = MediaQuery.of(context).padding.top;
 
     return Scaffold(
       backgroundColor: style.screenBg,
-      body: SafeArea(
-        child: Stack(
-          children: [
+      body: Stack(
+        children: [
+          if (showNature)
+            Positioned.fill(
+              child: TasbeehNatureScene(
+                count: _count,
+                target: _target,
+                isDark: isDark || themeMode == TasbeehThemeMode.teal,
+                isActive: widget.isActive,
+                scale: scale,
+                topOffset: topPad + 146 * scale,
+                textColor: style.textColor,
+                subTextColor: style.subTextColor,
+                accentColor: style.ringFill,
+              ),
+            ),
+          SafeArea(
+            child: Stack(
+              children: [
             // ── Hamburger Menu Button ──────────────────────────────────
             Positioned(
               top: 12 * scale,
@@ -300,60 +354,71 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
               bottom: 84 * scale,
               child: Column(
                 children: [
-                  const Spacer(),
+                  if (showNature) ...[
+                    SizedBox(height: 126 * scale),
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _increment,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ] else ...[
+                    const Spacer(),
 
-                  // Circular Progress Dial (Tappable strictly inside the circle)
-                  ClipOval(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _increment,
-                      child: SizedBox(
-                        width: 260 * scale,
-                        height: 260 * scale,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            // Dial Background & Ring Painter
-                            CustomPaint(
-                              size: Size(260 * scale, 260 * scale),
-                              painter: _DialProgressPainter(
-                                progress: progress,
-                                dialBg: style.dialBg,
-                                ringTrack: style.ringTrack,
-                                ringFill: style.ringFill,
-                                badgeBg: style.badgeBg,
-                                badgeText: style.badgeText,
-                                hasTarget: _target != null,
+                    // Circular Progress Dial (Tappable strictly inside the circle)
+                    ClipOval(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _increment,
+                        child: SizedBox(
+                          width: 260 * scale,
+                          height: 260 * scale,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              // Dial Background & Ring Painter
+                              CustomPaint(
+                                size: Size(260 * scale, 260 * scale),
+                                painter: _DialProgressPainter(
+                                  progress: progress,
+                                  dialBg: style.dialBg,
+                                  ringTrack: style.ringTrack,
+                                  ringFill: style.ringFill,
+                                  badgeBg: style.badgeBg,
+                                  badgeText: style.badgeText,
+                                  hasTarget: _target != null,
+                                ),
                               ),
-                            ),
 
-                            // Center 7-Segment Digital Number Display (Always LTR English style)
-                            Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: digitsStr.split('').map((char) {
-                                  final digitVal = int.tryParse(char) ?? 0;
-                                  return Padding(
-                                    padding: EdgeInsets.symmetric(horizontal: 2.5 * scale),
-                                    child: SevenSegmentDigit(
-                                      digit: digitVal,
-                                      activeColor: style.digitActive,
-                                      inactiveColor: style.digitInactive,
-                                      size: 68 * scale,
-                                    ),
-                                  );
-                                }).toList(),
+                              // Center 7-Segment Digital Number Display (Always LTR English style)
+                              Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: digitsStr.split('').map((char) {
+                                    final digitVal = int.tryParse(char) ?? 0;
+                                    return Padding(
+                                      padding: EdgeInsets.symmetric(horizontal: 2.5 * scale),
+                                      child: SevenSegmentDigit(
+                                        digit: digitVal,
+                                        activeColor: style.digitActive,
+                                        inactiveColor: style.digitInactive,
+                                        size: 68 * scale,
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
 
-                  const Spacer(),
+                    const Spacer(),
+                  ],
 
                   // Target Selector Row (None | 33 | 100 | 500 | 1000)
                   SingleChildScrollView(
@@ -375,11 +440,11 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
                     ),
                   ),
 
-                  SizedBox(height: 14 * scale),
+                  SizedBox(height: 10 * scale),
 
-                  // Stats Row: Rounds (Left) & Count (Right) below target row
+                  // Stats & Mode Row: Rounds (Left) | Simple/Nature (Center) | Count (Right)
                   Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 24 * scale),
+                    padding: EdgeInsets.symmetric(horizontal: 14 * scale),
                     child: Row(
                       children: [
                         // Rounds Stat
@@ -390,14 +455,55 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 14.5 * scale,
+                              fontSize: 13 * scale,
                               fontWeight: FontWeight.w600,
                               color: style.textColor,
                               fontFamily: AppTheme.getFontForLanguage(context, settings.language),
                             ),
                           ),
                         ),
-                        SizedBox(width: 8 * scale),
+                        SizedBox(width: 6 * scale),
+                        // Separate Simple / Nature Mode Toggle Pill
+                        Container(
+                          padding: EdgeInsets.all(2.5 * scale),
+                          decoration: BoxDecoration(
+                            color: style.pillBg.withValues(alpha: 0.90),
+                            borderRadius: BorderRadius.circular(18 * scale),
+                            border: Border.all(color: style.pillBorder, width: 1.2),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _buildModePillOption(
+                                label: settings.translate('Simple', 'سادہ', 'سادو', 'بسيط'),
+                                isSelected: !_isNatureMode,
+                                onTap: () {
+                                  setState(() => _isNatureMode = false);
+                                  _saveCounterState();
+                                },
+                                scale: scale,
+                                style: style,
+                              ),
+                              SizedBox(width: 2 * scale),
+                              _buildModePillOption(
+                                label: settings.translate('Nature', 'قدرتی', 'قدرتي', 'طبيعة'),
+                                isSelected: _isNatureMode,
+                                onTap: () {
+                                  setState(() {
+                                    _isNatureMode = true;
+                                    if (_target == null && _count == 0) {
+                                      _target = 100;
+                                    }
+                                  });
+                                  _saveCounterState();
+                                },
+                                scale: scale,
+                                style: style,
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(width: 6 * scale),
                         // Count Stat
                         Expanded(
                           child: Text(
@@ -408,7 +514,7 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 14.5 * scale,
+                              fontSize: 13 * scale,
                               fontWeight: FontWeight.bold,
                               color: style.ringFill,
                               fontFamily: AppTheme.getFontForLanguage(context, settings.language),
@@ -583,6 +689,36 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
               ),
             ),
           ],
+        ),
+      ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModePillOption({
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+    required double scale,
+    required _TasbeehStyle style,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: EdgeInsets.symmetric(horizontal: 10 * scale, vertical: 4 * scale),
+        decoration: BoxDecoration(
+          color: isSelected ? style.ringFill : Colors.transparent,
+          borderRadius: BorderRadius.circular(14 * scale),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 10.5 * scale,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+            color: isSelected ? style.badgeText : style.textColor,
+          ),
         ),
       ),
     );

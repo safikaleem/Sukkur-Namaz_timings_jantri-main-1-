@@ -64,6 +64,12 @@ class PrayerKeepAliveService : Service() {
         private const val KEY_STALE_TITLE = "stale_title"
         private const val KEY_STALE_BODY = "stale_body"
 
+        @Volatile
+        private var cachedTimelineRaw: String? = null
+
+        @Volatile
+        private var cachedTimelineSegments: List<Segment> = emptyList()
+
         fun isEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
 
@@ -175,7 +181,10 @@ class PrayerKeepAliveService : Service() {
         private fun loadTimelineStatic(context: Context): List<Segment> {
             val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(KEY_TIMELINE, null) ?: return emptyList()
-            return try {
+            if (raw == cachedTimelineRaw) {
+                return cachedTimelineSegments
+            }
+            val parsed = try {
                 val arr = JSONArray(raw)
                 (0 until arr.length()).map { i ->
                     val o = arr.getJSONObject(i)
@@ -192,6 +201,9 @@ class PrayerKeepAliveService : Service() {
                 Log.w(TAG, "Bad timeline: $e")
                 emptyList()
             }
+            cachedTimelineRaw = raw
+            cachedTimelineSegments = parsed
+            return parsed
         }
 
         private fun currentSegmentStatic(context: Context): Segment? {
@@ -387,10 +399,15 @@ class PrayerKeepAliveService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        // Re-verify and arm all upcoming prayer alarms right as the user swipes the app from Recents
-        PrayerAlarmGuardian.purgeStaleAndPromoteUpcoming(applicationContext, forceReschedule = true)
+        val appContext = applicationContext
+        // Offload heavy @Synchronized alarm promotion off the Main Thread so swiping from
+        // Recents never triggers an ANR; the 2s ACTION_KEEPALIVE_TICK below guarantees
+        // BootReceiver also promotes upcoming alarms via goAsync() if the OS kills us early.
+        CoroutineScope(Dispatchers.IO).launch {
+            PrayerAlarmGuardian.purgeStaleAndPromoteUpcoming(appContext, forceReschedule = true)
+        }
         if (isEnabled(this)) {
-            refreshNotificationStatic(applicationContext)
+            refreshNotificationStatic(appContext)
             try {
                 // Schedule a broadcast tick (NOT PendingIntent.getService, which throws
                 // BackgroundServiceStartNotAllowedException on Android 8+) 2 seconds after swipe-away.

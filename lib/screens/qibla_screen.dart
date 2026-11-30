@@ -116,7 +116,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
           timeLimit: Duration(seconds: 15),
         ),
       );
-      if (!mounted) return;
+      if (!mounted || !widget.isActive) return;
       setState(() {
         _userLat = pos.latitude;
         _userLon = pos.longitude;
@@ -126,8 +126,9 @@ class _QiblaScreenState extends State<QiblaScreen> {
 
       // Does this device have the magnetometer needed for a live compass?
       final hasSensor = await FlutterQiblah.androidDeviceSensorSupport();
+      if (!mounted || !widget.isActive) return;
       if (hasSensor == false) {
-        if (mounted) setState(() => _noSensor = true);
+        setState(() => _noSensor = true);
         return;
       }
       _startQiblaStream();
@@ -140,15 +141,18 @@ class _QiblaScreenState extends State<QiblaScreen> {
 
   // ── Live Qibla stream (flutter_qiblah) ────────────────────────
   void _startQiblaStream() {
+    _qiblaSub?.cancel();
     _qiblaSub = FlutterQiblah.qiblahStream.listen(
       (QiblahDirection q) {
-        if (!mounted) return;
+        if (!mounted || !widget.isActive) return;
         final raw = q.direction;
         if (_heading == null) {
           _unwrapped = raw;
         } else {
           // Shortest-path unwrapping to avoid spin at 0°/360° boundary
           double diff = (raw - (_unwrapped % 360) + 540) % 360 - 180;
+          // Ignore sub-0.35° sensor jitter to avoid 50-100Hz full-tree rebuilds
+          if (diff.abs() < 0.35) return;
           _unwrapped += diff;
         }
         setState(() {

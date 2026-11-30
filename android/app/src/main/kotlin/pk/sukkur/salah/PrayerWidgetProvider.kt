@@ -16,6 +16,9 @@ import android.graphics.Typeface
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import pk.sukkur.salah.R
 import org.json.JSONObject
 import java.io.InputStreamReader
@@ -25,6 +28,30 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_TICK = "pk.sukkur.salah.ACTION_TICK"
+
+        @Volatile
+        private var cachedTimingsJsonText: String? = null
+
+        @Volatile
+        private var cachedDialBitmap: Bitmap? = null
+
+        @Volatile
+        private var cachedDialDensity: Float = -1f
+
+        private fun getBundledTimingsJson(context: Context): String? {
+            cachedTimingsJsonText?.let { return it }
+            return try {
+                val text = context.assets.open("flutter_assets/assets/data/timings.json").use { stream ->
+                    InputStreamReader(stream, Charsets.UTF_8).use { reader ->
+                        reader.readText()
+                    }
+                }
+                cachedTimingsJsonText = text
+                text
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 
     protected open fun buildViews(context: Context, data: PrayerData, isNight: Boolean, language: String): RemoteViews =
@@ -32,8 +59,28 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         try {
-            super.onReceive(context, intent)
             val action = intent.action
+            val appContext = context.applicationContext ?: context
+            if (action == AppWidgetManager.ACTION_APPWIDGET_UPDATE) {
+                val appWidgetIds = intent.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS)
+                if (appWidgetIds != null && appWidgetIds.isNotEmpty()) {
+                    val pendingResult = goAsync()
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            val appWidgetManager = AppWidgetManager.getInstance(appContext)
+                            onUpdate(appContext, appWidgetManager, appWidgetIds)
+                        } catch (e: Exception) {
+                            android.util.Log.e("PrayerWidget", "Error in async APPWIDGET_UPDATE: $e")
+                        } finally {
+                            try {
+                                pendingResult.finish()
+                            } catch (_: Exception) {}
+                        }
+                    }
+                    return
+                }
+            }
+
             if (action == Intent.ACTION_DATE_CHANGED ||
                 action == Intent.ACTION_TIMEZONE_CHANGED ||
                 action == Intent.ACTION_USER_PRESENT ||
@@ -41,12 +88,27 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
                 action == "android.intent.action.TIME_SET" ||
                 action == ACTION_TICK
             ) {
-                val appWidgetManager = AppWidgetManager.getInstance(context)
-                val thisAppWidget = ComponentName(context.packageName, javaClass.name)
-                val appWidgetIds = appWidgetManager.getAppWidgetIds(thisAppWidget)
-                if (appWidgetIds.isEmpty()) return
-                onUpdate(context, appWidgetManager, appWidgetIds)
+                val pendingResult = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val appWidgetManager = AppWidgetManager.getInstance(appContext)
+                        val thisAppWidget = ComponentName(appContext.packageName, javaClass.name)
+                        val appWidgetIds = appWidgetManager.getAppWidgetIds(thisAppWidget)
+                        if (appWidgetIds.isNotEmpty()) {
+                            onUpdate(appContext, appWidgetManager, appWidgetIds)
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.e("PrayerWidget", "Error in async onReceive ($action): $e")
+                    } finally {
+                        try {
+                            pendingResult.finish()
+                        } catch (_: Exception) {}
+                    }
+                }
+                return
             }
+
+            super.onReceive(context, intent)
         } catch (e: Exception) {
             android.util.Log.e("PrayerWidget", "FATAL CRASH in onReceive: $e")
         }
@@ -239,7 +301,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             }
 
             if (jsonText.isNullOrEmpty() && !isWorldMode) {
-                jsonText = java.io.InputStreamReader(context.assets.open("flutter_assets/assets/data/timings.json")).readText()
+                jsonText = getBundledTimingsJson(context)
             }
             
             var d: JSONObject? = null
@@ -361,18 +423,20 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
             if (d == null) {
                 try {
-                    val fallbackJsonText = java.io.InputStreamReader(context.assets.open("flutter_assets/assets/data/timings.json")).readText()
-                    val fallbackJson = JSONObject(fallbackJsonText)
-                    val monthsObj = fallbackJson.optJSONObject("months")
-                    val monthObj = monthsObj?.optJSONObject(month.toString())
-                    val days = monthObj?.optJSONArray("days")
-                    if (days != null) {
-                        for (i in 0 until days.length()) {
-                            val candidate = days.getJSONObject(i)
-                            if (candidate.getInt("day") == day) { d = candidate; break }
+                    val fallbackJsonText = getBundledTimingsJson(context) ?: ""
+                    if (fallbackJsonText.isNotEmpty()) {
+                        val fallbackJson = JSONObject(fallbackJsonText)
+                        val monthsObj = fallbackJson.optJSONObject("months")
+                        val monthObj = monthsObj?.optJSONObject(month.toString())
+                        val days = monthObj?.optJSONArray("days")
+                        if (days != null) {
+                            for (i in 0 until days.length()) {
+                                val candidate = days.getJSONObject(i)
+                                if (candidate.getInt("day") == day) { d = candidate; break }
+                            }
                         }
+                        src24 = false
                     }
-                    src24 = false
                 } catch (_: Exception) {}
             }
 
@@ -1812,7 +1876,12 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
     }
 
     private fun getClockDialBitmap(context: Context): Bitmap {
-        val size = (110 * context.resources.displayMetrics.density).toInt()
+        val density = context.resources.displayMetrics.density
+        val existing = cachedDialBitmap
+        if (existing != null && !existing.isRecycled && cachedDialDensity == density) {
+            return existing
+        }
+        val size = (110 * density).toInt()
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -1865,6 +1934,8 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             canvas.drawText(numStr, textX, textY, textPaint)
         }
 
+        cachedDialBitmap = bitmap
+        cachedDialDensity = density
         return bitmap
     }
 

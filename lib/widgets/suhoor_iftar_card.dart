@@ -9,31 +9,70 @@ import '../models/namaz_timing.dart';
 
 class SuhoorIftarCard extends StatefulWidget {
   final VoidCallback onDismiss;
+  final bool isActive;
 
   const SuhoorIftarCard({
     super.key,
     required this.onDismiss,
+    this.isActive = true,
   });
 
   @override
   State<SuhoorIftarCard> createState() => _SuhoorIftarCardState();
 }
 
-class _SuhoorIftarCardState extends State<SuhoorIftarCard> {
+class _SuhoorIftarCardState extends State<SuhoorIftarCard> with WidgetsBindingObserver {
   Timer? _timer;
   bool _isMuted = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.isActive) {
+      _startTimer();
+    }
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (mounted && widget.isActive) setState(() {});
     });
+  }
+
+  void _stopTimer() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  @override
+  void didUpdateWidget(covariant SuhoorIftarCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !oldWidget.isActive) {
+      _startTimer();
+    } else if (!widget.isActive && oldWidget.isActive) {
+      _stopTimer();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (widget.isActive && mounted) {
+        setState(() {});
+        _startTimer();
+      }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _stopTimer();
+    }
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _stopTimer();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 

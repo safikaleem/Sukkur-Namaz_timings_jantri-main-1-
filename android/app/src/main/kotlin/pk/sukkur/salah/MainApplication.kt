@@ -9,10 +9,15 @@ import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
+import java.util.concurrent.Executors
 
 class MainApplication : Application() {
     private val mainHandler = Handler(Looper.getMainLooper())
+    // Single-threaded background dispatcher so legacy alarm disarms during a 140-alarm
+    // batch never block the Main Thread and always execute in strict FIFO order.
+    private val disarmDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     // Strong references to SharedPreferences instances AND listeners so Android's
     // WeakHashMap inside SharedPreferencesImpl never garbage-collects our listeners.
     private var scheduledPrefs: SharedPreferences? = null
@@ -83,10 +88,12 @@ class MainApplication : Application() {
                     if (key == "scheduled_notifications" && !PrayerAlarmGuardian.isReceiverDispatching) {
                         val current = sp.getString("scheduled_notifications", null)
                         if (current != PrayerAlarmGuardian.lastGuardianJson) {
-                            // Immediately disarm the raw ScheduledNotificationReceiver alarm just
-                            // created by flutter_local_notifications so AlarmManager never spikes
-                            // to 140+ simultaneous kernel alarms during a batch loop.
-                            PrayerAlarmGuardian.disarmLatestLegacyAlarmFromJson(applicationContext, current)
+                            // Immediately disarm the raw ScheduledNotificationReceiver alarm off the
+                            // Main Thread so 140+ sequential batch writes never stall UI IPC.
+                            val snapshot = current
+                            CoroutineScope(disarmDispatcher).launch {
+                                PrayerAlarmGuardian.disarmLatestLegacyAlarmFromJson(applicationContext, snapshot)
+                            }
                             mainHandler.removeCallbacks(syncRunnable)
                             mainHandler.postDelayed(syncRunnable, 900L)
                         }

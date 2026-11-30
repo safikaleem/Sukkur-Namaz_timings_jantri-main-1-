@@ -16,7 +16,14 @@ class AutoSilentReceiver : BroadcastReceiver() {
 
             Log.d("AutoSilentReceiver", "onReceive action=$action type=$type mode=$silentMode")
 
-            val prefs = context.getSharedPreferences("auto_silent_prefs", Context.MODE_PRIVATE)
+            val storageCtx = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&
+                !PrayerAlarmGuardian.isUserUnlocked(context)
+            ) {
+                context.applicationContext.createDeviceProtectedStorageContext()
+            } else {
+                context
+            }
+            val prefs = storageCtx.getSharedPreferences("auto_silent_prefs", Context.MODE_PRIVATE)
 
             if (type == "start") {
                 val currentMode = audioManager.ringerMode

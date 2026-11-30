@@ -488,62 +488,62 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
         return {
           'prefix': 'نوٹ:',
           'body':
-              'مسجد کی جانب سے جماعت کے اوقات کی بروقت اطلاع موصول نہ ہونے کی صورت میں درج شدہ اوقات اور اصل اوقاتِ جماعت میں فرق ہو سکتا ہے۔ جماعت کے اوقات کی تبدیلی کی صورت میں اس کے اطلاق کی تاریخ درج کی جاتی ہے۔ (تازہ ترین باجماعت اوقات دیکھنے کے لیے انٹرنیٹ کنکشن کا فعال ہونا ضروری ہے۔)',
+              'مسجد کی جانب سے جماعت کے اوقات میں بروقت تبدیلی نہ کرنے کی صورت میں درج شدہ اوقات اور اصل اوقاتِ جماعت میں فرق ہو سکتا ہے۔ جماعت کے اوقات کی تبدیلی کی صورت میں اس کے اطلاق کی تاریخ درج کی جاتی ہے۔ (تازہ ترین باجماعت اوقات دیکھنے کے لیے انٹرنیٹ کنکشن کا فعال ہونا ضروری ہے۔)',
         };
       case 'sindhi':
         return {
           'prefix': 'نوٽ:',
           'body':
-              'مسجد طرفان جماعت جي وقتن جي بروقت اطلاع نه ملڻ جي صورت ۾ لکيل وقتن ۽ اصل جماعت جي وقتن ۾ فرق ٿي سگهي ٿو. جماعت جي وقتن جي تبديليءَ جي صورت ۾ ان جي لاڳو ٿيڻ جي تاريخ لکي ويندي آهي. (تازو ترين باجماعت وقت ڏسڻ لاءِ انٽرنيٽ ڪنيڪشن جو فعال هجڻ ضروري آهي.)',
+              'مسجد طرفان جماعت جي وقتن ۾ بروقت تبديلي نه ڪرڻ جي صورت ۾ لکيل وقتن ۽ اصل جماعت جي وقتن ۾ فرق ٿي سگهي ٿو. جماعت جي وقتن جي تبديليءَ جي صورت ۾ ان جي لاڳو ٿيڻ جي تاريخ لکي ويندي آهي. (تازو ترين باجماعت وقت ڏسڻ لاءِ انٽرنيٽ ڪنيڪشن جو فعال هجڻ ضروري آهي.)',
         };
       case 'arabic':
         return {
           'prefix': 'ملاحظة:',
           'body':
-              'في حال عدم استلام تحديثات في الوقت المناسب من المسجد بشأن أوقات صلاة الجماعة، قد تختلف الأوقات المنشورة عن أوقات الجماعة الفعلية. وكلما تغير جدول الجماعة، سيتم تحديد تاريخ سريان التغيير. (يرجى التأكد من اتصالك بالإنترنت لعرض أحدث مواقيت صلاة الجماعة المحدثة.)',
+              'في حال عدم قيام المسجد بتعديل أوقات صلاة الجماعة في الوقت المناسب، قد تختلف الأوقات المنشورة عن أوقات الجماعة الفعلية. وكلما تغير جدول الجماعة، سيتم تحديد تاريخ سريان التغيير. (يرجى التأكد من اتصالك بالإنترنت لعرض أحدث مواقيت صلاة الجماعة المحدثة.)',
         };
       case 'indonesian':
         return {
           'prefix': 'Catatan:',
           'body':
-              'Jika pembaruan tepat waktu mengenai waktu salat berjamaah tidak diterima dari Masjid, waktu yang dipublikasikan mungkin berbeda dari waktu salat berjamaah sebenarnya. Setiap kali jadwal salat berjamaah diubah, tanggal berlakunya perubahan akan dicantumkan. (Pastikan koneksi internet Anda aktif untuk melihat waktu salat berjamaah terbaru.)',
+              'Jika pihak Masjid tidak memperbarui waktu salat berjamaah tepat waktu, waktu yang dipublikasikan mungkin berbeda dari waktu salat berjamaah sebenarnya. Setiap kali jadwal salat berjamaah diubah, tanggal berlakunya perubahan akan dicantumkan. (Pastikan koneksi internet Anda aktif untuk melihat waktu salat berjamaah terbaru.)',
         };
       case 'french':
         return {
           'prefix': 'Remarque :',
           'body':
-              'Si des mises à jour opportunes concernant les horaires de prière en Jama\'at ne sont pas reçues de la mosquée, les horaires publiés peuvent différer des horaires réels de la Jama\'at. Chaque fois que l\'horaire de la Jama\'at est modifié, la date d\'effet du changement sera indiquée. (Veuillez vous assurer que votre connexion Internet est active pour voir les derniers horaires de Jama\'at mis à jour.)',
+              'Si la mosquée ne met pas à jour les horaires de prière en Jama\'at à temps, les horaires publiés peuvent différer des horaires réels de la Jama\'at. Chaque fois que l\'horaire de la Jama\'at est modifié, la date d\'effet du changement sera indiquée. (Veuillez vous assurer que votre connexion Internet est active pour voir les derniers horaires de Jama\'at mis à jour.)',
         };
       case 'hindi':
         return {
           'prefix': 'नोट:',
           'body':
-              'यदि मस्जिद से जमात की नमाज़ के समय के बारे में समय पर अपडेट प्राप्त नहीं होते हैं, तो प्रकाशित समय वास्तविक जमात के समय से भिन्न हो सकता है। जब भी जमात के समय में बदलाव होगा, बदलाव के प्रभावी होने की तारीख दर्शाई जाएगी। (नवीनतम अपडेट किए गए जमात समय देखने के लिए कृपया सुनिश्चित करें कि आपका इंटरनेट कनेक्शन सक्रिय है।)',
+              'यदि मस्जिद की ओर से जमात के समय में समय पर बदलाव नहीं किया जाता है, तो प्रकाशित समय वास्तविक जमात के समय से भिन्न हो सकता है। जब भी जमात के समय में बदलाव होगा, बदलाव के प्रभावी होने की तारीख दर्शाई जाएगी। (नवीनतम अपडेट किए गए जमात समय देखने के लिए कृपया सुनिश्चित करें कि आपका इंटरनेट कनेक्शन सक्रिय है।)',
         };
       case 'persian':
         return {
           'prefix': 'یادداشت:',
           'body':
-              'در صورتی که به‌روزرسانی‌های به‌موقع در مورد اوقات نماز جماعت از سوی مسجد دریافت نشود، ممکن است اوقات اعلام‌شده با اوقات واقعی جماعت متفاوت باشد. هر زمان که برنامه جماعت تغییر کند، تاریخ اعمال تغییر مشخص خواهد شد. (لطفاً برای مشاهده آخرین اوقات به‌روزشده جماعت، از فعال بودن اتصال اینترنت خود اطمینان حاصل کنید.)',
+              'در صورتی که مسجد اوقات نماز جماعت را به‌موقع تغییر ندهد، ممکن است اوقات اعلام‌شده با اوقات واقعی جماعت متفاوت باشد. هر زمان که برنامه جماعت تغییر کند، تاریخ اعمال تغییر مشخص خواهد شد. (لطفاً برای مشاهده آخرین اوقات به‌روزشده جماعت، از فعال بودن اتصال اینترنت خود اطمینان حاصل کنید.)',
         };
       case 'turkish':
         return {
           'prefix': 'Not:',
           'body':
-              'Mescitten cemaatle namaz vakitlerine ilişkin zamanında güncelleme alınmaması durumunda, yayınlanan vakitler gerçek cemaat vakitlerinden farklı olabilir. Cemaat programı her değiştiğinde, değişikliğin geçerlilik tarihi belirtilecektir. (En güncel cemaat vakitlerini görebilmek için lütfen internet bağlantınızın aktif olduğundan emin olun.)',
+              'Mescid tarafından cemaatle namaz vakitlerinde zamanında değişiklik yapılmaması durumunda, yayınlanan vakitler gerçek cemaat vakitlerinden farklı olabilir. Cemaat programı her değiştiğinde, değişikliğin geçerlilik tarihi belirtilecektir. (En güncel cemaat vakitlerini görebilmek için lütfen internet bağlantınızın aktif olduğundan emin olun.)',
         };
       case 'bengali':
         return {
           'prefix': 'নোট:',
           'body':
-              'মসজিদ থেকে জামাতের নামাজের সময় সম্পর্কিত সময়োপযোগী আপডেট না পাওয়া গেলে, প্রকাশিত সময়সূচী প্রকৃত জামাতের সময় থেকে ভিন্ন হতে পারে। যখনই জামাতের সময়সূচী পরিবর্তিত হবে, পরিবর্তনের কার্যকরের তারিখ নির্দেশ করা হবে। (সর্বশেষ আপডেট করা জামাতের সময় দেখতে আপনার ইন্টারনেট সংযোগ চালু আছে তা নিশ্চিত করুন।)',
+              'মসজিদের পক্ষ থেকে জামাতের নামাজের সময় সময়মতো পরিবর্তন না করা হলে, প্রকাশিত সময়সূচী প্রকৃত জামাতের সময় থেকে ভিন্ন হতে পারে। যখনই জামাতের সময়সূচী পরিবর্তিত হবে, পরিবর্তনের কার্যকরের তারিখ নির্দেশ করা হবে। (সর্বশেষ আপডেট করা জামাতের সময় দেখতে আপনার ইন্টারনেট সংযোগ চালু আছে তা নিশ্চিত করুন।)',
         };
       case 'english':
       default:
         return {
           'prefix': 'Note:',
           'body':
-              'If timely updates regarding Jama\'at prayer times are not received from the Masjid, the published timings may differ from the actual Jama\'at times. Whenever the Jama\'at schedule is changed, the effective date of the change will be indicated. (Please ensure your internet connection is active to view the latest updated Jama\'at times.)',
+              'If the Masjid does not update its Jama\'at timings promptly, the published timings may differ from the actual Jama\'at times. Whenever the Jama\'at schedule is changed, the effective date of the change will be indicated. (Please ensure your internet connection is active to view the latest updated Jama\'at times.)',
         };
     }
   }

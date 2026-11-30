@@ -12,9 +12,8 @@ import '../screens/about_screen.dart';
 import '../screens/notification_health_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/world_prayers_screen.dart';
-import '../screens/hijri_calendar_screen.dart';
+import '../screens/islamic_tools_screen.dart';
 import '../screens/hidayat_screen.dart';
-import '../screens/mosque_finder_screen.dart';
 import '../screens/developer_dashboard_screen.dart';
 import '../services/jamaat_times_service.dart';
 import '../services/update_service.dart';
@@ -107,34 +106,18 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
                     },
                   ),
                   _DrawerItem(
-                    icon: Icons.calendar_month_rounded,
+                    icon: Icons.handyman_rounded,
                     label: settings.translate(
-                      'Islamic Hijri Calendar',
-                      'اسلامی ہجری تقویم و ایام',
-                      'اسلامي هجري تقويم ۽ ڏينهن',
-                      'التقويم والأحداث الهجرية',
+                      'Islamic Tools',
+                      'اسلامی ٹولز',
+                      'اسلامي اوزار',
+                      'الأدوات الإسلامية',
                     ),
                     onTap: () {
                       Navigator.pop(context);
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const HijriCalendarScreen()),
-                      );
-                    },
-                  ),
-                  _DrawerItem(
-                    icon: Icons.mosque_rounded,
-                    label: settings.translate(
-                      'Nearby Masjid Finder',
-                      'قریب ترین مساجد',
-                      'ويجهيون مسجدون',
-                      'مساجد قريبة',
-                    ),
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const MosqueFinderScreen()),
+                        MaterialPageRoute(builder: (_) => const IslamicToolsScreen()),
                       );
                     },
                   ),
@@ -271,7 +254,7 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
                   // ── Current Version ───────────────────────────
                   _DrawerItem(
                     icon: Icons.new_releases_rounded,
-                    label: '${settings.translate('Current version', 'موجودہ ورژن', 'موجوده ورجن', 'الإصدار الحالي')} ${_version.isNotEmpty ? _version : '1.5.6'}',
+                    label: '${settings.translate('Current version', 'موجودہ ورژن', 'موجوده ورجن', 'الإصدار الحالي')} ${_version.isNotEmpty ? _version : '1.5.7'}',
                     onTap: () => _handleVersionTap(context),
                     onLongPress: () => _showDeveloperLoginDialog(context),
                   ),
@@ -512,7 +495,7 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
   void _showWhatsNewDialog(BuildContext context) {
     final settings = Provider.of<SettingsProvider>(context, listen: false);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final versionStr = _version.isNotEmpty ? _version : '1.5.6';
+    final versionStr = _version.isNotEmpty ? _version : '1.5.7';
 
     showDialog(
       context: context,
@@ -648,6 +631,38 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
                     }),
                     icon: Icons.bolt_rounded,
                     iconColor: AppTheme.accent,
+                  ),
+                  const SizedBox(height: 12),
+                  // ── Nature Mode in Tasbeeh (All 10 Languages) ─────────────
+                  _buildNewFeatureItem(
+                    context,
+                    settings,
+                    _getLocalizedText(settings, {
+                      'english': '🌿 Nature Mode in Tasbeeh',
+                      'urdu': '🌿 تسبیح میں نیچر (قدرتی منظر) موڈ',
+                      'sindhi': '🌿 تسبيح ۾ نيچر (قدرتي منظر) موڊ',
+                      'arabic': '🌿 وضع الطبيعة في المسبحة',
+                      'bengali': '🌿 তাসবীহে নেচার (প্রকৃতি) মোড',
+                      'hindi': '🌿 तस्बीह में नेचर (प्रकृति) मोड',
+                      'turkish': '🌿 Zikirmatikte Doğa Modu',
+                      'indonesian': '🌿 Mode Alam di Tasbih',
+                      'french': '🌿 Mode Nature dans le Tasbeeh',
+                      'persian': '🌿 حالت طبیعت در تسبیح',
+                    }),
+                    _getLocalizedText(settings, {
+                      'english': 'Added a serene Nature Mode to the Digital Tasbeeh that progressively transforms the scene from desert to rain, rivers, and blooming gardens as you count.',
+                      'urdu': 'ڈیجیٹل تسبیح میں خوبصورت نیچر موڈ شامل کر دیا گیا ہے، جو آپ کے ذکر کے ساتھ صحرا کو بارش، ندیوں اور کھلتے باغات میں تبدیل کرتا جاتا ہے۔',
+                      'sindhi': 'ڊيجيٽل تسبيح ۾ سهڻو نيچر موڊ شامل ڪيو ويو آهي، جيڪو اوهان جي ذڪر سان صحرا کي برسات، ندين ۽ ٽڙندڙ باغن ۾ تبديل ڪندو وڃي ٿو.',
+                      'arabic': 'تمت إضافة وضع الطبيعة الهادئ في المسبحة الإلكترونية، حيث يتحول المشهد تدريجياً مع التسبيح من صحراء إلى مطر وأنهار وحدائق مزهرة.',
+                      'bengali': 'ডিজিটাল তাসবীহে মনোরম নেচার মোড যুক্ত করা হয়েছে, যা আপনার জিকিরের সাথে সাথে মরুভূমিকে বৃষ্টি, নদী ও ফুলের বাগানে রূপান্তরিত করে।',
+                      'hindi': 'डिजिटल तस्बीह में शांत नेचर मोड जोड़ा गया है, जो आपकी गिनती के साथ दृश्य को रेगिस्तान से बारिश, नदियों और खिलते बगीचों में बदल देता है।',
+                      'turkish': 'Dijital Zikirmatiğe, zikir çektikçe sahneyi çölden yağmura, nehirlere ve çiçek açan bahçelere dönüştüren huzurlu Doğa Modu eklendi.',
+                      'indonesian': 'Menambahkan Mode Alam yang menenangkan pada Tasbih Digital yang perlahan mengubah pemandangan dari gurun menjadi hujan, sungai, dan taman berbunga saat Anda berzikir.',
+                      'french': 'Ajout d\'un mode Nature apaisant au Tasbeeh numérique qui transforme progressivement le décor du désert en pluie, rivières et jardins fleuris au fil de vos invocations.',
+                      'persian': 'حالت آرامش‌بخش طبیعت به تسبیح دیجیتال اضافه شد که با پیشرفت ذکر شما، منظره را به‌تدریج از کویر به باران، رودخانه و باغ‌های شکوفا تبدیل می‌کند.',
+                    }),
+                    icon: Icons.eco_rounded,
+                    iconColor: const Color(0xFF2E7D32),
                   ),
                 ],
               ),

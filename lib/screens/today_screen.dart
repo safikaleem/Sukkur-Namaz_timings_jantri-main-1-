@@ -341,6 +341,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
             if (isTodaySelected && !_isSuhoorIftarDismissed &&
                 (HijriConverter.convertDate(_selectedDate.add(Duration(days: settings.hijriAdjustment))).hMonth == 9)) ...[
               SuhoorIftarCard(
+                isActive: widget.isActive,
                 onDismiss: () {
                   setState(() {
                     _isSuhoorIftarDismissed = true;

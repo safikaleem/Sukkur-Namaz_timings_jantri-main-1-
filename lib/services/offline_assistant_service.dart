@@ -220,6 +220,10 @@ class OfflineAssistantService {
 
     final date = customDate ?? DateTime.now();
 
+    // ── GREETINGS (Salam / Hello in 10 languages) ──────────────────────────────
+    final greetingResult = _checkGreetings(query, settings);
+    if (greetingResult != null) return greetingResult;
+
     // ── WRONG / INCORRECT TIMING REPORT (-> contact developer) ─────────────────
     final wrongTimingResult = _checkWrongTimingReport(query, settings);
     if (wrongTimingResult != null) return wrongTimingResult;
@@ -1874,13 +1878,95 @@ class OfflineAssistantService {
       );
     }
 
-    // 14. Digital Tasbeeh Counter (Question-specific for 33, 100, 500, 1000, None)
+    // 14. Digital Tasbeeh Counter (Question-specific for 33, 100, 500, 1000, None, Nature, Simple)
     if (hasAny(['tasbeeh', 'tasbih', 'tasbh', 'تسبیح', 'التسبيح', 'counter', 'cntr', 'dhikr', 'zikr', 'azkar', 'wird', 'ذکر', 'tesbih', 'zikir'])) {
+      final isNatureOrSimple = hasAny(['nature', 'simple', 'نیچر', 'سادہ', 'طبیعت', 'طبيعة', 'بسيط', 'doğa', 'basit', 'alam', 'sederhana', 'प्रकृति', 'सरल', 'প্রকৃতি', 'সহজ']);
       final is33 = RegExp(r'\b33\b').hasMatch(q) || q.contains('۳۳');
       final is1000 = RegExp(r'\b1000\b').hasMatch(q) || q.contains('۱۰۰۰');
       final is500 = RegExp(r'\b500\b').hasMatch(q) || q.contains('۵۰۰');
       final is100 = !is1000 && (RegExp(r'\b100\b').hasMatch(q) || q.contains('۱۰۰'));
       final isNone = q.contains('none') || q.contains('unlimited') || q.contains('free');
+
+      if (isNatureOrSimple) {
+        return AssistantResult(
+          type: AssistantResultType.appNavigation,
+          title: _l10n(settings,
+            en: 'Tasbeeh Modes: Simple & Nature',
+            ur: 'تسبیح موڈز: سادہ اور قدرتی (نیچر)',
+            sd: 'تسبیح جا طريقا: سادو ۽ قدرتي',
+            ar: 'أوضاع التسبيح: البسيط والطبيعة',
+            bn: 'তাসবীহ মোড: সহজ ও প্রকৃতি',
+            id: 'Mode Tasbih: Sederhana & Alam',
+            tr: 'Tesbih Modları: Basit ve Doğa',
+            fr: 'Modes Tasbeeh : Simple et Nature',
+            hi: 'तस्बीह मोड: सरल और प्रकृति',
+            fa: 'حالت‌های تسبیح: ساده و طبیعت',
+          ),
+          subtitle: _l10n(settings,
+            en: 'Switch between classic dial and progressive nature journey.',
+            ur: 'کلاسک ڈیجیٹل ڈائل اور خوبصورت قدرتی مناظر کے درمیان تبدیلی۔',
+            sd: 'ڪلاسيڪل ڊائل ۽ خوبصورت قدرتي نظارن ۾ تبديلي.',
+            ar: 'التبديل بين القرص الكلاسيكي ورحلة الطبيعة المتحركة.',
+            bn: 'ক্লাসিক ডায়াল এবং প্রাকৃতিক রূপান্তরের মধ্যে পরিবর্তন করুন।',
+            id: 'Beralih antara dial klasik dan perjalanan visual alam.',
+            tr: 'Klasik kadran ve aşamalı doğa teması arasında geçiş yapın.',
+            fr: 'Basculez entre le cadran classique et le paysage naturel progressif.',
+            hi: 'क्लासिक डायल और प्रकृति दृश्य के बीच बदलें।',
+            fa: 'تغییر بین صفحه شمارنده کلاسیک و منظره متحرک طبیعت.',
+          ),
+          conversationalReply: _l10n(settings,
+            en: 'In the Tasbeeh screen, you can switch between two display styles using the "Simple | Nature" toggle above the bottom bar:\n\n'
+                '1. Simple Mode:\n'
+                'The classic clean circular digital counter with 7-segment numbers.\n\n'
+                '2. Nature Mode:\n'
+                'A visual landscape that transforms step-by-step as you recite dhikr:\n'
+                '• 0-25% (Rain): Desert ground where each tap drops water into the pond with ripples.\n'
+                '• 25-50% (Rivers): Streams flow and hills turn lush green.\n'
+                '• 50-75% (Gardens): Trees sprout full canopies, flowers bloom, and butterflies appear.\n'
+                '• 75-100% (Blessings): Blooming nature with peaceful sunbeams.\n\n'
+                'Supported on 33, 100, 500, 1000 targets, and on "None" with a repeating 500-step cycle.',
+            ur: 'تسبیح اسکرین میں آپ نیچے "Simple | Nature" بٹن کے ذریعے دو انداز منتخب کر سکتے ہیں:\n\n'
+                '1. سادہ موڈ (Simple):\n'
+                'کلاسک ڈیجیٹل سرکلر ڈائل جس میں 7-سیگمنٹ ہندسوں پر تسبیح کے دانے شمار ہوتے ہیں۔\n\n'
+                '2. قدرتی موڈ (Nature):\n'
+                'جیسے جیسے آپ تسبیح پڑھتے ہیں، منظر خوبصورت انداز میں بدلتا ہے:\n'
+                '• 0-25% (Rain): صحرائی زمین جس میں ہر ٹیپ پر تالاب میں پانی کا قطرہ اور لہریں بنتی ہیں۔\n'
+                '• 25-50% (Rivers): ندیاں بہتی ہیں اور پہاڑیاں سرسبز ہو جاتی ہیں۔\n'
+                '• 50-75% (Gardens): درخت سرسبز ہو جاتے ہیں، پھول کھلتے ہیں اور تتلیاں اڑتی ہیں۔\n'
+                '• 75-100% (Blessings): مکمل بہار اور سورج کی نرم کرنیں۔\n\n'
+                'یہ موڈ 33، 100، 500، 1000 پر، اور "None" (لا محدود) پر 500 کے تسلسل کے ساتھ کام کرتا ہے۔',
+            sd: 'تسبیح ۾ اوهان "سادو | قدرتي" بٽڻ سان ٻه انداز چونڊي سگهو ٿا:\n'
+                '1. سادو موڊ (Simple): ڪلاسيڪل سرڪلر ڊيجيٽل ڪائونٽر.\n'
+                '2. قدرتي موڊ (Nature): ذڪر سان گڏ زمين، برسات، درياءَ ۽ باغ جا خوبصورت منظر مٽجن ٿا.',
+            ar: 'في شاشة التسبيح، يمكنك التبديل بين وضعي "بسيط | طبيعة":\n'
+                '1. الوضع البسيط: القرص الرقمي الدائري الكلاسيكي.\n'
+                '2. وضع الطبيعة: مشهد طبيعي يتحول تدريجياً مع التسبيح (المطر، الأنهار، الحدائق، البركات) مع قطرات ماء عند كل لمسة.\n'
+                'يعمل مع 33، 100، 500، 1000، وبلا حدود بدورة 500 تسبيحة.',
+            bn: 'তাসবীহ স্ক্রিনে "Simple | Nature" দিয়ে দুটি মোড বেছে নিতে পারেন:\n'
+                '১. সাধারণ মোড: ক্লাসিক বৃত্তাকার ডিজিটাল কাউন্টার।\n'
+                '২. প্রকৃতি মোড: জিকিরের সাথে সাথে মরুভূমি বৃষ্টি, নদী, বাগান ও ফুলে রূপান্তরিত হয়। ৩৩, ১০০, ৫০০, ১০০০ এবং সীমাহীন ক্ষেত্রে কার্যকর।',
+            id: 'Di layar Tasbih, Anda dapat beralih antara "Sederhana | Alam":\n'
+                '1. Mode Sederhana: Tampilan lingkaran digital klasik.\n'
+                '2. Mode Alam: Pemandangan alam yang berubah bertahap dari hujan, sungai, kebun, hingga penuh berkah seiring bertambahnya zikir.',
+            tr: 'Tesbih ekranında "Basit | Doğa" butonları arasında geçiş yapabilirsiniz:\n'
+                '1. Basit Mod: Klasik dijital daire sayaç.\n'
+                '2. Doğa Modu: Zikir çektikçe yağmur, nehirler, bahçeler ve bereket ile canlanan etkileşimli doğa manzarası.',
+            fr: 'Dans l\'écran Tasbeeh, vous pouvez choisir entre "Simple" et "Nature" :\n'
+                '1. Mode Simple : Le cadran numérique circulaire classique.\n'
+                '2. Mode Nature : Un paysage qui se transforme au fil du dhikr (pluie, rivières, jardins et bénédictions) avec gouttes d\'eau à chaque tapotement.',
+            hi: 'तस्बीह स्क्रीन में आप "Simple | Nature" टॉगल से चुन सकते हैं:\n'
+                '1. सरल मोड: क्लासिक डिजिटल सर्कुलर काउंटर।\n'
+                '2. प्रकृति मोड: ज़िक्र के साथ-साथ दृश्य बारिश, नदी, बाग और फूलों में बदलता जाता है।',
+            fa: 'در صفحه تسبیح می‌توانید بین دو حالت "ساده | طبیعت" انتخاب کنید:\n'
+                '۱. حالت ساده: صفحه شمارنده دایره‌ای دیجیتال کلاسیک.\n'
+                '۲. حالت طبیعت: منظره‌ای زنده که با ذکر گفتن شما از بیابان به باران، رودخانه، باغ و بهار تبدیل می‌شود.',
+          ),
+          badgeText: 'Simple & Nature',
+          actionLabel: _l10n(settings, en: 'Open Tasbeeh', ur: 'تسبیح کھولیں', sd: 'تسبیح کوليو', ar: 'فتح التسبيح'),
+          targetTabIndex: 6,
+          icon: Icons.nature_people_rounded,
+        );
+      }
 
       if (is33) {
         return AssistantResult(
@@ -2827,7 +2913,7 @@ class OfflineAssistantService {
     }
 
     // 20e. Current App Version
-    if (hasAny(['version', 'current version', 'app version', '1.5.6', '1.5.5', '1.5.4', '1.5.3', 'ورژن', 'الإصدار', 'sürüm'])) {
+    if (hasAny(['version', 'current version', 'app version', '1.5.7', '1.5.6', '1.5.5', '1.5.4', '1.5.3', 'ورژن', 'الإصدار', 'sürüm'])) {
       return AssistantResult(
         type: AssistantResultType.appFeatureGuide,
         title: _l10n(settings,
@@ -2843,8 +2929,8 @@ class OfflineAssistantService {
           ar: 'تحقق من رقم الإصدار أسفل القائمة الجانبية.',
         ),
         conversationalReply: _l10n(settings,
-          en: 'You can see your installed Sukkur Salah version (e.g. Current version 1.5.6) at the very bottom of the Side Menu (☰). Tap "Check for Update" just above it to verify you have the latest release.',
-          ur: 'آپ سائیڈ مینو (☰) کے بالکل نیچے اپنا انسٹال شدہ ورژن (مثلاً Current version 1.5.6) دیکھ سکتے ہیں، اور اسی مینو میں "Check for Update" سے نیا ورژن چیک کر سکتے ہیں۔',
+          en: 'You can see your installed Sukkur Salah version (e.g. Current version 1.5.7) at the very bottom of the Side Menu (☰). Tap "Check for Update" just above it to verify you have the latest release.',
+          ur: 'آپ سائیڈ مینو (☰) کے بالکل نیچے اپنا انسٹال شدہ ورژن (مثلاً Current version 1.5.7) دیکھ سکتے ہیں، اور اسی مینو میں "Check for Update" سے نیا ورژن چیک کر سکتے ہیں۔',
           sd: 'سائيڊ مينيو (☰) جي بلڪل هيٺيان اوهان ايپ جو ورجن ڏسي سگهو ٿا.',
           ar: 'يمكنك رؤية رقم إصدار التطبيق الحالي في أسفل القائمة الجانبية (☰).',
         ),
@@ -3170,6 +3256,1681 @@ class OfflineAssistantService {
         ),
         routeName: 'city_search',
         icon: Icons.public_rounded,
+      );
+    }
+
+    // 26. How to Add or Register a New Mosque in the App
+    if (hasAny(['add masjid', 'add mosque', 'register masjid', 'register mosque', 'new masjid', 'new mosque', 'masjid add', 'masjid register', 'masjid shamil', 'masjid darj', 'hamari masjid add', 'apni masjid add', 'masjid kaise add karein', 'masjid kahan add kare', 'masjid list me nahi hai', 'masjid nahi mil rahi add', 'نئی مسجد', 'مسجد شامل', 'مسجد رجسٹر', 'مسجد کا اندراج', 'مسجد داخل', 'ہماری مسجد نہیں ہے', 'نئين مسجد', 'مسجد شامل ڪريو', 'پنهنجي مسجد شامل ڪريو', 'إضافة مسجد', 'تسجيل مسجد', 'إضافة جامع', 'নতুন মসজিদ', 'মসজিদ যুক্ত করুন', 'नई मस्जिद', 'मस्जिद जोड़ें', 'tambah masjid', 'daftarkan masjid', 'yeni cami ekle', 'cami kaydet', 'ajouter une mosquée', 'enregistrer mosquee', 'ثبت مسجد', 'افزودن مسجد'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Add / Register a New Mosque',
+          ur: 'ایپ میں نئی مسجد شامل یا رجسٹر کریں',
+          sd: 'ايپ ۾ نئين مسجد شامل يا رجسٽر ڪريو',
+          ar: 'إضافة أو تسجيل مسجد جديد في التطبيق',
+          bn: 'অ্যাপে নতুন মসজিদ যুক্ত বা নিবন্ধন করুন',
+          id: 'Tambah atau Daftarkan Masjid Baru',
+          tr: 'Uygulamaya Yeni Cami Ekle / Kaydet',
+          fr: 'Ajouter ou Enregistrer une Nouvelle Mosquée',
+          hi: 'ऐप में नई मस्जिद जोड़ें या पंजीकृत करें',
+          fa: 'ثبت و افزودن مسجد جدید در برنامه',
+          roman: 'Nayi Masjid Shamil / Register Karein',
+        ),
+        subtitle: _l10n(settings,
+          en: 'WhatsApp: +923317127861 • mmsafiullah@yahoo.com',
+          ur: 'واٹس ایپ: 00923317127861 • ای میل: mmsafiullah@yahoo.com',
+          sd: 'واٽس ايپ: 00923317127861 • اي ميل: mmsafiullah@yahoo.com',
+          ar: 'واتساب: 00923317127861 • بريد: mmsafiullah@yahoo.com',
+          bn: 'হোয়াটসঅ্যাপ: +923317127861 • ইমেইল: mmsafiullah@yahoo.com',
+          id: 'WhatsApp: +923317127861 • Email: mmsafiullah@yahoo.com',
+          tr: 'WhatsApp: +923317127861 • E-posta: mmsafiullah@yahoo.com',
+          fr: 'WhatsApp : +923317127861 • E-mail : mmsafiullah@yahoo.com',
+          hi: 'व्हाट्सएप: +923317127861 • ईमेल: mmsafiullah@yahoo.com',
+          fa: 'واتساپ: 00923317127861 • ایمیل: mmsafiullah@yahoo.com',
+          roman: 'WhatsApp: +923317127861 • mmsafiullah@yahoo.com',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'To add a new mosque to the app:\n\n'
+              '1. Open the Jama\'at tab and tap the contact button or message the developer directly.\n'
+              '2. Send your mosque name, exact location/address, and initial Jama\'at timings via WhatsApp (+923317127861) or email (mmsafiullah@yahoo.com).\n'
+              '3. After verification, your mosque will be added and the committee will receive an exclusive PIN to update prayer times.',
+          ur: 'ایپ میں نئی مسجد شامل کرنے کا طریقہ:\n\n'
+              '1. جماعت ٹیب میں جائیں اور ڈویلپر سے رابطہ کریں۔\n'
+              '2. اپنی مسجد کا نام، مکمل پتہ/محلہ اور پانچوں نمازوں کے اوقاتِ جماعت واٹس ایپ (00923317127861) یا ای میل (mmsafiullah@yahoo.com) پر بھیجیں۔\n'
+              '3. تصدیق کے بعد مسجد شامل کر دی جائے گی اور کمیٹی کو اوقات اپڈیٹ کرنے کا محفوظ پن (PIN) کوڈ فراہم کر دیا جائے گا۔',
+          sd: 'ايپ ۾ نئين مسجد شامل ڪرائڻ جو طريقو:\n\n'
+              '1. جماعت ٽيب ۾ وڃي ڊولپر سان رابطو ڪريو.\n'
+              '2. پنهنجي مسجد جو نالو، مڪمل پتو/علائقو ۽ نمازن جا جماعتي وقت واٽس ايپ (00923317127861) يا اي ميل (mmsafiullah@yahoo.com) تي موڪليو.\n'
+              '3. تصديق کانپوءِ مسجد شامل ڪئي ويندي ۽ ڪميٽي کي وقت تبديل ڪرڻ لاءِ پن (PIN) ڪوڊ ڏنو ويندو.',
+          ar: 'لإضافة مسجد جديد في التطبيق:\n\n'
+              '1. افتح تبويب الجماعة وتواصل مباشرة مع المطور.\n'
+              '2. أرسل اسم المسجد، عنوانه الدقيق، ومواقيت صلاة الجماعة عبر واتساب (00923317127861) أو البريد (mmsafiullah@yahoo.com).\n'
+              '3. بعد المراجعة ستتم إضافة المسجد وتزويد لجنة المسجد برمز PIN لتحديث المواقيت.',
+          bn: 'অ্যাপে নতুন মসজিদ যুক্ত করার নিয়ম:\n\n'
+              '১. জামাত ট্যাবে যান এবং সরাসরি ডেভেলপারের সাথে যোগাযোগ করুন।\n'
+              '২. মসজিদের নাম, সঠিক ঠিকানা ও জামাতের সময়সূচী হোয়াটসঅ্যাপ (+923317127861) বা ইমেইলে (mmsafiullah@yahoo.com) পাঠান।\n'
+              '৩. যাচাইয়ের পর মসজিদটি তালিকায় যুক্ত হবে এবং কমিটি সময় পরিবর্তনের জন্য পিন (PIN) কোড পাবে।',
+          id: 'Cara menambahkan masjid baru di aplikasi:\n\n'
+              '1. Buka tab Jamaah dan hubungi pengembang secara langsung.\n'
+              '2. Kirim nama masjid, alamat lengkap, dan jadwal sholat jamaah via WhatsApp (+923317127861) atau email (mmsafiullah@yahoo.com).\n'
+              '3. Setelah diverifikasi, masjid akan ditambahkan dan panitia akan menerima PIN untuk memperbarui jadwal.',
+          tr: 'Uygulamaya yeni bir cami eklemek için:\n\n'
+              '1. Cemaat sekmesini açın ve doğrudan geliştiriciyle iletişime geçin.\n'
+              '2. Caminizin adını, açık adresini ve cemaat namaz vakitlerini WhatsApp (+923317127861) veya e-posta (mmsafiullah@yahoo.com) yoluyla gönderin.\n'
+              '3. Onaylandıktan sonra cami listeye eklenecek ve komiteye vakitleri güncellemek için özel bir PIN verilecektir.',
+          fr: 'Pour ajouter une nouvelle mosquée dans l\'application :\n\n'
+              '1. Ouvrez l\'onglet Jama\'at et contactez directement le développeur.\n'
+              '2. Envoyez le nom de votre mosquée, son adresse exacte et les horaires de prière via WhatsApp (+923317127861) ou e-mail (mmsafiullah@yahoo.com).\n'
+              '3. Après vérification, la mosquée sera ajoutée et un code PIN sera remis au comité pour modifier les horaires.',
+          hi: 'ऐप में नई मस्जिद जोड़ने का तरीका:\n\n'
+              '1. जमात टैब में जाएं और सीधे डेवलपर से संपर्क करें।\n'
+              '2. अपनी मस्जिद का नाम, पूरा पता और जमात का समय व्हाट्सएप (+923317127861) या ईमेल (mmsafiullah@yahoo.com) पर भेजें।\n'
+              '3. सत्यापन के बाद मस्जिद जुड़ जाएगी और कमेटी को समय बदलने के लिए गुप्त पिन (PIN) कोड दिया जाएगा।',
+          fa: 'نحوه ثبت و اضافه کردن مسجد جدید در برنامه:\n\n'
+              '1. به برگه جماعت بروید و مستقیماً با توسعه‌دهنده ارتباط برقرار فرمایید.\n'
+              '2. نام مسجد، نشانی دقیق و اوقات نماز جماعت را از طریق واتساپ (00923317127861) یا ایمیل (mmsafiullah@yahoo.com) ارسال فرمایید.\n'
+              '3. پس از بررسی، مسجد اضافه شده و پین‌کد مدیریت برای به‌روزرسانی اوقات به هیئت‌امنا داده می‌شود.',
+          roman: 'Nayi masjid shamil karne ka tareeqa:\n\n'
+              '1. Jamaat tab mein jayein aur developer se rabta karein.\n'
+              '2. Apni masjid ka naam, pata aur jamat timings WhatsApp (+923317127861) ya email (mmsafiullah@yahoo.com) par send karein.\n'
+              '3. Verification ke baad masjid add ho jayegi aur committee ko timings update karne ke liye PIN code diya jayega.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'Contact Developer',
+          ur: 'ڈویلپر سے رابطہ کریں',
+          sd: 'ڊولپر سان رابطو ڪريو',
+          ar: 'التواصل مع المطور',
+          bn: 'ডেভেলপারের সাথে যোগাযোগ',
+          id: 'Hubungi Pengembang',
+          tr: 'Geliştiriciyle İletişime Geç',
+          fr: 'Contacter le Développeur',
+          hi: 'डेवलपर से संपर्क करें',
+          fa: 'تماس با توسعه‌دهنده',
+          roman: 'Developer se Rabta Karein',
+        ),
+        routeName: 'contact_options',
+        icon: Icons.add_business_rounded,
+      );
+    }
+
+    // 27. Pin / Favorite a Mosque at the Top of Jama'at List
+    if (hasAny(['pin masjid', 'pin mosque', 'favorite masjid', 'favourite masjid', 'favorite mosque', 'favourite mosque', 'top masjid', 'star masjid', 'save masjid', 'masjid pin', 'masjid favorite', 'pasandeeda masjid', 'masjid upar', 'masjid ko pin', 'مسجد پن', 'پسندیدہ مسجد', 'مسجد محفوظ', 'مسجد مٿي', 'پنهنجي مسجد پن', 'تثبيت المسجد', 'المسجد المفضل', 'মসজিদ পিন', 'পছন্দের মসজিদ', 'पिन मस्जिद', 'पसंदीदा मस्जिद', 'sematkan masjid', 'masjid favorit', 'camiyi sabitle', 'favori cami', 'epingler mosquee', 'mosquee favorite', 'سنجاق کردن مسجد', 'مسجد برگزیده'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Pin Mosque to Top of List',
+          ur: 'پسندیدہ مسجد کو فہرست میں سب سے اوپر پن کریں',
+          sd: 'پسنديده مسجد کي لسٽ ۾ سڀ کان مٿي پن ڪريو',
+          ar: 'تثبيت المسجد في أعلى قائمة المساجد',
+          bn: 'মসজিদকে তালিকার শীর্ষে পিন করুন',
+          id: 'Sematkan Masjid di Teratas Daftar',
+          tr: 'Camiyi Listenin Başına Sabitle',
+          fr: 'Épingler la Mosquée en Haut de Liste',
+          hi: 'मस्जिद को सूची में सबसे ऊपर पिन करें',
+          fa: 'سنجاق کردن مسجد در بالای لیست',
+          roman: 'Masjid ko Top Par Pin Karein',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Keep your neighborhood mosque always first',
+          ur: 'اپنے محلے کی مسجد کو ہمیشہ سب سے اوپر رکھیں',
+          sd: 'پنهنجي پاڙي جي مسجد کي سدائين مٿي رکو',
+          ar: 'اجعل مسجد حيك في الصدارة دائماً',
+          bn: 'আপনার এলাকার মসজিদ সর্বদা সবার উপরে রাখুন',
+          id: 'Simpan masjid Anda selalu di posisi teratas',
+          tr: 'Mahallenizin camisini her zaman en üstte tutun',
+          fr: 'Gardez votre mosquée de quartier toujours en premier',
+          hi: 'अपने मोहल्ले की मस्जिद हमेशा सबसे ऊपर रखें',
+          fa: 'مسجد محله خود را همیشه در صدر قرار دهید',
+          roman: 'Apni mohalle ki masjid hamesha upar rakhein',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'To pin your local mosque to the top of the list:\n\n'
+              '1. Go to the Jama\'at tab.\n'
+              '2. Find your neighborhood mosque card.\n'
+              '3. Tap the Pin icon (📌) at the top right of the mosque card.\n\n'
+              'Your pinned mosque will always stay prominently at the top of the list whenever you open the app.',
+          ur: 'اپنی مسجد کو سب سے اوپر پن کرنے کا طریقہ:\n\n'
+              '1. جماعت ٹیب میں جائیں۔\n'
+              '2. اپنے محلے کی مسجد کا کارڈ تلاش کریں۔\n'
+              '3. کارڈ کے اوپر دائیں کونے پر موجود پن آئیکون (📌) پر کلک کریں۔\n\n'
+              'آپ کی پن کردہ مسجد اب ایپ کھولتے ہی ہمیشہ فہرست میں سب سے اوپر دکھائی دے گی۔',
+          sd: 'پنهنجي مسجد کي سڀ کان مٿي رکڻ جو طريقو:\n\n'
+              '1. جماعت ٽيب ۾ وڃو.\n'
+              '2. پنهنجي پاڙي جي مسجد جو ڪارڊ ڳوليو.\n'
+              '3. مسجد ڪارڊ جي مٿئين حصي ۾ پن آئڪن (📌) تي ٽيپ ڪريو.\n\n'
+              'اوهان جي پن ڪيل مسجد هاڻي ايپ کوليندي ئي هميشه مٿي نظر ايندي.',
+          ar: 'لتثبيت مسجدك في أعلى القائمة:\n\n'
+              '1. انتقل إلى تبويب الجماعة.\n'
+              '2. ابحث عن بطاقة مسجد حيك.\n'
+              '3. اضغط على أيقونة التثبيت (📌) في أعلى بطاقة المسجد.\n\n'
+              'سيبقى مسجدك المثبت دائماً في صدارة القائمة في كل مرة تفتح فيها التطبيق.',
+          bn: 'মসজিদকে তালিকার শীর্ষে পিন করার নিয়ম:\n\n'
+              '১. জামাত ট্যাবে যান।\n'
+              '২. আপনার এলাকার মসজিদ কার্ডটি খুঁজুন।\n'
+              '৩. কার্ডের কোনায় পিন আইকন (📌) চাপুন।\n\n'
+              'আপনার পিন করা মসজিদটি এখন অ্যাপ খুললেই সর্বদা তালিকার শীর্ষে প্রদর্শিত হবে।',
+          id: 'Cara menyematkan masjid di posisi teratas:\n\n'
+              '1. Buka tab Jamaah.\n'
+              '2. Cari kartu masjid lingkungan Anda.\n'
+              '3. Ketuk ikon Pin (📌) di kanan atas kartu masjid.\n\n'
+              'Masjid yang disematkan akan selalu muncul di posisi teratas saat membuka aplikasi.',
+          tr: 'Caminizi listenin başına sabitlemek için:\n\n'
+              '1. Cemaat sekmesine gidin.\n'
+              '2. Mahallenizin cami kartını bulun.\n'
+              '3. Kartın sağ üstündeki Sabitle (📌) simgesine dokunun.\n\n'
+              'Sabitlenen caminiz uygulamayı her açtığınızda listenin en üstünde kalacaktır.',
+          fr: 'Pour épingler votre mosquée en haut de la liste :\n\n'
+              '1. Rendez-vous dans l\'onglet Jama\'at.\n'
+              '2. Trouvez la fiche de votre mosquée locale.\n'
+              '3. Appuyez sur l\'icône Épingle (📌) en haut de la fiche.\n\n'
+              'Votre mosquée favorite restera toujours en tête de liste à l\'ouverture de l\'application.',
+          hi: 'अपनी मस्जिद को सबसे ऊपर पिन करने का तरीका:\n\n'
+              '1. जमात टैब में जाएं।\n'
+              '2. अपनी मस्जिद का कार्ड ढूंढें।\n'
+              '3. कार्ड के ऊपर दिए गए पिन आइकन (📌) पर टैप करें।\n\n'
+              'आपकी पिन की गई मस्जिद ऐप खोलते ही हमेशा सबसे ऊपर रहेगी।',
+          fa: 'برای سنجاق کردن مسجد در بالای فهرست:\n\n'
+              '1. به برگه جماعت بروید.\n'
+              '2. کارت مسجد محله خود را بیابید.\n'
+              '3. روی نماد پین (📌) در بالای کارت کلیک کنید.\n\n'
+              'مسجد سنجاق‌شده همواره با باز کردن برنامه در صدر فهرست نمایش داده می‌شود.',
+          roman: 'Apni masjid ko top par pin karne ka tareeqa:\n\n'
+              '1. Jamaat tab mein jayein.\n'
+              '2. Apni masjid ka card search karein.\n'
+              '3. Card ke upar diye gaye Pin icon (📌) par tap karein.\n\n'
+              'Aapki pinned masjid hamesha list mein sab se upar nazar aayegi.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'Open Masajid Directory',
+          ur: 'مساجد کی فہرست کھولیں',
+          sd: 'مساجد جي لسٽ کوليو',
+          ar: 'فتح قائمة المساجد',
+          bn: 'মসজিদ তালিকা খুলুন',
+          id: 'Buka Daftar Masjid',
+          tr: 'Cami Listesini Aç',
+          fr: 'Ouvrir les Mosquées',
+          hi: 'मस्जिद सूची खोलें',
+          fa: 'مشاهده لیست مساجد',
+          roman: 'Masajid List Kholein',
+        ),
+        targetTabIndex: 8,
+        icon: Icons.push_pin_rounded,
+      );
+    }
+
+    // 28. Verified Badge & Green Dot on Mosque Cards
+    if (hasAny(['green dot', 'green badge', 'verified badge', 'verified masjid', 'sabz nishan', 'hara nishan', 'green mark', 'masjid tick', 'tasdeeq shuda', 'سبز نشان', 'تصدیق شدہ', 'علامة خضراء', 'مسجد موثق', 'সবুজ চিহ্ন', 'যাচাইকৃত মসজিদ', 'हरा निशान', 'सत्यापित मस्जिद', 'tanda hijau', 'masjid terverifikasi', 'yeşil işaret', 'onaylı cami', 'point vert', 'mosquee verifiee', 'نشان سبز', 'مسجد تأیید شده'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Verified Mosque Timings (Green Dot)',
+          ur: 'مساجد کے تصدیق شدہ اوقات (سبز نشان)',
+          sd: 'مساجد جا تصديق ٿيل وقت (سائو نشان)',
+          ar: 'مواقيت المساجد الموثقة (العلامة الخضراء)',
+          bn: 'যাচাইকৃত মসজিদের সময়সূচী (সবুজ চিহ্ন)',
+          id: 'Jadwal Masjid Terverifikasi (Tanda Hijau)',
+          tr: 'Onaylı Cami Vakitleri (Yeşil İşaret)',
+          fr: 'Horaires de Mosquée Vérifiés (Point Vert)',
+          hi: 'सत्यापित मस्जिद समय (हरा निशान)',
+          fa: 'اوقات تأیید شده مسجد (نشان سبز)',
+          roman: 'Verified Masjid Timings (Green Dot)',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Officially maintained by the Mosque Committee',
+          ur: 'مسجد کمیٹی اور امام صاحب کی جانب سے باقاعدہ تصدیق شدہ',
+          sd: 'مسجد ڪميٽي ۽ امام صاحب پاران تصديق ٿيل',
+          ar: 'معتمد رسمياً من إمام ولجنة المسجد',
+          bn: 'মসজিদ কমিটি ও ইমাম দ্বারা আনুষ্ঠানিকভাবে পরিচালিত',
+          id: 'Resmi diperbarui oleh Komite Masjid',
+          tr: 'Cami Komitesi tarafından resmi olarak güncellendi',
+          fr: 'Officiellement vérifié par le comité de la mosquée',
+          hi: 'मस्जिद कमेटी द्वारा आधिकारिक रूप से सत्यापित',
+          fa: 'به‌روزرسانی رسمی توسط کمیته و امام مسجد',
+          roman: 'Committee aur Imam Sahib se verified timings',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'The Green Dot (🟢) and "Verified" badge on a mosque card indicate that the Jama\'at timings are authentic and have been directly updated by the authorized Mosque Committee or Imam using their secure PIN.\n\n'
+              'You can rely on these timings with full peace of mind. The card also displays the date and time when the committee last updated the schedule.',
+          ur: 'مسجد کارڈ پر سبز نشان (🟢) یا تصدیق کا نشان ظاہر کرتا ہے کہ اس مسجد کے اوقاتِ جماعت بالکل درست ہیں اور مسجد کمیٹی یا امام صاحب نے اپنے مخصوص پن (PIN) کوڈ کے ذریعے تصدیق کیے ہیں۔\n\n'
+              'آپ ان اوقات پر مکمل اعتماد کر سکتے ہیں۔ کارڈ میں یہ بھی درج ہوتا ہے کہ کمیٹی نے آخری بار اوقات کب اپڈیٹ کیے۔',
+          sd: 'مسجد ڪارڊ تي سائو نشان (🟢) ظاهر ڪري ٿو ته هن مسجد جا جماعتي وقت بلڪل صحيح آهن ۽ مسجد ڪميٽي يا امام صاحب پنهنجي پن (PIN) ڪوڊ ذريعي باقاعده تصديق ڪيا آهن.\n\n'
+              'اوهان انهن وقتن تي پورو ڀروسو ڪري سگهو ٿا. ڪارڊ تي آخري اپڊيٽ جي تاريخ به لکيل هوندي آهي.',
+          ar: 'تشير النقطة الخضراء (🟢) وشارة "موثق" إلى أن مواقيت صلاة الجماعة معتمدة ومحدثة مباشرة بواسطة إمام أو لجنة المسجد عبر الرمز السري المخصص (PIN).\n\n'
+              'يمكنك الاعتماد على هذه المواعيد بكل طمأنينة. كما توضح البطاقة تاريخ ووقت آخر تحديث قامت به اللجنة.',
+          bn: 'মসজিদ কার্ডে সবুজ বিন্দু (🟢) এবং "Verified" ব্যাজ নির্দেশ করে যে জামাতের সময়সূচীটি সম্পূর্ণ সঠিক এবং অনুমোদিত মসজিদ কমিটি বা ইমাম দ্বারা তাদের পিন (PIN) কোড ব্যবহার করে সরাসরি আপডেট করা হয়েছে।\n\n'
+              'আপনি নিশ্চিত মনে এই সময়সূচী অনুসরণ করতে পারেন। কার্ডে সর্বশেষ আপডেটের তারিখও প্রদর্শিত থাকে।',
+          id: 'Tanda hijau (🟢) dan lencana "Verified" pada kartu masjid menandakan jadwal sholat jamaah akurat dan telah diperbarui langsung oleh panitia atau imam masjid menggunakan PIN resmi mereka.\n\n'
+              'Anda dapat mengandalkan jadwal ini dengan tenang. Kartu juga menampilkan tanggal terakhir pembaruan.',
+          tr: 'Cami kartındaki yeşil nokta (🟢) ve "Onaylı" rozeti, cemaat namaz vakitlerinin doğru olduğunu ve cami komitesi veya imam tarafından güvenli PIN ile güncellendiğini gösterir.\n\n'
+              'Bu vakitlere güvenle uyabilirsiniz. Kart üzerinde son güncelleme tarihi de yer almaktadır.',
+          fr: 'Le point vert (🟢) et le badge "Vérifié" indiquent que les horaires de prière en congrégation ont été validés directement par l\'imam ou le comité de la mosquée à l\'aide de leur code PIN.\n\n'
+              'Vous pouvez vous fier à ces horaires en toute sérénité. La date de dernière mise à jour est également affichée.',
+          hi: 'मस्जिद कार्ड पर हरा निशान (🟢) और "Verified" बैज दर्शाता है कि जमात का समय पूरी तरह सटीक है और इसे मस्जिद कमेटी या इमाम साहब ने सीधे अपने पिन कोड से अपडेट किया है।\n\n'
+              'आप पूरे इत्मीनान से इन समयों पर भरोसा कर सकते हैं। कार्ड पर अंतिम अपडेट की तारीख भी दिखती है।',
+          fa: 'نشان سبز (🟢) و نشان "تأیید شده" نشان می‌دهد که اوقات نماز جماعت صحیح است و توسط کمیته یا امام مسجد با استفاده از پین‌کد امن به‌روزرسانی شده است.\n\n'
+              'می‌توانید با اطمینان کامل بر این اوقات تکیه کنید. تاریخ آخرین تغییر نیز در کارت درج شده است.',
+          roman: 'Masjid card par green dot (🟢) aur verified badge ka matlab hai ke jamat timings authenticated hain aur committee ne apne PIN code se update kiye hain. Aap mukammal itminan se in par amal kar sakte hain.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'View Mosques Directory',
+          ur: 'مساجد ڈائریکٹری دیکھیں',
+          sd: 'مساجد ڊائريڪٽري ڏسو',
+          ar: 'عرض دليل المساجد',
+          bn: 'মসজিদ তালিকা দেখুন',
+          id: 'Lihat Direktori Masjid',
+          tr: 'Cami Rehberini Gör',
+          fr: 'Voir le Répertoire des Mosquées',
+          hi: 'मस्जिद निर्देशिका देखें',
+          fa: 'مشاهده راهنمای مساجد',
+          roman: 'Masajid Directory Dekhein',
+        ),
+        targetTabIndex: 8,
+        icon: Icons.verified_rounded,
+      );
+    }
+
+    // 29. 100% Free & Zero Advertisements (Sadaqah Jariyah)
+    if (hasAny(['is app free', 'free app', 'ad free', 'ads', 'advertisement', 'commercial', 'kya app free hai', 'paise', 'charges', 'ishtihar', 'fees', 'free hai', 'اشتہار', 'اشتہارات', 'مفت', 'کیا یہ مفت ہے', 'فری', 'مفت ايپ', 'اشتهار', 'هل التطبيق مجاني', 'بدون إعلانات', 'বিজ্ঞাপন মুক্ত', 'বিজ্ঞাপন', 'क्या ऐप मुफ़्त है', 'विज्ञापन', 'apakah gratis', 'tanpa iklan', 'ücretsiz mi', 'reklamsız', 'gratuit', 'sans pub', 'رایگان', 'بدون تبلیغات'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: '100% Free & Zero Advertisements',
+          ur: '100 فیصد مفت اور مکمل اشتہارات سے پاک',
+          sd: '100 سيڪڙو مفت ۽ اشتهارن کان پاڪ',
+          ar: 'مجاني 100٪ وخالٍ تماماً من الإعلانات',
+          bn: 'শতভাগ নিখরচায় ও সম্পূর্ণ বিজ্ঞাপনমুক্ত',
+          id: '100% Gratis & Tanpa Iklan Sama Sekali',
+          tr: '%100 Ücretsiz ve Kesinlikle Reklamsız',
+          fr: '100 % Gratuit et Garanti Sans Publicité',
+          hi: '100% मुफ़्त और पूरी तरह विज्ञापनों से मुक्त',
+          fa: '۱۰۰٪ رایگان و کاملاً بدون تبلیغات',
+          roman: '100% Free Aur Zero Ads',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Sadaqah Jariyah for Hazrat Dr. Hafeezullah Sahib (R.A.)',
+          ur: 'حضرت ڈاکٹر حفیظ اللہ صاحب (رح) کے ایصالِ ثواب کے لیے صدقۂ جاریہ',
+          sd: 'حضرت ڊاڪٽر حفيظ الله صاحب (رح) جي صدقئه جاريه لاءِ',
+          ar: 'صدقة جارية عن روح حضرة الدكتور حفيظ الله رحمه الله',
+          bn: 'হযরত ডাঃ হাফিজুল্লাহ সাহেব (রহ.)-এর সদকায়ে জারিয়াহ',
+          id: 'Amal Jariyah untuk Hadrat Dr. Hafeezullah Sahib (R.A.)',
+          tr: 'Hazreti Dr. Hafizullah Sahib (R.A.) anısına Sadaka-i Cariye',
+          fr: 'Aumône continue (Sadaqah Jariyah) pour Dr Hafeezullah (R.A.)',
+          hi: 'हज़रत डॉ. हफ़ीज़ुल्लाह साहिब (र.अ.) के लिए सदक़ा-ए-जारिया',
+          fa: 'صدقه جاریه برای حضرت دکتر حفیظ‌الله صاحب (رح)',
+          roman: 'Sadaqah Jariyah for Dr. Hafeezullah Sahib (R.A.)',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'Sukkur Salah is 100% free with absolutely ZERO advertisements, popups, or fees.\n\n'
+              'It has been developed purely for the pleasure of Allah Almighty and as a continuous charity (Sadaqah Jariyah) in loving memory of Hazrat Dr. Hafeezullah Sahib (Qaddasallahu Sirrahu). There will never be any paid subscription or advertisements.',
+          ur: 'سکھر صلاۃ ایپ 100 فیصد مفت ہے اور اس میں ایک بھی اشتہار (Ad)، بینر یا کوئی فیس نہیں ہے۔\n\n'
+              'یہ ایپ خالصتاً رضائے الٰہی اور حضرت ڈاکٹر حفیظ اللہ صاحب (قدس سرہ) کے ایصالِ ثواب و صدقۂ جاریہ کے طور پر فی سبیل اللہ بنائی گئی ہے۔ یہ ہمیشہ ہر مسلمان کے لیے بالکل مفت اور اشتہارات سے پاک رہے گی۔',
+          sd: 'سکر صلاۃ ايپ 100 سيڪڙو مفت آهي ۽ ان ۾ ڪوبه اشتهار يا پئسا ڪونهن.\n\n'
+              'هيءَ ايپ فقط الله تعاليٰ جي رضا ۽ حضرت ڊاڪٽر حفيظ الله صاحب (رح) جي روح کي ثواب پهچائڻ لاءِ صدقئه جاريه آهي. هيءَ هميشه مفت رهندي.',
+          ar: 'تطبيق سكر صلاة مجاني 100٪ وخالٍ تماماً من أي إعلانات تجارية أو اشتراكات مدفوعة.\n\n'
+              'تم إنشاء هذا التطبيق خالصاً لوجه الله تعالى وصدقة جارية عن روح حضرة الدكتور حفيظ الله رحمه الله، وسيظل دائماً خدمة مجانية مباركة لجميع المسلمين.',
+          bn: 'সুক্কুর সালাহ অ্যাপটি শতভাগ নিখরচায় এবং এতে কোনো বিজ্ঞাপন বা সাবস্ক্রিপশন ফি নেই।\n\n'
+              'এটি শুধুমাত্র মহান আল্লাহর সন্তুষ্টি এবং হযরত ডাঃ হাফিজুল্লাহ সাহেব (রহ.)-এর স্মরণে সদকায়ে জারিয়াহ হিসেবে তৈরি করা হয়েছে। এটি চিরকাল বিজ্ঞাপনমুক্ত ও বিনামূল্যে থাকবে।',
+          id: 'Sukkur Salah 100% gratis dan TANPA iklan komersial maupun biaya apa pun.\n\n'
+              'Aplikasi ini dibangun semata-mata mengharap ridha Allah dan sebagai amal jariyah mengenang Hadrat Dr. Hafeezullah Sahib (R.A.). Bebas iklan untuk selamanya.',
+          tr: 'Sukkur Salah %100 ücretsizdir ve kesinlikle hiçbir reklam veya ücret içermez.\n\n'
+              'Bu uygulama yalnızca Allah rızası için ve Hazreti Dr. Hafizullah Sahib (R.A.) anısına sadaka-i cariye olarak geliştirilmiştir. Her zaman ücretsiz ve reklamsız kalacaktır.',
+          fr: 'Sukkur Salah est 100 % gratuit et sans aucune publicité commerciale ni abonnement payant.\n\n'
+              'Développé uniquement pour la satisfaction d\'Allah et comme aumône continue (Sadaqah Jariyah) à la mémoire de Hazrat Dr Hafeezullah Sahib (R.A.).',
+          hi: 'सुक्कुर सलाह ऐप 100% मुफ़्त है और इसमें कोई विज्ञापन (Ads) या शुल्क नहीं है।\n\n'
+              'यह ऐप विशुद्ध रूप से अल्लाह तआला की रज़ा और हज़रत डॉ. हफ़ीज़ुल्लाह साहिब (र.अ.) के ईसाले सवाब व सदक़ा-ए-जारिया के तौर पर बनाई गई है। यह हमेशा मुफ़्त रहेगी।',
+          fa: 'برنامه سکھر صلاۃ ۱۰۰٪ رایگان و کاملاً عاری از هرگونه تبلیغات تجاری یا اشتراک است.\n\n'
+              'این برنامه صرفاً برای رضایت خداوند و صدقه جاریه برای حضرت دکتر حفیظ‌الله صاحب (رح) ساخته شده و برای همیشه رایگان خواهد ماند.',
+          roman: 'Sukkur Salah app 100% free hai aur isme koi commercial ad ya charges nahi hain. Yeh khalisatan Allah ki raza aur Hazrat Dr. Hafeezullah Sahib (R.A.) ke sadaqah jariyah ke liye fi sabilillah banayi gayi hai.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'About Sukkur Salah',
+          ur: 'سکھر صلاۃ کے متعلق',
+          sd: 'سکر صلاۃ بابت',
+          ar: 'حول سكر صلاة',
+          bn: 'সুক্কুর সালাহ সম্পর্কে',
+          id: 'Tentang Sukkur Salah',
+          tr: 'Sukkur Salah Hakkında',
+          fr: 'À Propos de Sukkur Salah',
+          hi: 'सुक्कुर सलाह के बारे में',
+          fa: 'درباره سکھر صلاۃ',
+          roman: 'About Sukkur Salah',
+        ),
+        routeName: 'about',
+        icon: Icons.volunteer_activism_rounded,
+      );
+    }
+
+    // 30. Offline Mode & Internet Connectivity
+    if (hasAny(['offline', 'without internet', 'no internet', 'internet ke baghair', 'bina internet', 'offline chalegi', 'internet chahiye', 'data chahiye', 'wifi chahiye', 'کیا بغیر انٹرنیٹ', 'بغیر انٹرنیٹ', 'آف لائن', 'بنا انٽرنيٽ', 'آف لائن ڪم', 'بدون إنترنت', 'أوفلاين', 'অফলাইন', 'ইন্টারনেট ছাড়া', 'बिना इंटरनेट', 'ऑफ़लाइन', 'tanpa internet', 'internetsiz', 'hors ligne', 'sans internet', 'بدون اینترنت', 'آفلاین'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: '100% Offline Functionality',
+          ur: '100 فیصد آف لائن سہولت',
+          sd: '100 سيڪڙو آف لائن هلندڙ',
+          ar: 'يعمل دون إنترنت بنسبة 100٪',
+          bn: 'শতভাগ অফলাইনে ব্যবহারযোগ্য',
+          id: '100% Berfungsi Tanpa Internet',
+          tr: '%100 Çevrimdışı Çalışma',
+          fr: 'Fonctionne à 100 % Hors Ligne',
+          hi: '100% ऑफ़लाइन कार्यक्षमता',
+          fa: 'عملکرد ۱۰۰٪ آفلاین بدون اینترنت',
+          roman: '100% Offline Chalti Hai',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Prayer times, Quran, Books, Tasbeeh & Compass need no Wi-Fi',
+          ur: 'نماز اوقات، قرآن پاک، کتب، تسبیح اور قبلہ انٹرنیٹ کے بغیر دستیاب',
+          sd: 'نماز وقت، قرآن پاڪ، ڪتاب، تسبيح ۽ قبلو بنا انٽرنيٽ هلن ٿا',
+          ar: 'المواقيت والقرآن والكتب والتسبيح والقبلة تعمل دون اتصال',
+          bn: 'নামাজের সময়, কুরআন, বই, তাসবীহ ও কিবলা ইন্টারনেটের প্রয়োজন নেই',
+          id: 'Jadwal sholat, Al-Qur\'an, Kitab, Tasbih & Kiblat tanpa kuota',
+          tr: 'Namaz vakitleri, Kur\'an, kitaplar, zikirmatik ve pusula internetsiz çalışır',
+          fr: 'Horaires, Coran, Livres, Tasbeeh et Boussole fonctionnent hors ligne',
+          hi: 'नमाज़ समय, क़ुरआन, किताबें, तस्बीह और क़िबला बिना इंटरनेट चलते हैं',
+          fa: 'اوقات، قرآن، کتب، تسبیح و قبله کاملاً بدون اینترنت کار می‌کنند',
+          roman: 'Jantri, Quran, Books, Tasbeeh & Compass baghair internet chalte hain',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'Yes! Sukkur Salah operates 100% offline.\n\n'
+              '• The full official Sukkur Jantri prayer schedule is embedded on-device.\n'
+              '• The Holy Quran (15-line & 16-line), Munajat-e-Maqbool, Ahmiyat-e-Ramzan, Digital Tasbeeh, and Qibla Compass require zero internet.\n\n'
+              'Internet is only used optionally when you search online world cities or sync updated mosque Jama\'at timings.',
+          ur: 'جی ہاں! سکھر صلاۃ ایپ 100 فیصد آف لائن کام کرتی ہے۔\n\n'
+              '• سکھر جنتری کے تمام 365 دنوں کے اوقات ایپ کے اندر مستقل محفوظ ہیں۔\n'
+              '• 15 اور 16 سطری قرآن پاک، مناجات مقبول، اہمیت رمضان، ڈیجیٹل تسبیح اور قبلہ کمپاس مکمل طور پر بغیر انٹرنیٹ چلتے ہیں۔\n\n'
+              'انٹرنیٹ صرف اس وقت درکار ہوتا ہے جب آپ دنیا کے نئے شہر تلاش کریں یا مساجد کے تازہ ترین اوقات کلاؤڈ سے سنک کریں۔',
+          sd: 'ها بلڪل! سکر صلاۃ ايپ 100 سيڪڙو آف لائن ڪم ڪري ٿي.\n\n'
+              '• سکر جنتري جا سمورا 365 ڏينهن جا وقت ايپ ۾ موجود آهن.\n'
+              '• 15 ۽ 16 سٽن وارو قرآن پاڪ، مناجات مقبول، اهميت رمضان، تسبيح ۽ قبلو سڀ بنا نيٽ جي هلن ٿا.\n\n'
+              'انٽرنيٽ فقط نوان عالمي شهر سرچ ڪرڻ يا مسجدن جي تازه ترين اوقات سنڪ ڪرڻ لاءِ گهرجي.',
+          ar: 'نعم! يعمل تطبيق سكر صلاة دون اتصال بالإنترنت بنسبة 100٪.\n\n'
+              '• جميع مواقيت تقويم سكر لكامل أيام السنة مخزنة محلياً في الجهاز.\n'
+              '• المصحف الشريف (15 و 16 سطرًا)، ومناجاة مقبول، وأهمية رمضان، والمسبحة وبوصلة القبلة تعمل دون إنترنت.\n\n'
+              'يلزم الاتصال بالإنترنت اختيارياً فقط عند البحث عن مدن العالم أو مزامنة تحديثات المساجد.',
+          bn: 'হ্যাঁ! সুক্কুর সালাহ অ্যাপটি শতভাগ অফলাইনে কাজ করে।\n\n'
+              '• সুক্কুর জান্ত্রির ৩৬৫ দিনের সম্পূর্ণ সময়সূচী অ্যাপের ভেতর সংরক্ষিত।\n'
+              '• আল-কুরআন (১৫ ও ১৬ লাইন), মুনাজাত-এ-মাকবুল, রমজানের গুরুত্ব, তাসবীহ ও কিবলা কম্পাস সম্পূর্ণ ইন্টারনেট ছাড়াই ব্যবহার করা যায়।\n\n'
+              'শুধুমাত্র বিশ্বের নতুন শহর খোঁজা বা মসজিদের নতুন সময় সিঙ্ক করার সময় ইন্টারনেটের প্রয়োজন হয়।',
+          id: 'Ya! Sukkur Salah berfungsi 100% offline.\n\n'
+              '• Seluruh jadwal Jantri Sukkur 365 hari tersimpan di dalam perangkat Anda.\n'
+              '• Al-Qur\'an (15 & 16 baris), Munajat-e-Maqbool, Kitab Ramadhan, Tasbih, dan Kompas Kiblat dapat digunakan tanpa internet sama sekali.\n\n'
+              'Internet hanya dibutuhkan secara opsional saat mencari kota dunia atau menyinkronkan jadwal masjid terbaru.',
+          tr: 'Evet! Sukkur Salah %100 çevrimdışı çalışır.\n\n'
+              '• Sukkur takviminin 365 günlük tüm vakitleri uygulamanın içinde saklıdır.\n'
+              '• 15 ve 16 satırlı Kur\'an-ı Kerim, Münacat-ı Makbul, Ramazan kitabı, zikirmatik ve kıble pusulası internet olmadan çalışır.\n\n'
+              'İnternet yalnızca isteğe bağlı olarak dünya şehirlerini ararken veya cami vakitlerini güncellerken kullanılır.',
+          fr: 'Oui ! Sukkur Salah fonctionne à 100 % hors ligne.\n\n'
+              '• Tous les horaires officiels de Sukkur pour les 365 jours de l\'année sont intégrés à l\'application.\n'
+              '• Le Saint Coran (15 et 16 lignes), Munajat-e-Maqbool, le livre de Ramadan, le Tasbeeh et la Boussole fonctionnent sans aucune connexion.\n\n'
+              'Internet n\'est utile que pour rechercher des villes du monde ou actualiser les horaires des mosquées.',
+          hi: 'हाँ! सुक्कुर सलाह ऐप 100% ऑफ़लाइन काम करता है।\n\n'
+              '• सुक्कुर जंत्री के पूरे 365 दिनों के नमाज़ समय ऐप के अंदर मौजूद हैं।\n'
+              '• पवित्र क़ुरआन (15 और 16 लाइन), मुनाजात-ए-मक़बूल, अहमियत-ए-रमज़ान, तस्बीह और क़िबला बिना इंटरनेट चलते हैं।\n\n'
+              'इंटरनेट केवल दुनिया के शहर खोजने या मस्जिदों के नए समय सिंक करने के लिए ही आवश्यक है।',
+          fa: 'بله! برنامه سکھر صلاۃ ۱۰۰٪ آفلاین کار می‌کند.\n\n'
+              '• تمام اوقات تقویم سکھر برای ۳۶۵ روز سال در داخل برنامه ذخیره شده است.\n'
+              '• قرآن کریم (۱۵ و ۱۶ سطری)، مناجات مقبول، اهمیت رمضان، تسبیح و قطب‌نما نیازی به اینترنت ندارند.\n\n'
+              'اینترنت تنها برای جستجوی شهرهای جهانی یا همگام‌سازی اوقات جدید مساجد استفاده می‌شود.',
+          roman: 'Jee haan! Sukkur Salah app 100% offline kaam karti hai. Sukkur Jantri ke tamam 365 dino ke auqat, 15 aur 16 line Quran, Munajat, Ahmiyat-e-Ramzan, Tasbeeh aur Qibla baghair internet chalte hain. Internet sirf masajid sync ya world search ke liye zaroori hota hai.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'View Today\'s Timings',
+          ur: 'آج کے اوقات دیکھیں',
+          sd: 'اڄ جا وقت ڏسو',
+          ar: 'عرض مواقيت اليوم',
+          bn: 'আজকের সময় দেখুন',
+          id: 'Lihat Jadwal Hari Ini',
+          tr: 'Bugünün Vakitlerini Gör',
+          fr: 'Voir les Horaires d\'Aujourd\'hui',
+          hi: 'आज के नमाज़ समय देखें',
+          fa: 'مشاهده اوقات امروز',
+          roman: 'Aaj Ke Auqat Dekhein',
+        ),
+        targetTabIndex: 1,
+        icon: Icons.wifi_off_rounded,
+      );
+    }
+
+    // 31. Privacy, Security & Zero Location Tracking
+    if (hasAny(['privacy', 'data safe', 'track location', 'data leak', 'secure', 'private', 'data collect', 'shakhsi maloomat', 'secret', 'پرائیویسی', 'ڈیٹا محفوظ', 'رازداری', 'خصوصية البيانات', 'গোপনীয়তা', 'ডेटा गोपनीयता', 'डेटा गोपनीयता', 'privasi', 'gizlilik', 'confidentialité', 'حریم خصوصی'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Privacy & Data Security',
+          ur: 'پرائیویسی اور ڈیٹا کی مکمل حفاظت',
+          sd: 'پرائيويسي ۽ ڊيٽا جي مڪمل حفاظت',
+          ar: 'الخصوصية وأمان البيانات',
+          bn: 'গোপনীয়তা ও ডেটা সুরক্ষা',
+          id: 'Privasi & Keamanan Data',
+          tr: 'Gizlilik ve Veri Güvenliği',
+          fr: 'Confidentialité et Sécurité des Données',
+          hi: 'गोपनीयता और डेटा सुरक्षा',
+          fa: 'حریم خصوصی و امنیت داده‌ها',
+          roman: 'Privacy Aur Data Security',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Zero data tracking, no personal information collected',
+          ur: 'کوئی ذاتی معلومات جمع نہیں کی جاتی، مکمل رازداری',
+          sd: 'ڪابه ذاتي معلومات گڏ نه ڪئي ويندي آهي',
+          ar: 'لا يتم جمع أي بيانات شخصية مطلقاً',
+          bn: 'কোনো ব্যক্তিগত তথ্য সংগ্রহ বা ট্র্যাক করা হয় না',
+          id: 'Tidak ada data pribadi yang dikumpulkan atau dilacak',
+          tr: 'Hiçbir kişisel veri toplanmaz veya izlenmez',
+          fr: 'Aucune donnée personnelle n\'est collectée ni partagée',
+          hi: 'कोई व्यक्तिगत जानकारी एकत्र या ट्रैक नहीं की जाती',
+          fa: 'هیچ داده شخصی ردیابی یا ذخیره نمی‌شود',
+          roman: 'Koi personal data collect ya track nahi hota',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'Your privacy is 100% protected in Sukkur Salah:\n\n'
+              '• No personal data, account, or contacts are collected.\n'
+              '• Your GPS location is computed strictly on your device to calculate sun position and Qibla direction.\n'
+              '• No location coordinates or usage logs are ever stored on any external server.',
+          ur: 'سکھر صلاۃ میں آپ کی پرائیویسی مکمل طور پر محفوظ ہے:\n\n'
+              '• کوئی بھی ذاتی ڈیٹا، فون نمبر، یا رابطہ فہرست اکٹھی نہیں کی جاتی۔\n'
+              '• آپ کا جی پی ایس مقام صرف آپ کے فون پر نماز کے اوقات اور قبلہ رخ معلوم کرنے کے لیے حساب کیا جاتا ہے۔\n'
+              '• آپ کی لوکیشن یا ڈیٹا کبھی کسی سرور پر محفوظ یا شیئر نہیں کیا جاتا۔',
+          sd: 'سکر صلاۃ ۾ اوهان جي پرائيويسي 100 سيڪڙو محفوظ آهي:\n\n'
+              '• ڪابه ذاتي ڊيٽا، اڪائونٽ يا رابطا گڏ نه ڪيا ويندا آهن.\n'
+              '• اوهان جو لوڪيشن فقط فون اندر نماز جا وقت ۽ قبلو معلوم ڪرڻ لاءِ ڪتب ايندو آهي.\n'
+              '• اوهان جي ڪابه معلومات ڪنهن سرور تي محفوظ نه ٿيندي آهي.',
+          ar: 'خصوصيتك محمية بنسبة 100٪ في تطبيق سكر صلاة:\n\n'
+              '• لا يتم جمع أي بيانات شخصية أو جهات اتصال مطلقاً.\n'
+              '• يُستخدم موقعك الجغرافي (GPS) داخل جهازك فقط لحساب زوايا الشمس واتجاه القبلة.\n'
+              '• لا تُرسل أو تُخزن أي بيانات للموقع على أي خوادم خارجية.',
+          bn: 'সুক্কুর সালাহ-এ আপনার গোপনীয়তা সম্পূর্ণ সুরক্ষিত:\n\n'
+              '• কোনো ব্যক্তিগত তথ্য, অ্যাকাউন্ট বা পরিচিতি তালিকা সংগ্রহ করা হয় না।\n'
+              '• নামাজের সময় এবং কিবলা নির্ধারণের জন্য জিপিএস লোকেশন শুধুমাত্র আপনার ফোনের ভেতরেই হিসাব করা হয়।\n'
+              '• কোনো বাহ্যিক সার্ভারে আপনার তথ্য পাঠানো বা সংরক্ষণ করা হয় না।',
+          id: 'Privasi Anda 100% terlindungi di Sukkur Salah:\n\n'
+              '• Tidak ada data pribadi, akun, atau kontak yang dikumpulkan.\n'
+              '• Lokasi GPS hanya diproses secara lokal di perangkat untuk menghitung jadwal matahari dan arah kiblat.\n'
+              '• Tidak ada data lokasi yang dikirim atau disimpan di server luar.',
+          tr: 'Sukkur Salah\'ta gizliliğiniz %100 güvence altındadır:\n\n'
+              '• Hiçbir kişisel veri, hesap veya kişi listesi toplanmaz.\n'
+              '• GPS konumunuz yalnızca cihazınızda güneş açılarını ve kıble yönünü hesaplamak için işlenir.\n'
+              '• Hiçbir konum bilgisi harici bir sunucuya gönderilmez veya kaydedilmez.',
+          fr: 'Votre vie privée est protégée à 100 % dans Sukkur Salah :\n\n'
+              '• Aucune donnée personnelle, compte ou contact n\'est collecté.\n'
+              '• Votre position GPS est traitée uniquement en local sur votre appareil pour calculer les heures solaires et la Qibla.\n'
+              '• Aucune information de localisation n\'est transmise ni stockée sur des serveurs externes.',
+          hi: 'सुक्कुर सलाह में आपकी गोपनीयता 100% सुरक्षित है:\n\n'
+              '• कोई भी व्यक्तिगत डेटा, अकाउंट या संपर्क सूची एकत्र नहीं की जाती।\n'
+              '• नमाज़ के समय और क़िबला दिशा जानने के लिए जीपीएस केवल आपके फ़ोन पर ही प्रोसेस होता है।\n'
+              '• आपकी कोई भी जानकारी किसी बाहरी सर्वर पर नहीं भेजी जाती।',
+          fa: 'حریم خصوصی شما ۱۰۰٪ در سکھر صلاۃ محفوظ است:\n\n'
+              '• هیچ اطلاعات شخصی، حساب کاربری یا مخاطبینی جمع‌آوری نمی‌شود.\n'
+              '• مکان GPS فقط در داخل گوشی شما برای محاسبه زاویه خورشید و جهت قبله استفاده می‌شود.\n'
+              '• هیچ اطلاعات مکانی در سرور خارجی ذخیره نمی‌گردد.',
+          roman: 'Aapki privacy 100% secure hai. Koi personal information collect nahi ki jaati. Location sirf phone par prayer timings aur Qibla calculate karne ke liye use hoti hai, kisi server par save nahi hoti.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'View Privacy & About',
+          ur: 'پرائیویسی اور تفصیلات دیکھیں',
+          sd: 'پرائيويسي تفصيل ڏسو',
+          ar: 'عرض سياسة الخصوصية',
+          bn: 'গোপনীয়তা ও বিবরণ দেখুন',
+          id: 'Lihat Privasi & Info',
+          tr: 'Gizlilik ve Bilgi Gör',
+          fr: 'Voir Confidentialité & Infos',
+          hi: 'गोपनीयता विवरण देखें',
+          fa: 'مشاهده جزئیات حریم خصوصی',
+          roman: 'Privacy Details Dekhein',
+        ),
+        routeName: 'about',
+        icon: Icons.security_rounded,
+      );
+    }
+
+    // 32. Asr Juristic Calculation Method (Hanafi vs Shafi'i / Maliki / Hanbali)
+    if (hasAny(['asr method', 'hanafi asr', 'shafi asr', 'asr calculation', 'misl e awal', 'misl e sani', 'asr ka time', 'asr do guna', 'asr ik guna', 'asr difference', 'عصر حنفی', 'عصر شافعی', 'مثل اول', 'مثل ثانی', 'طريقة حساب العصر', 'আসর হানাফী', 'हनाफी अस्र', 'शाफ़ई अस्र', 'waktu ashar hanafi', 'hanefi asr', 'asr hanéfite', 'روش عصر حنفی'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Asr Juristic Calculation Method',
+          ur: 'نمازِ عصر کا فقہی طریقہ کار',
+          sd: 'نماز عصر جو فقهي طريقو',
+          ar: 'طريقة حساب وقت صلاة العصر',
+          bn: 'আসর নামাজের ফিকহী গণনা পদ্ধতি',
+          id: 'Metode Perhitungan Waktu Sholat Ashar',
+          tr: 'İkindi Namazı Fıkhi Hesaplama Yöntemi',
+          fr: 'Méthode Juridique de Calcul d\'Asr',
+          hi: 'अस्र नमाज़ की फ़िक़्ही गणना विधि',
+          fa: 'روش فقهی محاسبه نماز عصر',
+          roman: 'Asr Juristic Method (Hanafi vs Shafi)',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Hanafi (Misl-e-Sani) vs Shafi\'i/Standard (Misl-e-Awwal)',
+          ur: 'حنفی (مثلِ ثانی) بمقابلہ شافعی، مالکی، حنبلی (مثلِ اول)',
+          sd: 'حنفي (مثل ثاني) بمقابله شافعي (مثل اول)',
+          ar: 'الحنفي (المثل الثاني) مقابل الشافعي والجمهور (المثل الأول)',
+          bn: 'হানাফী (মিছলে সানী) বনাম শাফেঈ/জমহুর (মিছলে আউয়াল)',
+          id: 'Hanafi (Bayangan 2x) vs Syafi\'i/Mayoritas (Bayangan 1x)',
+          tr: 'Hanefi (İki Misli) ve Şafii/Cumhur (Bir Misli)',
+          fr: 'Hanafi (Deux ombres) vs Chaféite/Majorité (Une ombre)',
+          hi: 'हनाफी (मिस्ल-ए-सानी) बनाम शाफ़ई/मानक (मिस्ल-ए-अव्वल)',
+          fa: 'حنفی (مثل ثانی) در برابر شافعی و جمهور (مثل اول)',
+          roman: 'Hanafi (Misl-e-Sani) vs Shafi/Standard (Misl-e-Awwal)',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'In Islamic jurisprudence, Asr prayer start time has two authentic opinions:\n\n'
+              '1. Hanafi: Starts when an object\'s shadow becomes twice its length plus midday shadow (Misl-e-Sani). This is the default in Sukkur Jantri.\n'
+              '2. Shafi\'i, Maliki & Hanbali: Starts earlier, when an object\'s shadow equals its length plus midday shadow (Misl-e-Awwal).\n\n'
+              'For world cities, you can switch the Asr juristic method anytime in Settings.',
+          ur: 'نمازِ عصر کے آغاز میں فقہی اعتبار سے دو معروف آراء ہیں:\n\n'
+              '1. حنفی مسلک: عصر کا وقت اس وقت شروع ہوتا ہے جب سایہ اصلی کے علاوہ ہر چیز کا سایہ اس کے دو گنا ہو جائے (مثلِ ثانی)۔ سکھر جنتری میں حنفی وقت نافذ ہے۔\n'
+              '2. شافعی، مالکی اور حنبلی مسلک: عصر کا وقت ایک گنا سایہ ہونے پر ہی شروع ہو جاتا ہے (مثلِ اول)۔\n\n'
+              'دنیا کے شہروں کے لیے آپ سیٹنگز میں جا کر باآسانی عصر کا طریقہ تبدیل کر سکتے ہیں۔',
+          sd: 'نماز عصر جي شروعات بابت ٻه اهم رايا آهن:\n\n'
+              '1. احناف وٽ: عصر جو وقت تڏهن ٿئي ٿو جڏهن هر شيءِ جو پاڇو ٻيڻو ٿئي (مثل ثاني). سکر جنتري هن اصول تي آهي.\n'
+              '2. شوافع وٽ: پاڇو هڪ ڀيرو برابر ٿيڻ سان عصر شروع ٿئي ٿي (مثل اول).\n\n'
+              'ٻين شهرن لاءِ اوهان سيٽنگز ۾ وڃي عصر جو طريقو آسانيءَ سان تبديل ڪري سگهو ٿا.',
+          ar: 'في الفقه الإسلامي، ينقسم وقت بداية صلاة العصر إلى رأيين معتبرين:\n\n'
+              '1. مذهب الحنفية: يبدأ وقت العصر عندما يصير ظل الشيء مثليه سوى ظل الزوال (المثل الثاني). وهو المعتمد في جدول سكر.\n'
+              '2. مذهب الشافعية والمالكية والحنابلة: يبدأ العصر عندما يصير ظل الشيء مثله سوى ظل الزوال (المثل الأول).\n\n'
+              'يمكنك تبديل طريقة حساب العصر لمدن العالم عبر شاشة الإعدادات.',
+          bn: 'ইসলামিক ফিকহে আসর নামাজের সূচনা সম্পর্কে দুটি মতামত রয়েছে:\n\n'
+              '১. হানাফী মাযহাব: আসরের সময় শুরু হয় যখন কোনো বস্তুর ছায়া তার দ্বিগুণের সমান হয় (মিছলে সানী)। সুক্কুর জান্ত্রিতে এটি ডিফল্ট।\n'
+              '২. শাফেঈ, মালেকী ও হাম্বলী: আসর শুরু হয় ছায়া এক গুণ সমান হলেই (মিছলে আউয়াল)।\n\n'
+              'বিশ্বের শহরগুলোর জন্য আপনি সেটিংসে গিয়ে আসরের পদ্ধতি পরিবর্তন করতে পারেন।',
+          id: 'Dalam fikih Islam, awal waktu shalat Ashar memiliki dua pendapat:\n\n'
+              '1. Mazhab Hanafi: Dimulai saat panjang bayangan benda mencapai dua kali lipat panjang aslinya (Misl-e-Sani). Ini adalah standar Jantri Sukkur.\n'
+              '2. Mazhab Syafi\'i, Maliki & Hanbali: Dimulai lebih awal saat panjang bayangan sama dengan panjang benda (Misl-e-Awwal).\n\n'
+              'Untuk kota dunia, Anda dapat mengubah metode Ashar kapan saja di Pengaturan.',
+          tr: 'İslam fıkhında ikindi namazı vaktinin başlangıcı hakkında iki görüş vardır:\n\n'
+              '1. Hanefi Mezhebi: Bir cismin gölgesi zeval gölgesi hariç kendisinin iki katına ulaştığında başlar (Misli Sani). Sukkur takviminde bu geçerlidir.\n'
+              '2. Şafii, Maliki ve Hanbeli: Bir cismin gölgesi kendisi kadar olduğunda başlar (Misli Evvel).\n\n'
+              'Dünya şehirleri için İkindi hesaplama yöntemini Ayarlar menüsünden değiştirebilirsiniz.',
+          fr: 'En jurisprudence islamique, le début de la prière d\'Asr repose sur deux avis reconnus :\n\n'
+              '1. École Hanafite : Asr débute lorsque l\'ombre d\'un objet atteint deux fois sa taille (Misl-e-Sani). C\'est la règle du calendrier Sukkur.\n'
+              '2. Écoles Chaféite, Malikite et Hanbalite : Asr commence dès que l\'ombre égale la taille de l\'objet (Misl-e-Awwal).\n\n'
+              'Pour les villes du monde, vous pouvez modifier ce mode dans les Paramètres.',
+          hi: 'इस्लामी फ़िक़्ह में अस्र नमाज़ के समय के दो प्रामाणिक मत हैं:\n\n'
+              '1. हनाफ़ी मत: अस्र का समय तब शुरू होता है जब किसी वस्तु की छाया उसकी दोगुनी हो जाए (मिस्ल-ए-सानी)। सुक्कुर जंत्री इसी पर आधारित है।\n'
+              '2. शाफ़ई, मालिकी और हनबली: छाया एक गुना होने पर ही अस्र शुरू हो जाता है (मिस्ल-ए-अव्वल)।\n\n'
+              'दुनिया के शहरों के लिए आप सेटिंग्स में जाकर अस्र का तरीका बदल सकते हैं।',
+          fa: 'در فقه اسلامی، برای آغاز وقت نماز عصر دو دیدگاه معتبر وجود دارد:\n\n'
+              '1. مذهب حنفی: وقت عصر زمانی آغاز می‌شود که سایه هر چیز دو برابر طول آن شود (مثل ثانی). تقویم سکھر بر این مبنا است.\n'
+              '2. مذهب شافعی، مالکی و حنبلی: وقت عصر با یک برابر شدن سایه آغاز می‌شود (مثل اول).\n\n'
+              'برای شهرهای جهان می‌توانید این روش را در بخش تنظیمات تغییر دهید.',
+          roman: 'Hanafi maslak ke mutabiq Asr ka waqt saya do guna hone par shuru hota hai (Misl-e-Sani), jabke Shafi\'i, Maliki aur Hanbali maslak mein saya ek guna hone par shuru ho jata hai (Misl-e-Awwal). World cities ke liye Settings mein jakar method change kar sakte hain.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'Open Settings',
+          ur: 'سیٹنگز کھولیں',
+          sd: 'سيٽنگز کوليو',
+          ar: 'فتح الإعدادات',
+          bn: 'সেটিংস খুলুন',
+          id: 'Buka Pengaturan',
+          tr: 'Ayarları Aç',
+          fr: 'Ouvrir les Paramètres',
+          hi: 'सेटिंग्स खोलें',
+          fa: 'باز کردن تنظیمات',
+          roman: 'Settings Kholein',
+        ),
+        routeName: 'settings',
+        icon: Icons.tune_rounded,
+      );
+    }
+
+    // 33. The 3-Minute Precaution Rule (Sukkur Jantri Rule)
+    if (hasAny(['3 minute', '3 min', 'precaution', 'ehtiyat', '3 minute ehtiyat', '3 minute kyu', 'teen minute', '3 mint', '3 منٹ', 'تین منٹ', 'احتیاط', '۳ منٹ احتیاط', '3 منٽ', 'احتياط ڇو', 'احتياط ٣ دقائق', '৩ মিনিটের সতর্কতা', '3 मिनट सावधानी', 'kehati-hatian 3 menit', '3 dakika ihtiyat', 'précaution 3 minutes', 'احتیاط ۳ دقیقه'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'The 3-Minute Precaution Rule',
+          ur: 'تین منٹ کی احتیاط کا شرعی ضابطہ',
+          sd: 'ٽن منٽن جي احتياط جو فقهي اصول',
+          ar: 'قاعدة الاحتياط لثلاث دقائق في المواقيت',
+          bn: 'নামাজে ৩ মিনিটের সতর্কতামূলক বিধান',
+          id: 'Aturan Kehati-hatian 3 Menit',
+          tr: '3 Dakikalık İhtiyat Kuralı',
+          fr: 'La Règle de Précaution des 3 Minutes',
+          hi: '3 मिनट की सावधानी का नियम',
+          fa: 'قاعده احتیاط ۳ دقیقه‌ای در اوقات',
+          roman: '3 Minute Precaution Rule',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Authentic guideline by Hazrat Sayyid Kakakhel & Dr. Hafeezullah (R.A.)',
+          ur: 'ماہر فلکیات حضرت سید کاکاخیل و حضرت ڈاکٹر حفیظ اللہ (رح) کا فیصلہ',
+          sd: 'ماهر فلڪيات سيد ڪاڪاخيل ۽ ڊاڪٽر حفيظ الله (رح) جو حڪم',
+          ar: 'توجيه العلامة الفلكي السيد كاكاخيل والدكتور حفيظ الله رحمهما الله',
+          bn: 'জ্যোতির্বিদ সাইয়্যেদ কাকাখেল ও ডাঃ হাফিজুল্লাহ (রহ.)-এর নির্দেশনা',
+          id: 'Panduan astronomi Hadrat Sayyid Kakakhel & Dr. Hafeezullah (R.A.)',
+          tr: 'Hazreti Seyyid Kakakhel ve Dr. Hafizullah (R.A.) fetvası',
+          fr: 'Directive astronomique de Sayyid Kakakhel et Dr Hafeezullah (R.A.)',
+          hi: 'हज़रत सैय्यद काकाखेल और डॉ. हफ़ीज़ुल्लाह (र.अ.) का नियम',
+          fa: 'رهنمود فلكی حضرت سید کاکاخیل و دکتر حفیظ‌الله (رح)',
+          roman: 'Sayyid Kakakhel & Dr. Hafeezullah (R.A.) Guideline',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'Astronomical scholar Hazrat Sayyid Kakakhel Sahib and Hazrat Dr. Hafeezullah Sahib (R.A.) decreed that prayer timings computed by astronomical formulas must include a 3-minute precaution:\n\n'
+              '1. Prayer & Iftar: Must be observed 3 minutes AFTER the calculated time.\n'
+              '2. Sehri (Fasting Cutoff): Eating and drinking must strictly end 3 minutes BEFORE the calculated Subah Sadiq / Fajr time.\n\n'
+              'This guarantees your fast and prayers remain fully valid and safe beyond any minor horizon or calculation differences. Read full instructions in the Hidayat tab.',
+          ur: 'ماہرِ فلکیات حضرت سید کاکاخیل صاحب اور حضرت ڈاکٹر حفیظ اللہ صاحب (رح) کا فرمانا ہے کہ حسابی تخریج کے بعد احتیاط واجب ہے:\n\n'
+              '1. تمام نمازیں اور افطار: حسابی وقت سے 3 منٹ بعد ادا کی جائیں۔\n'
+              '2. سحری کا اختتام: صبح صادق / فجر کے حسابی وقت سے 3 منٹ پہلے کھانا پینا بند کر دیا جائے۔\n\n'
+              'یہ احتیاط روزہ اور نماز کو کسی بھی حسابی یا جغرافیائی فرق سے محفوظ رکھتی ہے۔ مکمل ہدایات کے لیے ہدایت اسکرین ملاحظہ فرمائیں۔',
+          sd: 'ماهر فلڪيات حضرت سيد ڪاڪاخيل ۽ حضرت ڊاڪٽر حفيظ الله صاحب (رح) جو فيصلو آهي ته حسابي وقتن ۾ 3 منٽن جي احتياط لازم آهي:\n\n'
+              '1. سموريون نمازون ۽ افطار: لکيل وقت کان 3 منٽ پوءِ ڪيا وڃن.\n'
+              '2. سحري جو خاتمو: فجر جي لکيل وقت کان 3 منٽ اڳ کائڻ پيئڻ بند ڪيو وڃي.\n\n'
+              'هيءَ احتياط روزي ۽ نماز کي بلڪل محفوظ رکي ٿي. هدايت پڙهڻ لاءِ هيٺ ڪلڪ ڪريو.',
+          ar: 'قرر العالم الفلكي حضرة السيد كاكاخيل وحضرة الدكتور حفيظ الله رحمهما الله وجوب مراعاة احتياط مدته 3 دقائق في المواقيت المحسوبة فلكياً:\n\n'
+              '1. الصلوات والإفطار: تؤدى بعد الوقت المكتوب بـ 3 دقائق.\n'
+              '2. الإمساك في السحور: يجب التوقف عن الأكل والشرب قبل وقت الفجر بـ 3 دقائق.\n\n'
+              'هذا الاحتياط يضمن صحة الصيام والصلاة ويحفظها من أي تفاوت أفقي. للمزيد اقرأ شاشة الهداية.',
+          bn: 'বিশিষ্ট জ্যোতির্বিদ হযরত সাইয়্যেদ কাকাখেল এবং হযরত ডাঃ হাফিজুল্লাহ সাহেব (রহ.) নির্দেশ দিয়েছেন যে গণনাকৃত সময়ের সাথে ৩ মিনিটের সতর্কতা যুক্ত করা আবশ্যক:\n\n'
+              '১. নামাজ ও ইফতার: প্রদত্ত সময়ের ৩ মিনিট পর আদায় করতে হবে।\n'
+              '২. সেহরির সমাপ্তি: ফজরের সময়ের ৩ মিনিট আগেই খাওয়া-দাওয়া বন্ধ করতে হবে।\n\n'
+              'এই সতর্কতা আপনার রোজা ও নামাজকে সকল প্রকার ভুলভ্রান্তি থেকে নিশ্চিতভাবে নিরাপদ রাখে। বিস্তারিত নির্দেশনার জন্য হেদায়েত পেজটি পড়ুন।',
+          id: 'Pakar astronomi Hadrat Sayyid Kakakhel dan Hadrat Dr. Hafeezullah Sahib (R.A.) menetapkan aturan kehati-hatian 3 menit:\n\n'
+              '1. Sholat & Buka Puasa: Dilaksanakan 3 menit SETELAH waktu perhitungan.\n'
+              '2. Imsak / Sahur: Makan dan minum wajib dihentikan 3 menit SEBELUM waktu Subuh.\n\n'
+              'Kehati-hatian ini memastikan sholat dan puasa Anda tetap sah tanpa keraguan. Buka panduan Hidayat di bawah.',
+          tr: 'Astronomi alimi Seyyid Kakakhel ve Dr. Hafizullah Sahib (R.A.), hesaplanan vakitlerde 3 dakikalık bir ihtiyatın uygulanması gerektiğini belirtmişlerdir:\n\n'
+              '1. Namazlar ve İftar: Yazılı vaktin 3 dakika sonrasında eda edilmelidir.\n'
+              '2. Sahur: İmsak/Sabah namazı vaktinden 3 dakika önce yeme içme kesinlikle kesilmelidir.\n\n'
+              'Bu ihtiyat, namaz ve oruçlarınızı her türlü hesaplama farkından korur. Detaylar için Hidayat bölümünü okuyun.',
+          fr: 'L\'éminent astronome Hazrat Sayyid Kakakhel et Hazrat Dr Hafeezullah Sahib (R.A.) ont établi la règle de précaution des 3 minutes :\n\n'
+              '1. Prières et Iftar : doivent être accomplis 3 minutes APRÈS l\'heure calculée.\n'
+              '2. Fin du Suhoor : cesser de manger et boire 3 minutes AVANT l\'heure de Fajr.\n\n'
+              'Cette précaution garantit la validité absolue de votre jeûne et de vos prières. Consultez l\'écran Hidayat.',
+          hi: 'खगोल शास्त्री हज़रत सैय्यद काकाखेल और हज़रत डॉ. हफ़ीज़ुल्लाह साहिब (र.अ.) का फ़रमान है कि नमाज़ के समय में 3 मिनट की सावधानी अनिवार्य है:\n\n'
+              '1. नमाज़ और इफ़्तार: लिखे हुए समय के 3 मिनट बाद अदा करें।\n'
+              '2. सेहरी की समाप्ति: फ़ज्र के लिखे हुए समय से 3 मिनट पहले खाना-पीना बंद कर दें।\n\n'
+              'यह सावधानी आपके रोज़े और नमाज़ को पूरी तरह सुरक्षित रखती है। हिदायत पढ़ने के लिए नीचे दबाएं।',
+          fa: 'عالم برجسته فلکی حضرت سید کاکاخیل و حضرت دکتر حفیظ‌الله (رح) مقرر فرموده‌اند که در اوقات حسابی، احتیاط ۳ دقیقه‌ای لازم است:\n\n'
+              '1. نمازها و افطار: ۳ دقیقه پس از وقت درج‌شده ادا شوند.\n'
+              '2. پایان سحری: ۳ دقیقه پیش از اذان صبح، خوردن و آشامیدن کاملاً قطع شود.\n\n'
+              'این احتیاط، صحت روزه و نماز را تضمین می‌نماید. برای مطالعه بیشتر به بخش هدایات بروید.',
+          roman: 'Hazrat Sayyid Kakakhel aur Dr. Hafeezullah (R.A.) ke mutabiq 3 minute ki ehtiyat wajib hai: Tamam namazein aur Iftar hisabi time ke 3 minute baad ada karein, aur Sehri hisabi Fajar se 3 minute pehle band karein taake roza aur namaz mehfooz rahe.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'Read Hidayat Guide',
+          ur: 'ہدایات پڑھیں',
+          sd: 'هدايتون پڙهو',
+          ar: 'قراءة الإرشادات والتعليمات',
+          bn: 'হেদায়েত গাইড পড়ুন',
+          id: 'Baca Panduan Hidayat',
+          tr: 'Hidayat Rehberini Oku',
+          fr: 'Lire les Directives Hidayat',
+          hi: 'हिदायत पढ़ें',
+          fa: 'مطالعه بخش هدایات',
+          roman: 'Hidayat Guide Padhein',
+        ),
+        routeName: 'hidayat',
+        icon: Icons.rule_rounded,
+      );
+    }
+
+    // 34. Full Azan Audio vs Beep & Android Background Battery Optimization
+    if (hasAny(['full azan', 'azan stop', 'azan cut', 'azan nahi baji', 'puri azan', 'poori azan', 'azan band', 'azan awaz', 'sound setting', 'battery fix', 'azan cut off', 'پوری اذان', 'اذان بند', 'اذان کیوں نہیں بجی', 'اذان جو آواز', 'الأذان كامل', 'كامل الأذان', 'পুরো আযান', 'পूरी अज़ान', 'पूरी अज़ान', 'adzan lengkap', 'tam ezan sesi', 'azan complet', 'اذان کامل'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Full Azan Playback & Battery Fix',
+          ur: 'مکمل اذان پلے بیک اور بیٹری آپٹیمائزیشن',
+          sd: 'مڪمل اذان آواز ۽ بيٽري آپٽيمائيزيشن',
+          ar: 'تشغيل الأذان كاملاً وحل مشكلة تحسين البطارية',
+          bn: 'সম্পূর্ণ আযান প্লেব্যাক ও ব্যাটারি সমস্যার সমাধান',
+          id: 'Putar Adzan Lengkap & Pengaturan Baterai',
+          tr: 'Tam Ezan Çalma ve Pil İyileştirme Çözümü',
+          fr: 'Lecture Complète de l\'Azan & Optimisation Batterie',
+          hi: 'पूरी अज़ान प्लेबैक और बैटरी ऑप्टिमाइज़ेशन',
+          fa: 'پخش کامل اذان و تنظیم بهینه‌سازی باتری',
+          roman: 'Full Azan Playback & Battery Fix',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Fix Azan cutting off or not playing on lock screen',
+          ur: 'اذان درمیان میں رکنے یا نہ بجنے کا فوری حل',
+          sd: 'اذان اڌ ۾ بند ٿيڻ يا نه وڄڻ جو حل',
+          ar: 'حل توقف صوت الأذان أو عدم تشغيله في شاشة القفل',
+          bn: 'লক স্ক্রিনে আযান বন্ধ হয়ে যাওয়া বা না বাজার সমাধান',
+          id: 'Perbaiki adzan yang terpotong saat layar terkunci',
+          tr: 'Ezanın kilit ekranında kesilmesi veya çalmamasının çözümü',
+          fr: 'Résoudre le problème d\'Azan coupé en écran verrouillé',
+          hi: 'स्क्रीन लॉक होने पर अज़ान रुकने का आसान समाधान',
+          fa: 'رفع مشکل قطع شدن اذان در صفحه قفل گوشی',
+          roman: 'Azan rukne ya na bajne ka aasan solution',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'If Azan cuts off early or does not play on lock screen:\n\n'
+              '1. Go to Notification Health screen in the app.\n'
+              '2. Turn OFF "Battery Optimization" for Sukkur Salah so Android does not kill the sound player in the background.\n'
+              '3. Enable "Autostart" and "Display pop-up windows while running in the background" (especially on Xiaomi, Vivo, Oppo, Samsung).\n'
+              '4. In Reminders tab, ensure Alert Mode is set to "Azan Sound" and media volume is turned up.',
+          ur: 'اگر اذان درمیان میں کٹ جائے یا لاک اسکرین پر نہ بجے تو یہ حل کریں:\n\n'
+              '1. ایپ میں "نوٹیفکیشن ہیلتھ" اسکرین کھولیں۔\n'
+              '2. سکھر صلاۃ کے لیے "بیٹری آپٹیمائزیشن" (Battery Optimization) بند کریں تاکہ اینڈرائیڈ بیک گراؤنڈ میں آواز بند نہ کرے۔\n'
+              '3. شیاؤمی، ویوو، اوپو یا سام سنگ پر "Autostart" کی اجازت دیں۔\n'
+              '4. ریمائنڈرز ٹیب میں الرٹ موڈ کو "Azan Sound" پر رکھیں اور میڈیا والیوم بلند رکھیں۔',
+          sd: 'جيڪڏهن اذان اڌ ۾ بند ٿئي يا لاڪ اسڪرين تي نه وڄي ته هي ڪم ڪريو:\n\n'
+              '1. ايپ ۾ "نوٽيفڪيشن هيلٿ" کوليو.\n'
+              '2. سکر صلاۃ لاءِ "Battery Optimization" بند ڪريو ته جيئن فون آواز کي روڪي نه.\n'
+              '3. Xiaomi، Vivo، يا Samsung فون تي "Autostart" فعال ڪريو.\n'
+              '4. ريمائنڊرز ۾ ايلرٽ موڊ کي "اذان آواز" تي رکو ۽ ميڊيا واليم وڌايو.',
+          ar: 'إذا انقطع صوت الأذان أو لم يعمل عند قفل الشاشة:\n\n'
+              '1. افتح شاشة "صحة الإشعارات" (Notification Health) في التطبيق.\n'
+              '2. عطّل "تحسين البطارية" (Battery Optimization) لتطبيق سكر صلاة حتى لا يوقف النظام المشغل في الخلفية.\n'
+              '3. فعّل إذن "التشغيل التلقائي" (Autostart) خاصة في هواتف شاومي وسامسونج وأوبو وفيفو.\n'
+              '4. في تبويب التنبيهات، تأكد من اختيار نمط "صوت الأذان" مع رفع مستوى صوت الوسائط.',
+          bn: 'যদি আযান মাঝপথে কেটে যায় বা লক স্ক্রিনে না বাজে:\n\n'
+              '১. অ্যাপের "নোটিফিকেশন হেলথ" স্ক্রিন খুলুন।\n'
+              '২. সুক্কুর সালাহ অ্যাপের জন্য "Battery Optimization" বন্ধ করুন যাতে অ্যান্ড্রয়েড ব্যাকগ্রাউন্ডে অডিও বন্ধ না করে।\n'
+              '৩. শাওমি, ভিভো বা স্যামসাং ফোনে "Autostart" পারমিশন চালু করুন।\n'
+              '৪. রিমাইন্ডার ট্যাবে অ্যালার্ট মোড "Azan Sound" নির্বাচন করে মিডিয়া ভলিউম বাড়িয়ে রাখুন।',
+          id: 'Jika suara adzan terpotong atau tidak berbunyi saat layar mati:\n\n'
+              '1. Buka layar "Kesehatan Notifikasi" di aplikasi.\n'
+              '2. Matikan "Optimisasi Baterai" untuk Sukkur Salah agar Android tidak mematikan pemutar suara di latar belakang.\n'
+              '3. Aktifkan izin "Mulai Otomatis" (Autostart) pada ponsel Xiaomi, Vivo, Oppo, atau Samsung.\n'
+              '4. Di tab Pengingat, pastikan Mode Peringatan disetel ke "Suara Adzan".',
+          tr: 'Ezan sesi kilit ekranında erken kesiliyor veya çalmıyorsa:\n\n'
+              '1. Uygulamada "Bildirim Sağlığı" ekranını açın.\n'
+              '2. Android\'in arka planda ses çaları durdurmaması için Sukkur Salah uygulamasında "Pil Tasarrufu/İyileştirmesi"ni kapatın.\n'
+              '3. Xiaomi, Vivo veya Samsung cihazlarda "Otomatik Başlatma" iznini açın.\n'
+              '4. Hatırlatıcılar sekmesinde Uyarı Modunu "Ezan Sesi" olarak seçin.',
+          fr: 'Si l\'Azan s\'interrompt ou ne sonne pas sur l\'écran de verrouillage :\n\n'
+              '1. Ouvrez l\'écran "Santé des Notifications" dans l\'application.\n'
+              '2. Désactivez l\'"Optimisation de la batterie" pour Sukkur Salah afin qu\'Android ne coupe pas l\'audio en arrière-plan.\n'
+              '3. Activez le "Démarrage automatique" (Autostart) sur Xiaomi, Vivo, Samsung, etc.\n'
+              '4. Dans l\'onglet Rappels, vérifiez que le mode d\'alerte est réglé sur "Son de l\'Azan".',
+          hi: 'यदि स्क्रीन लॉक होने पर अज़ान पूरी न बजे या रुक जाए:\n\n'
+              '1. ऐप में "नोटिफिकेशन हेल्थ" स्क्रीन खोलें।\n'
+              '2. सुक्कुर सलाह के लिए "Battery Optimization" को बंद करें ताकि बैकग्राउंड में आवाज़ बंद न हो।\n'
+              '3. शाओमी, वीवो या सैमसंग फोन में "Autostart" की अनुमति चालू करें।\n'
+              '4. रिमाइंडर्स टैब में अलर्ट मोड को "Azan Sound" पर रखें और मीडिया आवाज़ बढ़ाएं।',
+          fa: 'اگر اذان در صفحه قفل قطع می‌شود یا پخش نمی‌گردد:\n\n'
+              '1. صفحه "سلامت اعلان‌ها" را در برنامه باز کنید.\n'
+              '2. گزینه "بهینه‌سازی باتری" (Battery Optimization) را برای سکھر صلاۃ خاموش فرمایید.\n'
+              '3. در گوشی‌های شیائومی، سامسونگ یا ویوو اجازه "Autostart" را فعال نمایید.\n'
+              '4. در برگه یادآورها حالت هشدار را روی "صدای اذان" قرار داده و صدای مدیا را بالا ببرید.',
+          roman: 'Agar Azan lock screen par cut ho jaye to app mein "Notification Health" kholein aur Sukkur Salah ke liye Battery Optimization ko OFF karein. Xiaomi/Samsung par Autostart on karein aur Reminders tab mein Alert Mode ko Azan Sound par rakhein.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'Open Notification Health',
+          ur: 'نوٹیفکیشن ہیلتھ کھولیں',
+          sd: 'نوٽيفڪيشن هيلٿ کوليو',
+          ar: 'فتح صحة الإشعارات',
+          bn: 'নোটিফিকেশন হেলথ খুলুন',
+          id: 'Buka Kesehatan Notifikasi',
+          tr: 'Bildirim Sağlığını Aç',
+          fr: 'Ouvrir Santé des Notifications',
+          hi: 'नोटिफिकेशन हेल्थ खोलें',
+          fa: 'باز کردن سلامت اعلان‌ها',
+          roman: 'Notification Health Kholein',
+        ),
+        routeName: 'notif_health',
+        icon: Icons.battery_charging_full_rounded,
+      );
+    }
+
+    // 35. Pre-Jama'at Reminders (15 Minutes Before Prayer/Jamat)
+    if (hasAny(['pre jamat', 'before jamat', 'jamat reminder', '15 min before', 'pehle alert', 'jamat se pehle', 'waqt se pehle reminder', '10 min pehle', 'نماز سے پہلے الرٹ', 'جماعت سے پہلے الرٹ', 'پهرين الرٽ', 'تنبيه قبل الصلاة', 'নামাজের আগে সতর্কতা', 'नमाज़ से पहले अलर्ट', 'pengingat sebelum jamaah', 'namazdan önce bildirim', 'rappel avant priere', 'هشدار قبل از نماز'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Pre-Prayer & Jama\'at Reminders',
+          ur: 'نماز اور جماعت سے پہلے الرٹ اور ریمائنڈر',
+          sd: 'نماز ۽ جماعت کان اڳ الرٽ ۽ ياد ڏياريندڙ',
+          ar: 'تنبيهات ما قبل الصلاة والجماعة (قبل 15 دقيقة)',
+          bn: 'নামাজ ও জামাতের পূর্ববর্তী সতর্কতা',
+          id: 'Pengingat Sebelum Sholat & Jamaah',
+          tr: 'Namaz ve Cemaatten Önce Uyarı',
+          fr: 'Rappels Avant la Prière et la Jama\'at',
+          hi: 'नमाज़ और जमात से पहले अलर्ट',
+          fa: 'یادآور قبل از اقامه نماز و جماعت',
+          roman: 'Pre-Prayer & Jamaat Reminders',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Get notified 10–15 minutes before prayer to prepare for mosque',
+          ur: 'مسجد کی تیاری کے لیے نماز سے 10 یا 15 منٹ قبل الرٹ پائیں',
+          sd: 'مسجد جي تياريءَ لاءِ نماز کان 15 منٽ اڳ اطلاع حاصل ڪريو',
+          ar: 'احصل على إشعار قبل 10-15 دقيقة للاستعداد للوضوء والمسجد',
+          bn: 'মসজিদে যাওয়ার প্রস্তুতির জন্য ১০-১৫ মিনিট আগে অ্যালার্ট পান',
+          id: 'Dapatkan notifikasi 10-15 menit sebelum sholat untuk persiapan',
+          tr: 'Camiye gitmek için namazdan 10-15 dakika önce uyarı alın',
+          fr: 'Soyez averti 10 à 15 minutes avant pour vous préparer à la mosquée',
+          hi: 'मस्जिद की तैयारी के लिए नमाज़ से 10-15 मिनट पहले अलर्ट प्राप्त करें',
+          fa: 'برای آمادگی و حضور در مسجد ۱۰ تا ۱۵ دقیقه قبل مطلع شوید',
+          roman: 'Namaz se 10-15 min pehle alert payein taake tayari karein',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'You can easily set pre-prayer reminders:\n\n'
+              '1. Go to the Reminders tab.\n'
+              '2. Tap any prayer (Fajr, Zuhr, Asr, Maghrib, Isha).\n'
+              '3. Enable "Pre-Prayer Reminder" and select your preferred offset (e.g., 10 minutes or 15 minutes before).\n\n'
+              'Your phone will alert you ahead of time so you can complete Wudhu and comfortably reach the mosque for Jama\'at.',
+          ur: 'نماز سے قبل یاددہانی کا طریقہ:\n\n'
+              '1. ریمائنڈرز ٹیب میں جائیں۔\n'
+              '2. جس نماز کے لیے الرٹ لگانا ہو (فجر، ظہر، عصر، مغرب، عشاء) اس پر کلک کریں۔\n'
+              '3. "Pre-Prayer Reminder" آن کریں اور وقت منتخب کریں (مثلاً نماز سے 10 یا 15 منٹ قبل)۔\n\n'
+              'آپ کو وقت سے پہلے نرم آواز میں الرٹ مل جائے گا تاکہ آپ باآسانی وضو کر کے جماعت میں شریک ہو سکیں۔',
+          sd: 'نماز کان اڳ الرٽ لڳائڻ جو طريقو:\n\n'
+              '1. ريمائنڊرز ٽيب ۾ وڃو.\n'
+              '2. ڪنهن به نماز (فجر، ظہر، عصر، مغرب، عشاء) تي ٽيپ ڪريو.\n'
+              '3. "Pre-Prayer Reminder" آن ڪري 10 يا 15 منٽ اڳ جو وقت چونڊيو.\n\n'
+              'اوهان کي باجماعت نماز جي تياري ۽ وضو لاءِ اڳواٽ الرٽ ملي ويندو.',
+          ar: 'لضبط تنبيهات ما قبل الصلاة والجماعة:\n\n'
+              '1. انتقل إلى تبويب التنبيهات (Reminders).\n'
+              '2. اضغط على أي صلاة (الفجر، الظهر، العصر، المغرب، العشاء).\n'
+              '3. فعّل خيار التنبيه المسبق (Pre-Prayer Reminder) واختر المدة المرغوبة (10 أو 15 دقيقة قبل الوقت).\n\n'
+              'سينبهك الهاتف قبل الأذان بالوقت الكافي لإتمام الوضوء والوصول إلى المسجد.',
+          bn: 'নামাজের পূর্বে অ্যালার্ট সেট করার নিয়ম:\n\n'
+              '১. রিমাইন্ডার ট্যাবে যান।\n'
+              '২. যেকোনো নামাজের (ফজর, যোহর, আসর, মাগরিব, এশা) ওপর ট্যাপ করুন।\n'
+              '৩. "Pre-Prayer Reminder" চালু করে ১০ বা ১৫ মিনিট পূর্বের সময় নির্বাচন করুন।\n\n'
+              'ফোনে সময়মতো সংকেত বাজবে যাতে আপনি ওজু করে মসজিদে জামাতে পৌঁছাতে পারেন।',
+          id: 'Cara mengatur pengingat sebelum sholat:\n\n'
+              '1. Buka tab Pengingat.\n'
+              '2. Ketuk sholat yang diinginkan (Subuh, Dzuhur, Ashar, Maghrib, Isya).\n'
+              '3. Aktifkan "Pre-Prayer Reminder" dan pilih waktu (misalnya 10 atau 15 menit sebelumnya).\n\n'
+              'Ponsel akan memberi notifikasi lebih awal sehingga Anda dapat berwudhu dan menuju masjid tepat waktu.',
+          tr: 'Namazdan önce hatırlatıcı ayarlamak için:\n\n'
+              '1. Hatırlatıcılar sekmesini açın.\n'
+              '2. Vakti seçin (Sabah, Öğle, İkindi, Akşam, Yatsı).\n'
+              '3. "Pre-Prayer Reminder" seçeneğini aktif edin ve süreyi belirleyin (örneğin 10 veya 15 dakika önce).\n\n'
+              'Camiye vaktinde yetişebilmeniz için telefonunuz sizi önceden uyaracaktır.',
+          fr: 'Pour activer un rappel avant la prière :\n\n'
+              '1. Rendez-vous dans l\'onglet Rappels.\n'
+              '2. Cliquez sur la prière souhaitée (Fajr, Dhuhr, Asr, Maghrib, Isha).\n'
+              '3. Activez "Pre-Prayer Reminder" et choisissez le délai (ex: 10 ou 15 minutes avant).\n\n'
+              'Vous recevrez une alerte préalable pour faire vos ablutions et vous rendre à la mosquée.',
+          hi: 'नमाज़ से पहले अलर्ट सेट करने का तरीका:\n\n'
+              '1. रिमाइंडर्स टैब में जाएं।\n'
+              '2. जिस नमाज़ के लिए रिमाइंडर लगाना हो उस पर टैप करें।\n'
+              '3. "Pre-Prayer Reminder" चालू करें और समय चुनें (जैसे 10 या 15 मिनट पहले)।\n\n'
+              'फ़ोन आपको पहले ही सतर्क कर देगा ताकि आप वुज़ू करके आसानी से जमात में पहुंच सकें।',
+          fa: 'برای تنظیم هشدار قبل از وقت نماز:\n\n'
+              '1. به برگه یادآورها بروید.\n'
+              '2. روی نماز مورد نظر لمس فرمایید.\n'
+              '3. گزینه "Pre-Prayer Reminder" را فعال کرده و زمان دلخواه (۱۰ یا ۱۵ دقیقه قبل) را انتخاب کنید.\n\n'
+              'گوشی پیش از اذان به شما اطلاع می‌دهد تا وضو گرفته و در نماز جماعت حاضر شوید.',
+          roman: 'Namaz se pehle alert lagane ke liye Reminders tab mein jayein, prayer par tap karein aur "Pre-Prayer Reminder" on karke 10 ya 15 minute pehle select karein.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'Open Reminders Tab',
+          ur: 'ریمائنڈرز ٹیب کھولیں',
+          sd: 'ريمائنڊرز ٽيب کوليو',
+          ar: 'فتح تبويب التنبيهات',
+          bn: 'রিমাইন্ডার ট্যাব খুলুন',
+          id: 'Buka Tab Pengingat',
+          tr: 'Hatırlatıcılar Sekmesini Aç',
+          fr: 'Ouvrir les Rappels',
+          hi: 'रिमाइंडर्स टैब खोलें',
+          fa: 'باز کردن برگه یادآورها',
+          roman: 'Reminders Tab Kholein',
+        ),
+        targetTabIndex: 3,
+        icon: Icons.notifications_active_rounded,
+      );
+    }
+
+    // 36. Azan Sound Selection & Voice Preview
+    if (hasAny(['azan sound', 'change azan', 'azan tune', 'makkah azan', 'madinah azan', 'azan preview', 'awaz badlo', 'azan ki awaz', 'اذان کا لہجہ', 'اذان کی آواز', 'مکہ اذان', 'مدینہ اذان', 'اذان جو آواز تبديل', 'صوت الأذان', 'নরম আযান', 'अज़ान की आवाज़', 'suara adzan', 'ezan sesi değiştir', 'changer voix azan', 'تغییر صدای اذان'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Azan Audio Preview & Voice Selection',
+          ur: 'اذان کی آواز اور لہجے کا انتخاب',
+          sd: 'اذان جو آواز ۽ سريلو لهجو چونڊيو',
+          ar: 'معاينة صوت الأذان واختيار المؤذن',
+          bn: 'আযানের সুর ও মুয়াজ্জিন নির্বাচন',
+          id: 'Pratinjau & Pilihan Suara Adzan',
+          tr: 'Ezan Sesi Önizleme ve Müezzin Seçimi',
+          fr: 'Aperçu et Sélection de la Voix de l\'Azan',
+          hi: 'अज़ान की आवाज़ और अंदाज़ का चुनाव',
+          fa: 'پیش‌نمایش و انتخاب صدای اذان',
+          roman: 'Azan Voice Selection & Preview',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Listen to Makkah, Madinah, Al-Aqsa, and classic Azan voices',
+          ur: 'مکہ مکرمہ، مدینہ منورہ اور خوبصورت لحن میں اذان سنیں اور منتخب کریں',
+          sd: 'مڪي شريف ۽ مديني منوره جا سريلا آواز ٻڌو',
+          ar: 'استمع لأذان الحرم المكي والحرم المدني والمسجد الأقصى',
+          bn: 'মক্কা ও মদিনা শরীফের সুললিত আযান শুনুন ও সেট করুন',
+          id: 'Dengarkan suara adzan Makkah, Madinah, dan Masjidil Aqsha',
+          tr: 'Mekke, Medine ve Mescid-i Aksa ezanlarını dinleyin ve seçin',
+          fr: 'Écoutez et choisissez les voix de La Mecque, Médine ou Al-Aqsa',
+          hi: 'मक्का और मदीना शरीफ़ की खूबसूरत अज़ान सुनें और चुनें',
+          fa: 'شنیدن و انتخاب نوای اذان مکه، مدینه و اقصی',
+          roman: 'Makkah, Madinah aur Al-Aqsa azan voices select karein',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'You can customize the Azan sound in the app:\n\n'
+              '1. Tap the button below to open the Azan Preview sheet.\n'
+              '2. Tap the Play button on any Azan to hear its beautiful recitation (Makkah, Madinah, Al-Aqsa, or Takbeer).\n'
+              '3. Select your favorite Azan to use for daily prayer notifications.',
+          ur: 'ایپ میں اذان کی آواز منتخب کرنے کا طریقہ:\n\n'
+              '1. نیچے دیئے گئے بٹن پر کلک کر کے اذان پریویو شیٹ کھولیں۔\n'
+              '2. مکہ مکرمہ، مدینہ منورہ، بیت المقدس یا روایتی اذان کی آواز پلے بٹن سے سنیں۔\n'
+              '3. اپنی پسندیدہ اذان کو نوٹیفکیشن کے لیے منتخب فرمائیں۔',
+          sd: 'اذان جو آواز چونڊڻ جو طريقو:\n\n'
+              '1. هيٺ دٻائي اذان پريويو اسڪرين کوليو.\n'
+              '2. مڪي ۽ مديني واري روح پرور اذان جو آواز ٻڌو.\n'
+              '3. پنهنجو من پسند آواز نمازن لاءِ مقرر ڪريو.',
+          ar: 'يمكنك اختيار صوت الأذان المفضل لديك بسهولة:\n\n'
+              '1. اضغط على الزر أدناه لفتح قائمة معاينة أصوات الأذان.\n'
+              '2. استمع إلى أذان الحرم المكي أو المدني أو الأقصى بالضغط على زر التشغيل.\n'
+              '3. اختر الصوت الذي تفضله ليكون نغمة الأذان للصلوات الخمس.',
+          bn: 'অ্যাপে আযানের সুর পরিবর্তন করার নিয়ম:\n\n'
+              '১. নিচে চাপ দিয়ে আযান প্রিভিউ শিট খুলুন।\n'
+              '২. মক্কা বা মদিনা শরীফের মনোরম আযান প্লে বাটনে চাপ দিয়ে শুনুন।\n'
+              '৩. আপনার পছন্দের আযানটি নোটিফিকেশন হিসেবে নির্বাচন করুন।',
+          id: 'Anda dapat menyesuaikan suara adzan di aplikasi:\n\n'
+              '1. Ketuk tombol di bawah untuk membuka pratinjau suara adzan.\n'
+              '2. Putar dan dengarkan lantunan adzan Makkah, Madinah, atau Al-Aqsha.\n'
+              '3. Pilih suara favorit Anda untuk digunakan sebagai pengingat sholat.',
+          tr: 'Uygulamadaki ezan sesini kolayca değiştirebilirsiniz:\n\n'
+              '1. Ezan Önizleme sayfasını açmak için aşağıdaki butona dokunun.\n'
+              '2. Mekke veya Medine ezanlarını dinlemek için Oynat butonuna basın.\n'
+              '3. Beğendiğiniz ezan sesini namaz bildirimleriniz için seçin.',
+          fr: 'Personnalisez la voix de l\'Azan selon vos préférences :\n\n'
+              '1. Appuyez ci-dessous pour ouvrir la liste des voix d\'Azan.\n'
+              '2. Écoutez les magnifiques enregistrements de La Mecque ou Médine.\n'
+              '3. Définissez votre voix préférée pour les alertes de prière.',
+          hi: 'ऐप में अज़ान की आवाज़ बदलने का तरीका:\n\n'
+              '1. नीचे दिए गए बटन पर टैप करके अज़ान प्रीव्यू खोलें।\n'
+              '2. मक्का या मदीना शरीफ़ की खूबसूरत अज़ान प्ले करके सुनें।\n'
+              '3. अपनी पसंदीदा अज़ान को नमाज़ के अलर्ट के लिए सेट करें।',
+          fa: 'نحوه تغییر و انتخاب نوای اذان:\n\n'
+              '1. با لمس دکمه زیر برگه پیش‌نمایش اذان را باز کنید.\n'
+              '2. نوای دلنشین اذان مکه، مدینه یا اقصی را بشنوید.\n'
+              '3. نوای دلخواه خود را برای اوقات نماز تنظیم نمایید.',
+          roman: 'Azan ki awaz change karne ke liye neeche button par tap karein, Makkah ya Madinah azan preview sunein aur apni pasandeeda voice select karein.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'Preview Azan Sounds',
+          ur: 'اذان کی آوازیں سنیں',
+          sd: 'اذان جو آواز ٻڌو',
+          ar: 'معاينة أصوات الأذان',
+          bn: 'আযানের শব্দ শুনুন',
+          id: 'Pratinjau Suara Adzan',
+          tr: 'Ezan Seslerini Dinle',
+          fr: 'Écouter les Sons d\'Azan',
+          hi: 'अज़ान की आवाज़ें सुनें',
+          fa: 'شنیدن صداهای اذان',
+          roman: 'Azan Sounds Preview Karein',
+        ),
+        routeName: 'azan_sound',
+        icon: Icons.music_note_rounded,
+      );
+    }
+
+    // 37. 15-Line vs 16-Line Quran Mushaf Selection
+    if (hasAny(['15 line', '16 line', 'mushaf line', 'hifz quran', '15 satori', '16 satori', '15 سطری', '16 سطری', 'حفظ کا قرآن', '١٥ سطري', '١٦ سطري', '15 লাইনের কুরআন', '16 লাইনের কুরআন', '15 লাইন क़ुरआन', '16 लाइन क़ुरआन', 'al quran 15 baris', '15 satırlı kuran', 'coran 15 lignes', 'قرآن ۱۵ سطری', 'قرآن ۱۶ سطری'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: '15-Line & 16-Line Quran Mushaf',
+          ur: '15 سطری اور 16 سطری قرآنِ پاک کے نسخے',
+          sd: '15 ۽ 16 سٽن وارا قرآن پاڪ جا نسخا',
+          ar: 'المصحف الشريف ١٥ سطراً و ١٦ سطراً',
+          bn: '১৫ ও ১৬ লাইনের কুরআনুল কারীম',
+          id: 'Mushaf Al-Qur\'an 15 & 16 Baris',
+          tr: '15 ve 16 Satırlı Kur\'an-ı Kerim Mushafı',
+          fr: 'Le Noble Coran en 15 et 16 Lignes',
+          hi: '15 लाइन और 16 लाइन पवित्र क़ुरआन',
+          fa: 'مصحف قرآن کریم ۱۵ سطری و ۱۶ سطری',
+          roman: '15-Line & 16-Line Quran Mushaf',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Saudi Madinah standard & Subcontinent Huffaz Mushaf with translations',
+          ur: 'مدینہ منورہ طرز اور برصغیر کے حفاظ کرام کا معیاری نسخہ بمع ترجمہ',
+          sd: 'مدينه منوره طرز ۽ سنڌ و پاڪ جي حفاظن جو معياري نسخو',
+          ar: 'مصحف المدينة النبوية ومصحف الحفاظ مع الترجمة',
+          bn: 'মদিনা ও উপমহাদেশের হাফেজি কুরআন অনুবাদের সুবিধাসহ',
+          id: 'Standar Madinah & Mushaf Huffaz dilengkapi terjemahan',
+          tr: 'Medine baskısı ve hafızlar için 16 satırlı meal seçeneği',
+          fr: 'Standard Médine et Mushaf des Huffaz avec traductions',
+          hi: 'मदीना शैली और हाफ़िज़े क़ुरआन के लिए अनुवाद सहित',
+          fa: 'نسخه مدینه منوره و نسخه حفاظ به همراه ترجمه',
+          roman: 'Madinah 15-line & Huffaz 16-line Mushaf with translation',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'Sukkur Salah provides both authentic Quran Mushaf formats:\n\n'
+              '1. 15-Line Mushaf: The international Madinah standard where every page ends with a complete verse.\n'
+              '2. 16-Line Mushaf: The widely preferred format across the Subcontinent for memorization (Hifz).\n\n'
+              'You can easily switch between them, zoom smoothly, read verse-by-verse Urdu or English translations, and jump to any Surah or Parah instantly.',
+          ur: 'سکھر صلاۃ ایپ میں قرآن پاک کے دونوں معتبر نسخے موجود ہیں:\n\n'
+              '1. 15 سطری مصحف: بین الاقوامی مدینہ منورہ کا معیاری نسخہ جس کے ہر صفحے کے آخر پر آیت ختم ہوتی ہے۔\n'
+              '2. 16 سطری مصحف: برصغیر پاک و ہند کے حفاظ کرام کا پسندیدہ و مستند نسخہ۔\n\n'
+              'آپ قرآن ٹیب میں جا کر دونوں نسخوں میں سوئچ کر سکتے ہیں، صفحات زوم کر سکتے ہیں اور اردو یا انگریزی ترجمہ بھی ساتھ پڑھ سکتے ہیں۔',
+          sd: 'سکر صلاۃ ايپ ۾ قرآن پاڪ جا ٻئي مستند نسخا موجود آهن:\n\n'
+              '1. 15 سٽن وارو نسخو: مديني منوره جو عالمي نسخو جنهن جي هر صفحي تي آيت مڪمل ٿئي ٿي.\n'
+              '2. 16 سٽن وارو نسخو: حفظ ڪندڙن لاءِ برصغير جو پسنديده نسخو.\n\n'
+              'اوهان قرآن ٽيب ۾ وڃي آسانيءَ سان پڙهي سگهو ٿا ۽ گڏوگڏ ترجمو به ڏسي سگهو ٿا.',
+          ar: 'يوفر تطبيق سكر صلاة نسختين أصيلتين للمصحف الشريف:\n\n'
+              '1. مصحف ١٥ سطراً: النسخة العالمية المعتمدة لمصحف المدينة النبوية حيث تنتهي كل صفحة برأس آية.\n'
+              '2. مصحف ١٦ سطراً: النسخة الشائعة والمعتمدة لدى حفاظ القرآن في شبه القارة الهندية.\n\n'
+              'يمكنك التبديل بينهما، وتكبير الصفحات، وقراءة الترجمة آية بآية بكل سهولة في تبويب القرآن.',
+          bn: 'সুক্কুর সালাহ অ্যাপে কুরআনের দুটি নির্ভরযোগ্য রূপ রয়েছে:\n\n'
+              '১. ১৫ লাইনের মুসহাফ: আন্তর্জাতিক মদিনা শরীফের স্ট্যান্ডার্ড সংস্করণ যেখানে প্রতি পৃষ্ঠার শেষে আয়াত সমাপ্ত হয়।\n'
+              '২. ১৬ লাইনের মুসহাফ: হিফজের জন্য বহুল ব্যবহৃত উপমহাদেশীয় হাফেজী কুরআন।\n\n'
+              'কুরআন ট্যাবে গিয়ে আপনি উভয় সংস্করণের মাঝে পরিবর্তন করতে পারবেন এবং অনুবাদও পড়তে পারবেন।',
+          id: 'Sukkur Salah menyediakan dua format mushaf Al-Qur\'an:\n\n'
+              '1. Mushaf 15 Baris: Standar internasional Madinah di mana setiap halaman berakhir dengan akhir ayat.\n'
+              '2. Mushaf 16 Baris: Format populer untuk para penghafal Al-Qur\'an (Huffaz).\n\n'
+              'Anda dapat beralih format, memperbesar teks, dan membaca terjemahan ayat per ayat di tab Al-Qur\'an.',
+          tr: 'Sukkur Salah iki güvenilir Mushaf formatı sunar:\n\n'
+              '1. 15 Satırlı Mushaf: Her sayfanın bir ayetle bittiği uluslararası Medine baskısı.\n'
+              '2. 16 Satırlı Mushaf: Hafızların ezber için tercih ettiği geleneksel nüsha.\n\n'
+              'Kur\'an sekmesinden istediğiniz nüshayı seçebilir, büyütebilir ve Türkçe/İngilizce meal ile okuyabilirsiniz.',
+          fr: 'Sukkur Salah propose deux formats authentiques du Coran :\n\n'
+              '1. Mushaf 15 Lignes : Le standard international de Médine où chaque page se termine par un verset.\n'
+              '2. Mushaf 16 Lignes : Le format privilégié pour la mémorisation (Hifz).\n\n'
+              'Basculez facilement entre les deux et lisez les traductions dans l\'onglet Coran.',
+          hi: 'सुक्कुर सलाह ऐप में पवित्र क़ुरआन के दोनों प्रामाणिक नुस्खे उपलब्ध हैं:\n\n'
+              '1. 15 लाइन क़ुरआन: अंतरराष्ट्रीय मदीना शरीफ़ का मानक नुस्खा जिसके हर पन्ने पर आयत समाप्त होती है।\n'
+              '2. 16 लाइन क़ुरआन: हाफ़िज़ों द्वारा हिफ़्ज़ के लिए उपयोग किया जाने वाला पारंपरिक नुस्खा।\n\n'
+              'क़ुरआन टैब में जाकर आप दोनों में बदल सकते हैं और अनुवाद भी पढ़ सकते हैं।',
+          fa: 'برنامه سکھر صلاۃ هر دو نسخه معتبر قرآن کریم را ارائه می‌دهد:\n\n'
+              '1. مصحف ۱۵ سطری: نسخه استاندارد بین‌المللی مدینه منوره که هر صفحه با پایان آیه خاتمه می‌یابد.\n'
+              '2. مصحف ۱۶ سطری: نسخه رایج حفاظ برای حفظ قرآن مجید.\n\n'
+              'در برگه قرآن می‌توانید بین این دو نسخه جابجا شوید و ترجمه را نیز مطالعه فرمایید.',
+          roman: 'Sukkur Salah mein 15-line Madinah standard aur 16-line Huffaz Mushaf dono maujood hain. Quran tab mein jakar dono mein switch karein, zoom karein aur translation padhein.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'Open Holy Quran',
+          ur: 'قرآنِ پاک کھولیں',
+          sd: 'قرآن پاڪ کوليو',
+          ar: 'فتح القرآن الكريم',
+          bn: 'পবিত্র কুরআন খুলুন',
+          id: 'Buka Al-Qur\'an',
+          tr: 'Kur\'an-ı Kerim\'i Aç',
+          fr: 'Ouvrir le Saint Coran',
+          hi: 'पवित्र क़ुरआन खोलें',
+          fa: 'باز کردن قرآن کریم',
+          roman: 'Holy Quran Kholein',
+        ),
+        targetTabIndex: 4,
+        icon: Icons.menu_book_rounded,
+      );
+    }
+
+    // 38. Munajat-e-Maqbool 7 Manzils Explanation
+    if (hasAny(['munajat e maqbool', 'munajat maqbool', '7 manzil', 'haftawar duain', 'thanvi', 'seven manzils', 'مناجات مقبول', 'سات منزلیں', 'ہفتہ وار دعائیں', 'مناجات مقبول ڇا آهي', 'مناجاة مقبول', 'মুনাজাত-এ-মাকবুল', 'मुनाजात-ए-मक़बूल', 'munajatul maqbul', 'münacat-ı makbul', 'munajat e maqbool 7'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Munajat-e-Maqbool (7 Daily Manzils)',
+          ur: 'مناجاتِ مقبول (سات روزانہ منزلیں)',
+          sd: 'مناجات مقبول (ست ڏهاڙي منزلون)',
+          ar: 'مناجاة مقبول (سبع منازل يومية للأدعية)',
+          bn: 'মুনাজাত-এ-মাকবুল (দৈনিক ৭টি মঞ্জিল)',
+          id: 'Munajat-e-Maqbool (7 Manzil Harian)',
+          tr: 'Münacat-ı Makbul (Haftalık 7 Menzil)',
+          fr: 'Munajat-e-Maqbool (7 Manzils Quotidiennes)',
+          hi: 'मुनाजात-ए-मक़बूल (7 दैनिक मंज़िलें)',
+          fa: 'مناجات مقبول (۷ منزل دعای روزانه)',
+          roman: 'Munajat-e-Maqbool (7 Manzils)',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Compiled by Hakim al-Ummah Maulana Ashraf Ali Thanvi (R.A.)',
+          ur: 'حکیم الامت حضرت مولانا اشرف علی تھانوی (رح) کی جامع مرتب کردہ دعائیں',
+          sd: 'حڪيم الامت مولانا اشرف علي ٿانوي (رح) جون مسنون دعائون',
+          ar: 'مجموعة الأدعية المأثورة المنسوبة لحكيم الأمة مولانا أشرف علي التهانوي',
+          bn: 'হাকীমুল উম্মত মাওলানা আশরাফ আলী থানভী (রহ.) সংকলিত',
+          id: 'Kumpulan doa harian oleh Maulana Ashraf Ali Thanvi (R.A.)',
+          tr: 'Hakimü\'l-Ümme Mevlana Eşref Ali Tehanevi (R.A.) derlemesi',
+          fr: 'Recueil d\'invocations par Maulana Ashraf Ali Thanvi (R.A.)',
+          hi: 'हकीमुल उम्मत मौलाना अशरफ़ अली थानवी (र.अ.) द्वारा संकलित',
+          fa: 'گردآوری ادعیه مسنونه توسط مولانا اشرف‌علی تهانوی (رح)',
+          roman: 'Maulana Ashraf Ali Thanvi (R.A.) Dua Compilation',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'Munajat-e-Maqbool is an esteemed collection of authentic Quranic and Prophetic supplications compiled by Hazrat Maulana Ashraf Ali Thanvi (R.A.).\n\n'
+              'It is systematically arranged into 7 Manzils corresponding to each day of the week (Monday through Sunday), allowing believers to recite comprehensive duas for forgiveness, faith, and well-being every single day.\n\n'
+              'Tap below to read the 7 Manzils with smooth navigation.',
+          ur: 'مناجاتِ مقبول قرآنی آیات اور احادیثِ مبارکہ پر مشتمل جامع ترین مسنون دعاؤں کا مجموعہ ہے جسے حکیم الامت حضرت مولانا اشرف علی تھانوی (رح) نے مرتب فرمایا۔\n\n'
+              'اسے ہفتے کے سات دنوں (پیر تا اتوار) کے حساب سے 7 منزلوں میں تقسیم کیا گیا ہے تاکہ ہر مسلمان روزانہ ایک منزل پڑھ کر دنیا و آخرت کی تمام خیرات و برکات حاصل کر سکے۔\n\n'
+              'مناجات مقبول پڑھنے کے لیے نیچے دیے گئے بٹن پر کلک کریں۔',
+          sd: 'مناجات مقبول قرآن پاڪ ۽ حديثن جي مسنون دعائن جو بي بها گلدستو آهي، جنهن کي حڪيم الامت مولانا اشرف علي ٿانوي (رح) مرتب ڪيو.\n\n'
+              'هن کي هفتي جي ستن ڏينهن (سومر کان آچر) مطابق 7 منزلن ۾ ورهايو ويو آهي ته جيئن هر ڏينهن مسنون دعائون پڙهي سگهجن.\n\n'
+              'پڙهڻ لاءِ هيٺ ڪلڪ ڪريو.',
+          ar: 'مناجاة مقبول هي مجموعة جامعة من الأدعية القرآنية والنبوية المأثورة، قام بجمعها وترتيبها حكيم الأمة مولانا أشرف علي التهانوي رحمه الله.\n\n'
+              'قُسّمت هذه الأدعية بدقة إلى 7 منازل توافق أيام الأسبوع من الإثنين إلى الأحد، لتيسير القراءة اليومية للمسلم ونيل البركات والرحمات.\n\n'
+              'اضغط أدناه لفتح مناجاة مقبول وتلاوة منازلها السبع.',
+          bn: 'মুনাজাত-এ-মাকবুল হলো পবিত্র কুরআন ও হাদিসের বিশুদ্ধ দোয়াসমূহের এক অনন্য সংকলন, যা সংকলন করেছেন হাকীমুল উম্মত হযরত মাওলানা আশরাফ আলী থানভী (রহ.)।\n\n'
+              'সপ্তাহের সাত দিনের (সোমবার থেকে রবিবার) সাথে মিল রেখে এটিকে ৭টি মঞ্জিলে বিন্যস্ত করা হয়েছে যাতে প্রত্যহ একটি মঞ্জিল সহজে তিলাওয়াত করা যায়।\n\n'
+              'মুনাজাত-এ-মাকবুল পাঠ করতে নিচে চাপুন।',
+          id: 'Munajat-e-Maqbool adalah kumpulan doa-doa mustajab dari Al-Qur\'an dan As-Sunnah yang disusun oleh Maulana Ashraf Ali Thanvi (R.A.).\n\n'
+              'Disusun ke dalam 7 Manzil harian (Senin hingga Ahad) sehingga umat Islam dapat mengamalkannya dengan mudah setiap hari.\n\n'
+              'Ketuk di bawah untuk membaca Munajat-e-Maqbool.',
+          tr: 'Münacat-ı Makbul, Mevlana Eşref Ali Tehanevi (R.A.) tarafından Kur\'an ve sünnetteki dualardan derlenmiş eşsiz bir dua mecmuasıdır.\n\n'
+              'Haftanın her gününe (Pazartesi\'den Pazar\'a) bir menzil düşecek şekilde 7 bölüme ayrılmıştır.\n\n'
+              '7 menzili okumak için aşağıdaki butona dokunun.',
+          fr: 'Munajat-e-Maqbool est un recueil béni d\'invocations coraniques et prophétiques assemblé par Maulana Ashraf Ali Thanvi (R.A.).\n\n'
+              'Il est divisé en 7 Manzils correspondant aux jours de la semaine (du lundi au dimanche) pour une lecture quotidienne aisée.\n\n'
+              'Appuyez ci-dessous pour lire Munajat-e-Maqbool.',
+          hi: 'मुनाजात-ए-मक़बूल क़ुरआन और हदीस की प्रामाणिक दुआओं का संग्रह है जिसे हकीमुल उम्मत मौलाना अशरफ़ अली थानवी (र.अ.) ने संकलित किया।\n\n'
+              'इसे सप्ताह के सातों दिनों (सोमवार से रविवार) के हिसाब से 7 मंज़िलों में विभाजित किया गया है ताकि प्रतिदिन एक मंज़िल पढ़ी जा सके।\n\n'
+              'मुनाजात-ए-मक़बूल पढ़ने के लिए नीचे दबाएं।',
+          fa: 'مناجات مقبول مجموعه‌ای ارزشمند از دعاهای قرآنی و نبوی است که توسط حکیم‌الامت مولانا اشرف‌علی تهانوی (رح) گردآوری شده است.\n\n'
+              'این مجموعه به ۷ منزل بر اساس روزهای هفته (دوشنبه تا یکشنبه) تقسیم شده تا مؤمنان هر روز به دعا و مناجات بپردازند.\n\n'
+              'برای خواندن مناجات مقبول دکمه زیر را لمس فرمایید.',
+          roman: 'Munajat-e-Maqbool Quran o Hadith ki masnoon duon ka majmua hai jise Maulana Ashraf Ali Thanvi (R.A.) ne 7 manzils (Monday to Sunday) mein arrange kiya hai. Padhne ke liye neeche click karein.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'Open Munajat-e-Maqbool',
+          ur: 'مناجاتِ مقبول کھولیں',
+          sd: 'مناجات مقبول کوليو',
+          ar: 'فتح مناجاة مقبول',
+          bn: 'মুনাজাত-এ-মাকবুল খুলুন',
+          id: 'Buka Munajat-e-Maqbool',
+          tr: 'Münacat-ı Makbul\'ü Aç',
+          fr: 'Ouvrir Munajat-e-Maqbool',
+          hi: 'मुनाजात-ए-मक़बूल खोलें',
+          fa: 'باز کردن مناجات مقبول',
+          roman: 'Munajat-e-Maqbool Kholein',
+        ),
+        targetTabIndex: 5,
+        icon: Icons.auto_stories_rounded,
+      );
+    }
+
+    // 39. Ahmiyat-e-Ramzan Booklet Overview
+    if (hasAny(['ahmiyat e ramzan', 'ahmiyat ramzan', 'ramzan book', 'importance of ramadan', 'fazail e ramzan', 'ramzan fazilat', 'اہمیت رمضان', 'فضائل رمضان', 'رمضان ڪتاب', 'اهميت رمضان', 'أهمية رمضان', 'রমজানের গুরুত্ব', 'अहमियत-ए-रमज़ान', 'keutamaan ramadhan', 'ramazanın önemi', 'importance du ramadan'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Ahmiyat-e-Ramzan Booklet',
+          ur: 'کتابچہ اہمیتِ رمضان المبارک',
+          sd: 'ڪتابچو اهميت رمضان المبارڪ',
+          ar: 'كتيب أهمية شهر رمضان المبارك',
+          bn: 'আহমিয়াতে রমজান পুস্তিকা',
+          id: 'Buku Keutamaan Bulan Ramadhan',
+          tr: 'Ramazan\'ın Önemi Risalesi',
+          fr: 'Livret de l\'Importance du Ramadan',
+          hi: 'पुस्तिका अहमियत-ए-रमज़ान',
+          fa: 'کتابچه اهمیت رمضان المبارک',
+          roman: 'Ahmiyat-e-Ramzan Booklet',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Authored by Hazrat Dr. Hafeezullah Sahib (Qaddasallahu Sirrahu)',
+          ur: 'مصنف: حضرت ڈاکٹر حفیظ اللہ صاحب (قدس سرہ)',
+          sd: 'مصنف: حضرت ڊاڪٽر حفيظ الله صاحب (رح)',
+          ar: 'تأليف: حضرة الدكتور حفيظ الله رحمه الله',
+          bn: 'রচয়িতা: হযরত ডাঃ হাফিজুল্লাহ সাহেব (রহ.)',
+          id: 'Karya: Hadrat Dr. Hafeezullah Sahib (R.A.)',
+          tr: 'Müellif: Hazreti Dr. Hafizullah Sahib (R.A.)',
+          fr: 'Auteur : Hazrat Dr Hafeezullah Sahib (R.A.)',
+          hi: 'लेखक: हज़रत डॉ. हफ़ीज़ुल्लाह साहिब (र.अ.)',
+          fa: 'اثر: حضرت دکتر حفیظ‌الله صاحب (رح)',
+          roman: 'By Hazrat Dr. Hafeezullah Sahib (R.A.)',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'The booklet "Ahmiyat-e-Ramzan" was written by Hazrat Dr. Hafeezullah Sahib (Qaddasallahu Sirrahu).\n\n'
+              'It explains the profound spiritual rewards of fasting, the inner wisdom of Ramadan, practical rulings on Sehri and Iftar, and guidance on maximizing good deeds during this blessed month.\n\n'
+              'You can read the entire illustrated text offline in the app.',
+          ur: 'کتابچہ "اہمیتِ رمضان" حضرت ڈاکٹر حفیظ اللہ صاحب (قدس سرہ) کا ایک گراں قدر تصنیف ہے۔\n\n'
+              'اس میں ماہِ صیام کے فضائل و برکات، روزے کے باطنی مقاصد، سحری و افطاری کے ضروری احکام اور رمضان کی راتوں کو زندہ کرنے کے پر تاثیر رہنما اصول بیان کیے گئے ہیں۔\n\n'
+              'آپ ایپ میں یہ مکمل کتابچہ بغیر انٹرنیٹ کے باآسانی پڑھ سکتے ہیں۔',
+          sd: 'ڪتابچو "اهميت رمضان" حضرت ڊاڪٽر حفيظ الله صاحب (رح) جو لکيل هڪ قيمتي روحاني ڪتاب آهي.\n\n'
+              'هن ۾ رمضان جا فضائل، روزي جو روحاني مقصد، سحري ۽ افطاري جا اهم احڪام بيان ڪيا ويا آهن.\n\n'
+              'اوهان بنا نيٽ جي هي پورو ڪتاب پڙهي سگهو ٿا.',
+          ar: 'كتيب "أهمية رمضان" هو أثر مبارك خطه حضرة الدكتور حفيظ الله رحمه الله.\n\n'
+              'يبين الكتيب أسرار الصيام وفضائل الشهر الكريم، وأحكام السحور والإفطار، وآداب إحياء ليالي رمضان بالعبادة والذكر.\n\n'
+              'يمكنك قراءة الكتيب كاملاً وبسهولة دون إنترنت داخل التطبيق.',
+          bn: '"আহমিয়াতে রমজান" পুস্তিকাটি হযরত ডাঃ হাফিজুল্লাহ সাহেব (রহ.) কর্তৃক রচিত একটি অমূল্য গ্রন্থ।\n\n'
+              'এতে রোজার গভীর আধ্যাত্মিক মর্যাদা, মাহে রমজানের ফজিলত, সেহরি ও ইফতারের সঠিক বিধান এবং রাত জেগে ইবাদতের পথনির্দেশ সংক্ষেপে আলোচনা করা হয়েছে।\n\n'
+              'আপনি অফলাইনে সম্পূর্ণ বইটি পড়তে পারবেন।',
+          id: 'Buku "Ahmiyat-e-Ramzan" ditulis oleh Hadrat Dr. Hafeezullah Sahib (R.A.).\n\n'
+              'Membahas rahasia puasa, keutamaan agung bulan suci Ramadhan, adab sahur dan berbuka, serta petunjuk menghidupkan malam Ramadhan dengan amal shalih.\n\n'
+              'Dapat dibaca secara lengkap dan offline di aplikasi.',
+          tr: '"Ahmiyat-e-Ramzan" risalesi Hazreti Dr. Hafizullah Sahib (R.A.) tarafından kaleme alınmıştır.\n\n'
+              'Orucun hikmetlerini, Ramazan ayının eşsiz bereketlerini, sahur ve iftar edeplerini açıklar.\n\n'
+              'Kitapçığı internetsiz olarak uygulamada okuyabilirsiniz.',
+          fr: 'Le livret "Ahmiyat-e-Ramzan" a été rédigé par Hazrat Dr Hafeezullah Sahib (R.A.).\n\n'
+              'Il dévoile les vertus du jeûne, les bénédictions du mois sacré, les règles du Suhoor et de l\'Iftar, et comment vivifier ses nuits.\n\n'
+              'Accessible en lecture intégrale hors ligne dans l\'application.',
+          hi: 'पुस्तिका "अहमियत-ए-रमज़ान" हज़रत डॉ. हफ़ीज़ुल्लाह साहिब (र.अ.) द्वारा लिखी गई एक अनमोल पुस्तक है।\n\n'
+              'इसमें रोज़े के आध्यात्मिक लाभ, रमज़ान की बरकतें, सेहरी और इफ़्तार के नियम और इबादत के तरीके बयान किए गए हैं।\n\n'
+              'आप इसे ऑफ़लाइन आसानी से पढ़ सकते हैं।',
+          fa: 'کتابچه "اهمیت رمضان" نوشته حضرت دکتر حفیظ‌الله صاحب (رح) است.\n\n'
+              'این اثر به تبیین برکات ماه مبارک، حکمت‌های روزه‌داری، احکام سحری و افطار و آداب شب‌زنده‌داری می‌پردازد.\n\n'
+              'می‌توانید کل این کتابچه را به‌صورت آفلاین مطالعه فرمایید.',
+          roman: 'Ahmiyat-e-Ramzan booklet Hazrat Dr. Hafeezullah Sahib (R.A.) ki tasneef hai jisme Ramadan ke fazail aur roze ke ahkam bayan kiye gaye hain. Padhne ke liye neeche tap karein.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'Read Ahmiyat-e-Ramzan',
+          ur: 'اہمیتِ رمضان پڑھیں',
+          sd: 'اهميت رمضان پڙهو',
+          ar: 'قراءة كتيب أهمية رمضان',
+          bn: 'আহমিয়াতে রমজান পড়ুন',
+          id: 'Baca Ahmiyat-e-Ramzan',
+          tr: 'Ahmiyat-e-Ramzan\'ı Oku',
+          fr: 'Lire Ahmiyat-e-Ramzan',
+          hi: 'अहमियत-ए-रमज़ान पढ़ें',
+          fa: 'مطالعه اهمیت رمضان',
+          roman: 'Ahmiyat-e-Ramzan Padhein',
+        ),
+        routeName: 'ahmiyat_ramzan_index',
+        icon: Icons.menu_book_rounded,
+      );
+    }
+
+    // 40. Digital Tasbeeh Nature Scenes, Haptics & Sound
+    if (hasAny(['tasbeeh sound', 'tasbeeh vibration', 'nature scene', 'tasbeeh theme', 'tasbeeh target', 'tasbeeh reset', 'tasbeeh background', 'تسبیح کی آواز', 'تسبیح وائبریشن', 'نیچر سین', 'تسبیح کا پس منظر', 'تسبيح آواز', 'تسبيح وائبريشن', 'مشهد الطبيعة', 'صوت المسبحة', 'اهتزاز المسبحة', 'তাসবীহ শব্দ', 'তাসবীহ ভাইব্রেশন', 'তस्बीह आवाज़', 'तस्बीह आवाज़', 'तस्बीह वाइब्रेशन', 'suara tasbih', 'getaran tasbih', 'tesbih sesi', 'tesbih titreşimi', 'son tasbih', 'vibration chapelet', 'صدای تسبیح', 'لرزش تسبیح'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Digital Tasbeeh Nature Scenes & Feedback',
+          ur: 'ڈیجیٹل تسبیح، قدرتی مناظر، آواز و وائبریشن',
+          sd: 'ڊيجيٽل تسبيح، قدرتي نظارا، آواز ۽ وائبريشن',
+          ar: 'المسبحة الإلكترونية: مناظر طبيعية، صوت واهتزاز',
+          bn: 'ডিজিটাল তাসবীহ: মনোরম দৃশ্য, শব্দ ও কম্পন',
+          id: 'Tasbih Digital: Suasana Alam, Suara & Getaran',
+          tr: 'Zikirmatik: Doğa Manzaraları, Ses ve Titreşim',
+          fr: 'Tasbeeh Numérique : Paysages Naturels, Son et Vibration',
+          hi: 'डिजिटल तस्बीह: प्राकृतिक दृश्य, आवाज़ और कंपन',
+          fa: 'تسبیح دیجیتال: مناظر طبیعی، صدا و لرزش',
+          roman: 'Tasbeeh Nature Scenes, Sound & Vibration',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Customize haptics, click sounds, 33/100/1000 targets, and backgrounds',
+          ur: '33، 100 اور 1000 کے اہداف، کلک آواز، وائبریشن اور متحرک پس منظر',
+          sd: '33، 100 جا هدف، آواز، وائبريشن ۽ سهڻا پس منظر',
+          ar: 'تخصيص أهداف الذكر (33/100/1000)، الاهتزاز، والصوت، والخلفيات الطبيعية',
+          bn: '৩৩/১০০/১০০০ গণনা লক্ষ্য, ক্লিক শব্দ, কম্পন ও চমৎকার ব্যাকগ্রাউন্ড',
+          id: 'Kustomisasi target (33/100/1000), getaran, suara klik, dan latar belakang',
+          tr: '33/100/1000 hedefleri, tıklama sesi, titreşim ve doğa arka planları',
+          fr: 'Personnalisez les objectifs (33/100/1000), le retour haptique et les paysages',
+          hi: '33/100/1000 लक्ष्य, क्लिक आवाज़, कंपन और प्राकृतिक बैकग्राउंड',
+          fa: 'تنظیم اهداف ذکر، لرزش، صدای تیک و پس‌زمینه‌های زنده طبیعت',
+          roman: '33/100 targets, click sound, vibration aur nature scenes',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'The Digital Tasbeeh offers a serene, rich experience:\n\n'
+              '1. Scenic Backgrounds: Tap the palette icon to switch between relaxing Nature Scenes (waterfall, forest, twilight) or minimalist mode.\n'
+              '2. Haptic & Sound Feedback: Enable gentle vibrations and realistic mechanical click sounds.\n'
+              '3. Target Presets: Select preset limits of 33, 100, 500, 1000, or count freely without limits.\n'
+              '4. Auto-Save: Your count is saved automatically even if you exit the app.',
+          ur: 'ڈیجیٹل تسبیح کا روح پرور اور جدید نظام:\n\n'
+              '1. قدرتی مناظر: پیلٹ آئیکون پر کلک کر کے پرسکون قدرتی مناظر (آبشار، سرسبز جنگل، شام کا منظر) یا سادہ موڈ میں تبدیل کریں۔\n'
+              '2. آواز اور وائبریشن: ہر ذکر پر نرم وائبریشن اور کلک کی آواز آن یا آف کریں۔\n'
+              '3. ہدف کی تعداد: 33، 100، 500، 1000 یا بغیر حد کے کھلا شمار منتخب کریں۔\n'
+              '4. خودکار بچت: آپ کا ذکر محفوظ رہتا ہے چاہے آپ ایپ بند کر دیں۔',
+          sd: 'ڊيجيٽل تسبيح جا بهترين فيچرز:\n\n'
+              '1. قدرتي نظارا: آبشار، ٻيلو ۽ پرامن مناظر چونڊيو.\n'
+              '2. آواز ۽ وائبريشن: هر ٽيپ تي وائبريشن يا ڪلڪ آواز لڳايو.\n'
+              '3. حد مقرر ڪريو: 33، 100، 500، 1000 يا بي حد تسبیح پڙهو.\n'
+              '4. خودڪار سيو: ايپ بند ڪرڻ سان به اوهان جو ڳڻپ محفوظ رهي ٿو.',
+          ar: 'توفر المسبحة الإلكترونية تجربة ذكر إيمانية متكاملة:\n\n'
+              '1. مناظر طبيعية هادئة: اضغط على أيقونة الألوان للاختيار بين مشاهد الطبيعة (شلال، غابة، غروب) أو النمط البسيط.\n'
+              '2. الصوت والاهتزاز: يمكنك تفعيل الاهتزاز اللمسي وصوت النقرة الواقعي مع كل تسبيحة.\n'
+              '3. أهداف الذكر: اختر الحد المناسب (33، 100، 500، 1000) أو عدّ مفتوح.\n'
+              '4. الحفظ التلقائي: يتم حفظ عدد تسبيحاتك تلقائياً حتى عند إغلاق التطبيق.',
+          bn: 'ডিজিটাল তাসবীহ একটি চমৎকার ও প্রশান্তিময় অভিজ্ঞতা প্রদান করে:\n\n'
+              '১. মনোরম প্রাকৃতিক দৃশ্য: প্যালেট আইকনে চাপ দিয়ে ঝর্ণা, বন বা সন্ধ্যার দৃশ্যপট নির্বাচন করুন।\n'
+              '২. শব্দ ও ভাইব্রেশন: প্রতি তাসবীহে মৃদু কম্পন ও ক্লিকে শব্দ চালু বা বন্ধ করুন।\n'
+              '৩. গণনার লক্ষ্যমাত্রা: ৩৩, ১০০, ৫০০, ১০০০ বা সীমাহীন গণনা বেছে নিন।\n'
+              '৪. অটো সেভ: অ্যাপ বন্ধ করলেও আপনার জিকিরের সংখ্যা হারিয়ে যাবে না।',
+          id: 'Tasbih Digital memberikan pengalaman zikir yang tenang dan mendalam:\n\n'
+              '1. Pemandangan Alam: Ketuk ikon palet untuk memilih latar alam (air terjun, hutan, senja) atau mode minimalis.\n'
+              '2. Suara & Getaran: Aktifkan getaran halus dan bunyi klik mekanik di setiap ketukan.\n'
+              '3. Target Zikir: Pilih target 33, 100, 500, 1000, atau hitungan bebas.\n'
+              '4. Simpan Otomatis: Jumlah zikir tersimpan secara otomatis.',
+          tr: 'Zikirmatik huzurlu bir zikir deneyimi sunar:\n\n'
+              '1. Doğa Manzaraları: Şelale, orman ve alacakaranlık manzaraları ile sade mod arasında geçiş yapın.\n'
+              '2. Ses ve Titreşim: Her dokunuşta hafif titreşim ve tıklama sesini etkinleştirin.\n'
+              '3. Hedef Seçimi: 33, 100, 500, 1000 veya serbest sayım belirleyin.\n'
+              '4. Otomatik Kayıt: Uygulamayı kapatsanız dahi sayınız korunur.',
+          fr: 'Le Tasbeeh numérique offre une expérience d\'évocation apaisante :\n\n'
+              '1. Paysages Naturels : Choisissez des arrière-plans zen (cascade, forêt, crépuscule) ou le mode épuré.\n'
+              '2. Son et Vibration : Activez le retour tactile et le son de clic à chaque prière.\n'
+              '3. Objectifs : Choisissez 33, 100, 500, 1000 ou un décompte libre.\n'
+              '4. Sauvegarde automatique : Votre progression est conservée automatiquement.',
+          hi: 'डिजिटल तस्बीह का शांत और सुंदर अनुभव:\n\n'
+              '1. प्राकृतिक दृश्य: पैलेट आइकन पर टैप करके झरना, जंगल या शाम के शांत दृश्य चुनें।\n'
+              '2. आवाज़ और कंपन: हर ज़िक्र पर हल्का कंपन और क्लिक की आवाज़ ऑन/ऑफ करें।\n'
+              '3. लक्ष्य सीमा: 33, 100, 500, 1000 या असीमित गिनती चुनें।\n'
+              '4. ऑटो-सेव: ऐप बंद करने पर भी आपकी गिनती सुरक्षित रहती है।',
+          fa: 'تسبیح دیجیتال تجربه‌ای آرام‌بخش و معنوی را فراهم می‌آورد:\n\n'
+              '1. مناظر زنده طبیعت: با لمس نماد پالت، مناظر آبشار، جنگل یا حالت ساده را انتخاب کنید.\n'
+              '2. صدا و لرزش: لرزش لمسی و صدای ملایم کلیک را فعال یا غیرفعال فرمایید.\n'
+              '3. تعیین حد ذکر: شمارش ۳۳، ۱۰۰، ۵۰۰، ۱۰۰۰ یا آزاد را برگزینید.\n'
+              '4. ذخیره خودکار: شمارش شما حتی با خروج از برنامه محفوظ می‌ماند.',
+          roman: 'Tasbeeh mein waterfall/forest ke nature scenes lagayein, 33/100 targets set karein, aur gentle vibration ya click sound on karein. Count hamesha auto-save rehta hai.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'Open Digital Tasbeeh',
+          ur: 'ڈیجیٹل تسبیح کھولیں',
+          sd: 'ڊيجيٽل تسبيح کوليو',
+          ar: 'فتح المسبحة الإلكترونية',
+          bn: 'ডিজিটাল তাসবীহ খুলুন',
+          id: 'Buka Tasbih Digital',
+          tr: 'Zikirmatiği Aç',
+          fr: 'Ouvrir le Chapelet Tasbeeh',
+          hi: 'डिजिटल तस्बीह खोलें',
+          fa: 'باز کردن تسبیح دیجیتال',
+          roman: 'Digital Tasbeeh Kholein',
+        ),
+        targetTabIndex: 6,
+        icon: Icons.fingerprint_rounded,
+      );
+    }
+
+    // 41. Qibla Compass Calibration (Figure-8 Motion) & Troubleshooting
+    if (hasAny(['qibla wrong', 'compass wrong', 'calibrate compass', 'qibla issue', 'qibla ghalat', 'compass hil raha', 'qibla ghum raha', 'qibla compass issue', 'قبلہ غلط', 'کمپاس کیلیبریٹ', 'قطب نما صحيح ناهي', 'معايرة البوصلة', 'البوصلة لا تعمل', 'اتجاه القبلة خاطئ', 'কিবলা ভুল', 'কম্পাস ক্যালিব্রেট', 'क़िबला गलत', 'कंपास कैलिब्रेट', 'kalibrasi kompas', 'arah kiblat salah', 'pusula kalibrasyonu', 'kıble yanlış', 'calibrer boussole', 'boussole qibla fausse', 'کالیبره قطب نما', 'جهت قبله اشتباه'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Qibla Compass Calibration (Figure-8 Motion)',
+          ur: 'قبلہ کمپاس کی درستگی (8 کا ہندسہ بنا کر کیلیبریٹ کریں)',
+          sd: 'قبلا قطب نما جي درستگي (8 جو انگ ٺاهي درست ڪريو)',
+          ar: 'معايرة بوصلة القبلة (حركة الرقم 8 في الهواء)',
+          bn: 'কিবলা কম্পাস ক্যালিব্রেশন (৮ আকৃতির গতি)',
+          id: 'Kalibrasi Kompas Kiblat (Gerakan Angka 8)',
+          tr: 'Kıble Pusulası Kalibrasyonu (8 Hareketi)',
+          fr: 'Étalonnage de la Boussole Qibla (Mouvement en 8)',
+          hi: 'क़िबला कंपास कैलिब्रेशन (8 के आकार में घुमाएं)',
+          fa: 'کالیبراسیون قطب‌نمای قبله (حرکت عدد ۸ انگلیسی در هوا)',
+          roman: 'Qibla Compass Calibration (Figure-8 Motion)',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Calibrate phone magnetometer sensor for accurate Kaaba direction',
+          ur: 'کعبۃ اللہ کے درست رخ کے لیے فون سینسر کو درست کریں',
+          sd: 'خاني ڪعبي جي صحيح رخ لاءِ سينسر درست ڪريو',
+          ar: 'معايرة حساس المغناطيسية للحصول على أدق اتجاه للكعبة المشرفة',
+          bn: 'কাবা শরীফের সঠিক দিকের জন্য ফোনের সেন্সর নির্ভুল করুন',
+          id: 'Kalibrasi sensor kompas ponsel untuk arah Ka\'bah yang akurat',
+          tr: 'Kabe yönünün tam tespiti için telefon manyetometresini ayarlayın',
+          fr: 'Calibrez le magnétomètre du téléphone pour une direction précise',
+          hi: 'सटीक काबा दिशा के लिए फ़ोन के मैग्नेटोमीटर को सही करें',
+          fa: 'کالیبره کردن حسگر مغناطیسی گوشی برای قبله‌یابی دقیق',
+          roman: 'Sahi Kaaba direction ke liye phone sensor calibrate karein',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'If the Qibla needle is spinning or pointing in the wrong direction:\n\n'
+              '1. Figure-8 Movement: Wave your phone in the air making a smooth "Figure-8" (∞) gesture for 5 seconds to recalibrate the magnetic sensor.\n'
+              '2. Remove Magnetic Cases: Phone covers with metal plates or magnetic clasps severely distort compass accuracy.\n'
+              '3. Keep Away from Metal: Stay clear of laptops, refrigerators, and reinforced concrete walls.\n'
+              '4. Turn ON GPS: Ensure device Location/GPS is enabled for accurate geographic azimuth.',
+          ur: 'اگر قبلہ کمپاس کی سوئی گھوم رہی ہو یا رخ غلط بتا رہی ہو تو یہ حل اپنائیں:\n\n'
+              '1. ہندسہ 8 کا موشن: فون کو ہاتھ میں پکڑ کر ہوا میں 5 سیکنڈ کے لیے انگریزی کے "8" کے ہندسے کی طرح لہرائیں تاکہ سینسر کیلیبریٹ ہو جائے۔\n'
+              '2. مقناطیسی کور ہٹائیں: اگر فون پر مقناطیس والا کور یا دھاتی اسٹینڈ لگا ہو تو اسے اتار دیں۔\n'
+              '3. الیکٹرانکس سے فاصلہ: لیپ ٹاپ، بجلی کے بورڈ یا لوہے کی چیزوں سے دور ہو کر بیٹھیں۔\n'
+              '4. لوکیشن (GPS) آن کریں تاکہ ایپ آپ کے مقام کے عین مطابق زاویہ نکال سکے۔',
+          sd: 'جيڪڏهن قبلي جو رخ صحيح نه پيو اچي ته هي تدبير اختيار ڪريو:\n\n'
+              '1. فون کي هٿ ۾ وٺي هوا ۾ انگريزي 8 (Figure-8) وانگر 5 سيڪنڊ ڦيرايو.\n'
+              '2. مقناطيس وارو فون ڪور لاٿو ڇو ته اهو قطب نما کي خراب ڪري ٿو.\n'
+              '3. لوهي شين يا ڪمپيوٽر کان ٿورو پري ٿيو.\n'
+              '4. فون جو لوڪيشن (GPS) آن رکو.',
+          ar: 'إذا كانت إبرة القبلة تدور عشوائياً أو تشير إلى اتجاه خاطئ:\n\n'
+              '1. حركة الرقم 8: حرّك هاتفك في الهواء بهدوء على شكل رقم (8) بالإنجليزية لمدة 5 ثوانٍ لإعادة معايرة حساس البوصلة.\n'
+              '2. انزع الأغطية المغناطيسية: أغطية الهواتف التي تحتوي على مغناطيس أو قطع معدنية تشوش دقة البوصلة بشدة.\n'
+              '3. ابتعد عن الأجهزة الإلكترونية: ابتعد عن الحواسيب والأسلاك الكهربائية والأجسام المعدنية.\n'
+              '4. فعّل خدمة الموقع (GPS) لضبط إحداثيات موقعك بدقة متناهية.',
+          bn: 'যদি কিবলা কম্পাসের কাঁটা ঘোরে বা ভুল দিক নির্দেশ করে:\n\n'
+              '১. ৮ আকৃতির গতি: ফোনটি হাতে নিয়ে বাতাসে ইংরেজি "8" অক্ষরের মতো ৫ সেকেন্ড ঘুরিয়ে সেন্সর ক্যালিব্রেট করুন।\n'
+              '২. ম্যাগনেটিক কভার খুলুন: ফোনে কোনো ম্যাগনেট বা ধাতব কভার থাকলে তা খুলে ফেলুন।\n'
+              '৩. ইলেকট্রনিক্স থেকে দূরে থাকুন: ল্যাপটপ, টিভি বা লোহার বস্তু থেকে দূরে গিয়ে দাঁড়ান।\n'
+              '৪. ফোনের GPS লোকেশন চালু রাখুন যাতে সঠিক কোণ গণনা করা যায়।',
+          id: 'Jika jarum kiblat berputar atau mengarah ke arah yang salah:\n\n'
+              '1. Gerakan Angka 8: Gerakkan ponsel di udara membentuk pola angka 8 (∞) selama 5 detik untuk mengkalibrasi sensor kompas.\n'
+              '2. Lepas Casing Magnet: Casing yang memiliki magnet atau logam dapat merusak akurasi kompas.\n'
+              '3. Jauhi Benda Logam: Hindari berada dekat laptop, kulkas, atau tiang besi.\n'
+              '4. Aktifkan GPS untuk perhitungan azimut yang sangat presisi.',
+          tr: 'Kıble ibresi dönüyor veya yanlış yön gösteriyorsa:\n\n'
+              '1. 8 Hareketi: Manyetik sensörü sıfırlamak için telefonunuzu havada 5 saniye boyunca "8" çizecek şekilde sallayın.\n'
+              '2. Mıknatıslı Kılıfları Çıkarın: Mıknatıslı veya metal plakalı kılıflar pusulayı bozar.\n'
+              '3. Metallerden Uzak Durun: Bilgisayar, elektrik kabloları ve demir eşyalardan uzaklaşın.\n'
+              '4. Doğru açı hesaplaması için telefonunuzun GPS konumunu açık tutun.',
+          fr: 'Si l\'aiguille de la Qibla tourne ou pointe dans la mauvaise direction :\n\n'
+              '1. Mouvement en 8 : Agitez doucement votre téléphone dans les airs en dessinant un 8 pendant 5 secondes pour réétalonner la boussole.\n'
+              '2. Retirez les coques magnétiques : Les aimants et plaques de métal faussent gravement le capteur.\n'
+              '3. Éloignez-vous des métaux : Évitez les ordinateurs, réfrigérateurs et structures métalliques.\n'
+              '4. Activez le GPS pour une précision géographique maximale.',
+          hi: 'यदि क़िबला कंपास की सुई घूम रही हो या गलत दिशा बता रही हो:\n\n'
+              '1. 8 का मोशन: फ़ोन को हाथ में लेकर हवा में अंग्रेजी के "8" के आकार में 5 सेकंड घुमाएं ताकि सेंसर कैलिब्रेट हो सके।\n'
+              '2. मैग्नेटिक कवर हटाएं: फ़ोन के कवर में चुंबक या धातु हो तो उसे निकाल दें।\n'
+              '3. इलेक्ट्रॉनिक उपकरणों से दूर रहें: लैपटॉप, तारों या लोहे की वस्तुओं से दूर हटें।\n'
+              '4. सटीक दिशा के लिए फ़ोन का GPS चालू रखें।',
+          fa: 'اگر عقربه قبله می‌چرخد یا جهت نادرست را نشان می‌دهد:\n\n'
+              '1. حرکت شکل عدد ۸: گوشی را در هوا به شکل عدد ۸ انگلیسی به مدت ۵ ثانیه بچرخانید تا حسگر مغناطیسی مجدداً تنظیم شود.\n'
+              '2. قاب‌های آهنربایی را جدا کنید: قاب‌های مگنت‌دار یا فلزی دقت قطب‌نما را مختل می‌کنند.\n'
+              '3. از وسایل فلزی و لپ‌تاپ فاصله بگیرید.\n'
+              '4. لوکیشن (GPS) گوشی را برای محاسبه دقیق روشن نگه دارید.',
+          roman: 'Agar Qibla direction sahi na aaye to phone ko hawa mein figure-8 (∞) motion mein 5 seconds ke liye ghumayein taake sensor calibrate ho. Metal/magnetic case utaar dein aur GPS on rakhein.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'Open Qibla Compass',
+          ur: 'قبلہ کمپاس کھولیں',
+          sd: 'قبلا قطب نما کوليو',
+          ar: 'فتح بوصلة القبلة',
+          bn: 'কিবলা কম্পাস খুলুন',
+          id: 'Buka Kompas Kiblat',
+          tr: 'Kıble Pusulasını Aç',
+          fr: 'Ouvrir la Boussole Qibla',
+          hi: 'क़िबला कंपास खोलें',
+          fa: 'باز کردن قطب‌نمای قبله',
+          roman: 'Qibla Compass Kholein',
+        ),
+        targetTabIndex: 7,
+        icon: Icons.explore_rounded,
+      );
+    }
+
+    // 42. Suhoor & Iftar Fasting Duas (Roza Rakhne aur Kholne ki Dua)
+    if (hasAny(['sehri ki dua', 'iftar ki dua', 'roza dua', 'fasting dua', 'sehri dua', 'iftari dua', 'dua e iftar', 'dua e sehri', 'roza rakhne ki dua', 'roza kholne ki dua', 'سحری کی دعا', 'افطار کی دعا', 'روزہ رکھنے کی دعا', 'افطاري جي دعا', 'سحري جي دعا', 'دعاء السحور', 'دعاء الإفطار', 'রোজার নিয়ত', 'ইফতারের দোয়া', 'रोज़ा रखने की दुआ', 'इफ़्तार की दुआ', 'doa buka puasa', 'doa sahur', 'iftar duası', 'sahur duası', 'dua de rupture du jeune', 'دعای افطار', 'دعای روزه'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Suhoor & Iftar Fasting Duas',
+          ur: 'سحری اور افطار کی مسنون دعائیں',
+          sd: 'سحري ۽ افطار جون مسنون دعائون',
+          ar: 'أدعية السحور ونية الصوم والإفطار',
+          bn: 'সেহরি ও ইফতারের মাসনুন দোয়া',
+          id: 'Doa Sahur & Buka Puasa',
+          tr: 'Sahur Niyeti ve İftar Duaları',
+          fr: 'Invocations du Suhoor et de l\'Iftar',
+          hi: 'सेहरी और इफ़्तार की मसनून दुआएं',
+          fa: 'ادعیه مسنونه سحری، نیت روزه و افطار',
+          roman: 'Sehri Aur Iftar Ki Duain',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Masnoon supplications for beginning and breaking the fast',
+          ur: 'روزہ رکھنے کی نیت اور روزہ افطار کرنے کی دعائیں',
+          sd: 'روزي رکڻ جي نيت ۽ افطاريءَ جون دعائون',
+          ar: 'الأدعية المأثورة عند بدء الصيام وعند الإفطار',
+          bn: 'রোজা রাখার নিয়ত ও রোজা ভাঙার সময় পঠিত দোয়া',
+          id: 'Lafal niat puasa dan doa saat berbuka puasa',
+          tr: 'Oruca niyet ve iftar açarken okunacak dualar',
+          fr: 'Invocations prophétiques pour l\'intention du jeûne et la rupture',
+          hi: 'रोज़ा रखने की नीयत और रोज़ा खोलने की दुआएं',
+          fa: 'دعاهای مأثور هنگام نیت روزه و هنگام افطار',
+          roman: 'Roza rakhne aur kholne ki masnoon duain',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'Masnoon Duas for Fasting:\n\n'
+              '1. Dua for Suhoor (Intention to Fast):\n'
+              'وَبِصَوْمِ غَدٍ نَّوَيْتُ مِنْ شَهْرِ رَمَضَانَ\n'
+              '"I intend to keep the fast tomorrow for the month of Ramadan."\n\n'
+              '2. Dua for Iftar (Breaking Fast):\n'
+              'اللَّهُمَّ إِنِّي لَكَ صُمْتُ وَعَلَى رِزْقِكَ أَفْطَرْتُ\n'
+              '"O Allah, I fasted for You and I break my fast with Your sustenance."\n\n'
+              'Remember to end Sehri 3 minutes before Fajr and observe Iftar 3 minutes after sunset according to the precaution rule.',
+          ur: 'روزے کی مسنون دعائیں:\n\n'
+              '1. سحری / روزہ رکھنے کی دعا (نیت):\n'
+              'وَبِصَوْمِ غَدٍ نَّوَيْتُ مِنْ شَهْرِ رَمَضَانَ\n'
+              'ترجمہ: "اور میں نے ماہِ رمضان کے کل کے روزے کی نیت کی۔"\n\n'
+              '2. افطار / روزہ کھولنے کی دعا:\n'
+              'اللَّهُمَّ إِنِّي لَكَ صُمْتُ وَعَلَى رِزْقِكَ أَفْطَرْتُ\n'
+              'ترجمہ: "اے اللہ! میں نے تیرے ہی لیے روزہ رکھا اور تیرے ہی رزق سے افطار کیا۔"\n\n'
+              'احتیاطی قاعدے کے تحت سحری حسابی فجر سے 3 منٹ قبل ختم کریں اور افطار غروبِ آفتاب کے 3 منٹ بعد کریں۔',
+          sd: 'روزي جون مسنون دعائون:\n\n'
+              '1. سحري / روزي رکڻ جي دعا:\n'
+              'وَبِصَوْمِ غَدٍ نَّوَيْتُ مِنْ شَهْرِ رَمَضَانَ\n'
+              'ترجمو: "۽ مون رمضان شريف جي سڀاڻي واري روزي جي نيت ڪئي."\n\n'
+              '2. افطاري جي دعا:\n'
+              'اللَّهُمَّ إِنِّي لَكَ صُمْتُ وَعَلَى رِزْقِكَ أَفْطَرْتُ\n'
+              'ترجمو: "اي الله! مون تنهنجي ئي واسطي روزو رکيو ۽ تنهنجي ئي ڏنل رزق سان افطار ڪيو."\n\n'
+              'سحري لکيل وقت کان 3 منٽ اڳ بند ڪريو ۽ افطار 3 منٽ پوءِ ڪريو.',
+          ar: 'الأدعية المأثورة للصيام:\n\n'
+              '1. دعاء نية الصيام عند السحور:\n'
+              'وَبِصَوْمِ غَدٍ نَّوَيْتُ مِنْ شَهْرِ رَمَضَانَ\n'
+              '(نويت صيام غدٍ من شهر رمضان مباركاً لوجه الله تعالى).\n\n'
+              '2. دعاء الإفطار عند المغرب:\n'
+              'اللَّهُمَّ إِنِّي لَكَ صُمْتُ وَعَلَى رِزْقِكَ أَفْطَرْتُ\n'
+              'وكذلك: "ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الأَجْرُ إِنْ شَاءَ اللَّهُ".\n\n'
+              'يرجى تذكر الإمساك قبل الفجر بـ 3 دقائق والإفطار بعد الغروب بـ 3 دقائق وفق قاعدة الاحتياط.',
+          bn: 'রোজার মাসনুন দোয়াসমূহ:\n\n'
+              '১. সেহরির সময় রোজার নিয়ত:\n'
+              'وَبِصَوْمِ غَدٍ نَّوَيْتُ مِنْ شَهْرِ رَمَضَانَ\n'
+              'অনুবাদ: "আমি পবিত্র মাহে রমজানের আগামীকালের রোজা রাখার নিয়ত করলাম।"\n\n'
+              '২. ইফতারের দোয়া:\n'
+              'اللَّهُمَّ إِنِّي لَكَ صُمْتُ وَعَلَى رِزْقِكَ أَفْطَرْتُ\n'
+              'অনুবাদ: "হে আল্লাহ! আমি তোমার সন্তুষ্টির জন্যই রোজা রেখেছি এবং তোমার রিযিক দিয়েই ইফতার করছি।"\n\n'
+              'সতর্কতা অনুযায়ী সেহরি ফজরের ৩ মিনিট পূর্বে শেষ করুন এবং সূর্যাস্তের ৩ মিনিট পর ইফতার করুন।',
+          id: 'Doa-doa Masnun untuk Puasa:\n\n'
+              '1. Niat Puasa saat Sahur:\n'
+              'وَبِصَوْمِ غَدٍ نَّوَيْتُ مِنْ شَهْرِ رَمَضَانَ\n'
+              'Artinya: "Aku berniat puasa esok hari di bulan Ramadhan."\n\n'
+              '2. Doa saat Berbuka Puasa:\n'
+              'اللَّهُمَّ إِنِّي لَكَ صُمْتُ وَعَلَى رِزْقِكَ أَفْطَرْتُ\n'
+              'Artinya: "Ya Allah, untuk-Mu aku berpuasa dan dengan rezeki-Mu aku berbuka."\n\n'
+              'Ingat untuk mengakhiri sahur 3 menit sebelum Subuh dan berbuka 3 menit setelah Maghrib sesuai aturan kehati-hatian.',
+          tr: 'Oruç İle İlgili Masnun Dualar:\n\n'
+              '1. Sahurda Oruca Niyet:\n'
+              'وَبِصَوْمِ غَدٍ نَّوَيْتُ مِنْ شَهْرِ رَمَضَانَ\n'
+              'Anlamı: "Ramazan ayının yarınki orucuna niyet ettim."\n\n'
+              '2. İftar Açma Duası:\n'
+              'اللَّهُمَّ إِنِّي لَكَ صُمْتُ وَعَلَى رِزْقِكَ أَفْطَرْتُ\n'
+              'Anlamı: "Allah\'ım! Senin rızan için oruç tuttum ve Senin rızkınla iftarımı açtım."\n\n'
+              'İhtiyat gereği sahuru vaktin 3 dakika öncesinde tamamlayıp, iftarı 3 dakika sonrasında açınız.',
+          fr: 'Invocations prophétiques pour le jeûne :\n\n'
+              '1. Intention du Suhoor (Jeûne) :\n'
+              'وَبِصَوْمِ غَدٍ نَّوَيْتُ مِنْ شَهْرِ رَمَضَانَ\n'
+              'Sens : "J\'ai l\'intention de jeûner demain pour le mois de Ramadan."\n\n'
+              '2. Invocation de l\'Iftar (Rupture du jeûne) :\n'
+              'اللَّهُمَّ إِنِّي لَكَ صُمْتُ وَعَلَى رِزْقِكَ أَفْطَرْتُ\n'
+              'Sens : "Ô Allah, c\'est pour Toi que j\'ai jeûné et c\'est avec Ta subsistance que je romps mon jeûne."\n\n'
+              'Terminez le Suhoor 3 minutes avant Fajr et rompez le jeûne 3 minutes après le coucher du soleil par précaution.',
+          hi: 'रोज़े की मसनून दुआएं:\n\n'
+              '1. सेहरी / रोज़ा रखने की नीयत:\n'
+              'وَبِصَوْمِ غَدٍ نَّوَيْتُ مِنْ شَهْرِ رَمَضَانَ\n'
+              'अनुवाद: "और मैंने रमज़ानुल मुबारक के कल के रोज़े की नीयत की।"\n\n'
+              '2. इफ़्तार / रोज़ा खोलने की दुआ:\n'
+              'اللَّهُمَّ إِنِّي لَكَ صُمْتُ وَعَلَى رِزْقِكَ أَفْطَرْتُ\n'
+              'अनुवाद: "ऐ अल्लाह! मैंने तेरे ही लिए रोज़ा रखा और तेरे ही रिज़्क़ से इफ़्तार किया।"\n\n'
+              'सावधानी के तहत सेहरी फ़ज्र से 3 मिनट पहले खत्म करें और इफ़्तार सूर्यास्त के 3 मिनट बाद करें।',
+          fa: 'ادعیه مسنونه روزه‌داری:\n\n'
+              '1. دعای نیت روزه هنگام سحر:\n'
+              'وَبِصَوْمِ غَدٍ نَّوَيْتُ مِنْ شَهْرِ رَمَضَانَ\n'
+              'ترجمه: "و نیت کردم به روزه فردا از ماه مبارک رمضان."\n\n'
+              '2. دعای افطار هنگام مغرب:\n'
+              'اللَّهُمَّ إِنِّي لَكَ صُمْتُ وَعَلَى رِزْقِكَ أَفْطَرْتُ\n'
+              'ترجمه: "بارالها! برای تو روزه گرفتم و با روزی تو افطار نمودم."\n\n'
+              'طبق قاعده احتیاط سحری را ۳ دقیقه پیش از اذان صبح تمام کرده و ۳ دقیقه پس از غروب افطار فرمایید.',
+          roman: 'Sehri ki dua: "Wa bisawmi ghadin nawaitu min shahri ramadan". Iftar ki dua: "Allahumma inni laka sumtu wa ala rizqika aftartu". Precaution rule ke tehat Sehri 3 minute pehle band karein aur Iftar 3 minute baad karein.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'View Today\'s Timings',
+          ur: 'آج کے اوقات دیکھیں',
+          sd: 'اڄ جا وقت ڏسو',
+          ar: 'عرض مواقيت اليوم',
+          bn: 'আজকের সময়সূচী দেখুন',
+          id: 'Lihat Jadwal Hari Ini',
+          tr: 'Bugünün Vakitlerini Gör',
+          fr: 'Voir les Horaires du Jour',
+          hi: 'आज के नमाज़ समय देखें',
+          fa: 'مشاهده اوقات امروز',
+          roman: 'Aaj Ke Auqat Dekhein',
+        ),
+        targetTabIndex: 1,
+        icon: Icons.restaurant_rounded,
+      );
+    }
+
+    // 43. Share Timings Cards to WhatsApp & Social Media
+    if (hasAny(['share timing', 'share card', 'whatsapp share', 'share jantri', 'send timings', 'timings share', 'share schedule', 'شیئر کریں', 'واٹس ایپ پر شیئر', 'کارڈ شیئر', 'ٽائمنگ شيئر', 'مشاركة المواقيت', 'مشاركة الجدول', 'সময় শেয়ার করুন', 'নমাज़ समय शेयर करें', 'bagikan jadwal', 'vakitleri paylaş', 'partager horaires', 'اشتراک گذاری اوقات'])) {
+      return AssistantResult(
+        type: AssistantResultType.appFeatureGuide,
+        title: _l10n(settings,
+          en: 'Share Prayer Timings Cards to WhatsApp',
+          ur: 'نماز کے خوبصورت کارڈز واٹس ایپ پر شیئر کریں',
+          sd: 'نماز جا سهڻا ڪارڊز واٽس ايپ تي شيئر ڪريو',
+          ar: 'مشاركة بطاقات مواقيت الصلاة عبر واتساب',
+          bn: 'হোয়াটসঅ্যাপে নামাজের সুন্দর কার্ড শেয়ার করুন',
+          id: 'Bagikan Kartu Jadwal Sholat ke WhatsApp',
+          tr: 'Namaz Vakitleri Kartlarını WhatsApp\'ta Paylaşın',
+          fr: 'Partager les Cartes d\'Horaires sur WhatsApp',
+          hi: 'नमाज़ के सुंदर कार्ड्स व्हाट्सएप पर शेयर करें',
+          fa: 'اشتراک‌گذاری کارت‌های زیبای اوقات نماز در واتساپ',
+          roman: 'Share Prayer Cards to WhatsApp',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Generate high-definition image cards for daily & monthly timings',
+          ur: 'روزانہ اور ماہانہ اوقات کے فل ایچ ڈی تصویری کارڈز بنائیں اور بھیجیں',
+          sd: 'روزانه ۽ ماهوار وقتن جا فل ايڇ ڊي تصويري ڪارڊ شيئر ڪريو',
+          ar: 'إنشاء بطاقات صور عالية الدقة للمواقيت اليومية والشهرية',
+          bn: 'দৈনিক ও মাসিক সময়সূচীর এইচডি ইমেজ কার্ড তৈরি ও শেয়ার করুন',
+          id: 'Buat kartu gambar beresolusi tinggi untuk jadwal harian & bulanan',
+          tr: 'Günlük ve aylık vakitler için yüksek çözünürlüklü görsel kartlar oluşturun',
+          fr: 'Générez des cartes en haute définition pour les horaires quotidiens et mensuels',
+          hi: 'दैनिक और मासिक समय के फुल एचडी इमेज कार्ड बनाएं और भेजें',
+          fa: 'تولید کارت‌های باکیفیت و تصویری اوقات روزانه و ماهانه',
+          roman: 'Daily aur monthly schedule ke HD image cards banayein aur share karein',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'You can easily share beautiful prayer timing cards with family and groups:\n\n'
+              '1. On the Today screen, tap the Share icon (📤) in the top header to generate a beautiful daily prayer card with Sehri, Iftar, and all 5 prayers.\n'
+              '2. In the Monthly screen, tap Share to send the complete monthly timetable.\n'
+              '3. The app instantly generates a high-definition image ready to send directly to WhatsApp, Telegram, Facebook, or status updates.',
+          ur: 'خاندان اور دوستوں کے ساتھ نماز کے خوبصورت کارڈ شیئر کرنے کا طریقہ:\n\n'
+              '1. "آج" (Today) اسکرین پر اوپر موجود شیئر آئیکون (📤) پر کلک کریں۔\n'
+              '2. ایپ سحری، افطار اور پانچوں نمازوں کے اوقات کا انتہائی خوبصورت فل ایچ ڈی کارڈ تیار کرے گی۔\n'
+              '3. آپ اسے براہِ راست واٹس ایپ اسٹیٹس، گروپس، فیس بک یا میسنجر پر ایک کلک سے شیئر کر سکتے ہیں۔ ماہانہ اسکرین سے پورا مہینہ بھی شیئر ہو سکتا ہے۔',
+          sd: 'خاندان ۽ دوستن سان نماز جا خوبصورت ڪارڊ شيئر ڪرڻ جو طريقو:\n\n'
+              '1. "اڄ" واري اسڪرين تي مٿي شيئر بٽڻ (📤) تي ڪلڪ ڪريو.\n'
+              '2. ايپ سحري، افطار ۽ پنج وقتي نمازن جو سهڻو تصويري ڪارڊ ٺاهي ڏيندي.\n'
+              '3. اوهان ان کي هڪ ڪلڪ سان واٽس ايپ تي پنهنجن دوستن ڏانهن موڪلي سگهو ٿا.',
+          ar: 'يمكنك بسهولة مشاركة بطاقات أنيقة لمواقيت الصلاة مع العائلة والأصدقاء:\n\n'
+              '1. في شاشة "اليوم"، اضغط على أيقونة المشاركة (📤) في الأعلى.\n'
+              '2. يُنشئ التطبيق فوراً بطاقة مصورة فائقة الدقة تشمل مواقيت السحور والإفطار والصلوات الخمس.\n'
+              '3. يمكنك إرسالها بنقرة واحدة عبر واتساب وتيليجرام وحالة الواتساب ومواقع التواصل.',
+          bn: 'পরিবার ও বন্ধুদের সাথে নামাজের সুন্দর কার্ড শেয়ার করার সহজ উপায়:\n\n'
+              '১. "আজকের সময়" পেজে উপরে থাকা শেয়ার আইকনে (📤) চাপুন।\n'
+              '২. অ্যাপটি সেহরি, ইফতার ও ৫ ওয়াক্ত নামাজের একটি চমৎকার এইচডি ইমেজ কার্ড তৈরি করবে।\n'
+              '৩. এটি সরাসরি হোয়াটসঅ্যাপ স্ট্যাটাস, গ্রুপ বা বন্ধুদের কাছে তাৎক্ষণিক পাঠাতে পারবেন।',
+          id: 'Cara mudah membagikan kartu jadwal sholat yang indah ke keluarga dan grup:\n\n'
+              '1. Pada layar "Hari Ini", ketuk ikon Bagikan (📤) di bagian atas.\n'
+              '2. Aplikasi akan otomatis membuat kartu gambar HD berisi waktu Sahur, Buka Puasa, dan 5 waktu sholat.\n'
+              '3. Kirimkan langsung dengan satu ketukan ke WhatsApp, status, atau media sosial lainnya.',
+          tr: 'Aileniz ve arkadaşlarınızla namaz vakti kartlarını kolayca paylaşabilirsiniz:\n\n'
+              '1. "Bugün" ekranında üstte bulunan Paylaş (📤) simgesine dokunun.\n'
+              '2. Uygulama sahur, iftar ve 5 vakit namazı içeren şık bir HD görsel kart hazırlayacaktır.\n'
+              '3. Tek dokunuşla doğrudan WhatsApp durumunuza, gruplara veya sosyal medyaya gönderebilirsiniz.',
+          fr: 'Partagez de superbes cartes d\'horaires de prière avec vos proches :\n\n'
+              '1. Sur l\'écran "Aujourd\'hui", appuyez sur l\'icône Partager (📤) en haut.\n'
+              '2. L\'application génère une carte HD incluant le Suhoor, l\'Iftar et les 5 prières.\n'
+              '3. Partagez-la directement en un clic sur WhatsApp, statut ou réseaux sociaux.',
+          hi: 'परिवार और दोस्तों के साथ नमाज़ के सुंदर कार्ड शेयर करने का तरीका:\n\n'
+              '1. "आज" स्क्रीन पर ऊपर शेयर आइकन (📤) पर टैप करें।\n'
+              '2. ऐप सेहरी, इफ़्तार और 5 वक्त की नमाज़ का आकर्षक फुल एचडी कार्ड तैयार करेगा।\n'
+              '3. इसे एक क्लिक में सीधे व्हाट्सएप, स्टेटस या सोशल मीडिया पर भेजें।',
+          fa: 'نحوه اشتراک‌گذاری کارت‌های زیبای اوقات نماز با خانواده و دوستان:\n\n'
+              '1. در صفحه "امروز" روی نماد اشتراک‌گذاری (📤) در بالا کلیک کنید.\n'
+              '2. برنامه بلافاصله یک کارت تصویری بسیار زیبا شامل سحری، افطار و نمازهای پنجگانه تولید می‌کند.\n'
+              '3. می‌توانید با یک کلیک آن را در واتساپ، وضعیت یا گروه‌ها ارسال فرمایید.',
+          roman: 'Today screen par upar Share icon (📤) par tap karein. App Sehri, Iftar aur 5 namazo ka HD image card banayegi jise aap ek click mein WhatsApp par share kar sakte hain.',
+        ),
+        actionLabel: _l10n(settings,
+          en: 'View Today\'s Card',
+          ur: 'آج کا کارڈ دیکھیں',
+          sd: 'اڄ جو ڪارڊ ڏسو',
+          ar: 'عرض بطاقة اليوم',
+          bn: 'আজকের কার্ড দেখুন',
+          id: 'Lihat Kartu Hari Ini',
+          tr: 'Bugünün Kartını Gör',
+          fr: 'Voir la Carte du Jour',
+          hi: 'आज का कार्ड देखें',
+          fa: 'مشاهده کارت امروز',
+          roman: 'Aaj Ka Card Dekhein',
+        ),
+        targetTabIndex: 1,
+        icon: Icons.share_rounded,
       );
     }
 
@@ -4299,6 +6060,109 @@ class OfflineAssistantService {
     } catch (_) {
       return null;
     }
+  }
+
+  AssistantResult? _checkGreetings(String q, SettingsProvider settings) {
+    final isSalam = q.contains('assalam') ||
+        q.contains('asalam') ||
+        q.contains('salam') ||
+        q.contains('سلام') ||
+        q.contains('السلام') ||
+        q.contains('اسلام') ||
+        q.contains('سلآم') ||
+        q.contains('selam') ||
+        q.contains('salem');
+
+    final isHello = !isSalam && (
+        RegExp(r'\b(hello|hi|hey|hola|bonjour|salut|hallo|hai|halo)\b').hasMatch(q) ||
+        q.contains('ہیلو') ||
+        q.contains('ہائے') ||
+        q.contains('هيلو') ||
+        q.contains('مرحبا') ||
+        q.contains('أهلا') ||
+        q.contains('اهلا') ||
+        q.contains('درود') ||
+        q.contains('नमस्ते') ||
+        q.contains('হ্যালো') ||
+        q.contains('merhaba'));
+
+    if (isSalam) {
+      return AssistantResult(
+        type: AssistantResultType.help,
+        title: _l10n(settings,
+          en: 'Walaikum Assalam',
+          ur: 'وعلیکم السلام',
+          sd: 'وعليڪم السلام',
+          ar: 'وعليكم السلام',
+          hi: 'वालेकुम अस्सलाम',
+          bn: 'ওয়ালাইকুম আসসালাম',
+          tr: 'Ve Aleyküm Selam',
+          id: 'Wa\'alaikumussalam',
+          fr: 'Wa Alaikum Assalam',
+          fa: 'وعلیکم السلام',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Sukkur Salah Assistant',
+          ur: 'سکھر صلاۃ اسسٹنٹ',
+          sd: 'سکر صلاۃ اسسٽنٽ',
+          ar: 'مساعد سكر صلاة الذكي',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'Walaikum Assalam, how can I help you?',
+          ur: 'وعلیکم السلام، میں آپ کی کیا مدد کر سکتا ہوں؟',
+          sd: 'وعليڪم السلام، مان اوهان جي ڇا مدد ڪري سگهان ٿو؟',
+          ar: 'وعليكم السلام، كيف يمكنني مساعدتك؟',
+          hi: 'वालेकुम अस्सलाम, मैं आपकी क्या मदद कर सकता हूँ?',
+          bn: 'ওয়ালাইকুম আসসালাম, আমি আপনাকে কীভাবে সাহায্য করতে পারি?',
+          tr: 'Ve Aleyküm Selam, size nasıl yardımcı olabilirim?',
+          id: 'Wa\'alaikumussalam, ada yang bisa saya bantu?',
+          fr: 'Wa Alaikum Assalam, comment puis-je vous aider ?',
+          fa: 'وعلیکم السلام، چگونه می‌توانم به شما کمک کنم؟',
+        ),
+        badgeText: 'Greeting',
+        icon: Icons.waving_hand_rounded,
+      );
+    }
+
+    if (isHello) {
+      return AssistantResult(
+        type: AssistantResultType.help,
+        title: _l10n(settings,
+          en: 'Hello',
+          ur: 'ہیلو',
+          sd: 'هيلو',
+          ar: 'مرحباً',
+          hi: 'नमस्ते',
+          bn: 'হ্যালো',
+          tr: 'Merhaba',
+          id: 'Halo',
+          fr: 'Bonjour',
+          fa: 'سلام',
+        ),
+        subtitle: _l10n(settings,
+          en: 'Sukkur Salah Assistant',
+          ur: 'سکھر صلاۃ اسسٹنٹ',
+          sd: 'سکر صلاۃ اسسٽنٽ',
+          ar: 'مساعد سكر صلاة الذكي',
+        ),
+        conversationalReply: _l10n(settings,
+          en: 'How can I help you?',
+          ur: 'میں آپ کی کیا مدد کر سکتا ہوں؟',
+          sd: 'مان اوهان جي ڇا مدد ڪري سگهان ٿو؟',
+          ar: 'كيف يمكنني مساعدتك؟',
+          hi: 'मैं आपकी क्या मदद कर सकता हूँ?',
+          bn: 'আমি আপনাকে কীভাবে সাহায্য করতে পারি?',
+          tr: 'Size nasıl yardımcı olabilirim?',
+          id: 'Ada yang bisa saya bantu?',
+          fr: 'Comment puis-je vous aider ?',
+          fa: 'چگونه می‌توانم به شما کمک کنم؟',
+        ),
+        badgeText: 'Greeting',
+        icon: Icons.waving_hand_rounded,
+      );
+    }
+
+    return null;
   }
 
   AssistantResult _buildGeneralHelp(SettingsProvider settings, {String? userQuery}) {

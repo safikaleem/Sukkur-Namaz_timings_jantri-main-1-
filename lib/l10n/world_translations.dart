@@ -1,3 +1,4 @@
+import 'tools_zakat_translations.dart';
 import 'world_translations_extra.dart';
 
 /// Per-language dictionaries, keyed by the English string passed to
@@ -8,6 +9,7 @@ final Set<String> _allLanguages = ({
   'bengali', 'french', 'hindi', 'indonesian', 'persian', 'turkish',
   ..._baseTranslations.keys,
   ...additionalTranslations.keys,
+  ...toolsZakatTranslations.keys,
 }..removeAll({'english', 'urdu', 'sindhi', 'arabic'}));
 
 final Map<String, Map<String, String>> worldTranslations = {
@@ -15,6 +17,7 @@ final Map<String, Map<String, String>> worldTranslations = {
     lang: {
       ...?_baseTranslations[lang],
       ...?additionalTranslations[lang],
+      ...?toolsZakatTranslations[lang],
       for (final alias in prayerNameAliases.entries)
         if (((_baseTranslations[lang] ?? const {})[alias.value] ??
                 (additionalTranslations[lang] ?? const {})[alias.value]) !=

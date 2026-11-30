@@ -449,7 +449,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       const RemindersScreen(),  // 3 - Reminders (4)
       const QuranScreen(),      // 4 - Quran (5)
       const MunajatScreen(),    // 5 - Munajat (6)
-      const TasbeehScreen(),    // 6 - Tasbeeh (7)
+      TasbeehScreen(isActive: _currentIndex == 6), // 6 - Tasbeeh (7)
       // Qibla requests location + runs the compass only while it's the active
       // tab, so a fresh install doesn't prompt for location at launch.
       QiblaScreen(isActive: _currentIndex == 7), // 7 - Qibla (8)
