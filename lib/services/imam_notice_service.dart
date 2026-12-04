@@ -24,16 +24,7 @@ class NoticeSettings {
   Set<String> enabledMasjids;
   DateTime? updatedAt;
 
-  NoticeSettings({
-    this.overdueDays = 10,
-    this.allAutoNoticeEnabled = true,
-    this.forceInstantNoticeAll = false,
-    this.globalTitle = 'محترم امام صاحب / مؤذن صاحب / کمیٹی ممبر و انتظامیہ!',
-    this.globalUrduBody =
-        'گزشتہ {days} دن سے آپ کی مسجد کے جماعت کے اوقات تبدیل یا اپڈیٹ نہیں ہوئے ہیں۔\nاگر جماعت کے اوقات میں کوئی فرق یا تبدیلی ہوئی ہے، تو براہِ کرم اوقات درست کر لیں۔ اگر اوقات میں کوئی تبدیلی نہیں ہوئی تو تصدیق فرما دیں۔ تاکہ نمازیوں کو تازہ ترین معلومات میسر رہیں۔',
-    this.globalEnglishBody =
-        'Prayer timings for {masjid_name} have not been updated for {days} days. Please verify or update timings so worshippers have accurate info.',
-    this.whatsappTemplate = '''السلام علیکم ورحمۃ اللہ وبرکاتہ!
+  static const String _legacyDefaultWhatsappTemplate = '''السلام علیکم ورحمۃ اللہ وبرکاتہ!
 محترم امام صاحب / مؤذن صاحب / کمیٹی ممبر و انتظامیہ!
 
 مسجد: {masjid_name}
@@ -45,7 +36,38 @@ class NoticeSettings {
 
 آپ کے تعاون کا بہت شکریہ۔
 
-جزاکم اللہ خیراً کثیراً''',
+جزاکم اللہ خیراً کثیراً''';
+
+  static const String defaultWhatsappTemplate = '''السلام علیکم ورحمۃ اللہ وبرکاتہ!
+محترم امام صاحب / مؤذن صاحب / کمیٹی ممبر و انتظامیہ!
+
+مسجد: {masjid_name}
+پتہ: {masjid_address}
+
+گزشتہ کئی دنوں ({days} دن سے زائد) سے سکھر صلاۃ ایپلیکیشن میں آپ کی مسجد کے جماعت کے اوقات اپڈیٹ نہیں ہوئے ہیں۔
+
+آپ کی مسجد کے موجودہ اوقات یہ ہیں:
+{timings}
+
+آپ سے گزارش ہے کہ اگر جماعت کے اوقات میں کوئی فرق یا تبدیلی ہوئی ہے، تو براہِ کرم ایپلیکیشن میں بھی درستگی فرما دیں۔ آئندہ جب بھی جماعت کے اوقات میں تبدیلی ہو، تو ایپلیکیشن میں بھی بروقت اپڈیٹ کردیا کیجئے، تاکہ تمام نمازی حضرات کو درست اور تازہ ترین اوقات کی معلومات میسر رہیں۔
+
+آپ کے تعاون کا بہت شکریہ۔
+
+جزاکم اللہ خیراً کثیراً
+
+ایڈمن سکھر صلاۃ ایپلیکیشن
+https://play.google.com/store/apps/details?id=pk.sukkur.salah''';
+
+  NoticeSettings({
+    this.overdueDays = 10,
+    this.allAutoNoticeEnabled = true,
+    this.forceInstantNoticeAll = false,
+    this.globalTitle = 'محترم امام صاحب / مؤذن صاحب / کمیٹی ممبر و انتظامیہ!',
+    this.globalUrduBody =
+        'گزشتہ {days} دن سے آپ کی مسجد کے جماعت کے اوقات تبدیل یا اپڈیٹ نہیں ہوئے ہیں۔\nاگر جماعت کے اوقات میں کوئی فرق یا تبدیلی ہوئی ہے، تو براہِ کرم اوقات درست کر لیں۔ اگر اوقات میں کوئی تبدیلی نہیں ہوئی تو تصدیق فرما دیں۔ تاکہ نمازیوں کو تازہ ترین معلومات میسر رہیں۔',
+    this.globalEnglishBody =
+        'Prayer timings for {masjid_name} have not been updated for {days} days. Please verify or update timings so worshippers have accurate info.',
+    this.whatsappTemplate = defaultWhatsappTemplate,
     Map<String, String>? perMasjidCustomMessages,
     Set<String>? forceInstantMasjids,
     Set<String>? disabledMasjids,
@@ -79,12 +101,19 @@ class NoticeSettings {
         .replaceAll('{days}', days.toString());
   }
 
-  String formatWhatsApp(String masjidName, String masjidAddress, int days, String lastUpdated) {
+  String formatWhatsApp(
+    String masjidName,
+    String masjidAddress,
+    int days,
+    String lastUpdated, {
+    String timings = '',
+  }) {
     return whatsappTemplate
         .replaceAll('{masjid_name}', masjidName)
         .replaceAll('{masjid_address}', masjidAddress)
         .replaceAll('{days}', days.toString())
-        .replaceAll('{last_updated}', lastUpdated);
+        .replaceAll('{last_updated}', lastUpdated)
+        .replaceAll('{timings}', timings);
   }
 
   Map<String, dynamic> toJson() => {
@@ -112,20 +141,13 @@ class NoticeSettings {
           'گزشتہ {days} دن سے آپ کی مسجد کے جماعت کے اوقات تبدیل یا اپڈیٹ نہیں ہوئے ہیں۔\nاگر جماعت کے اوقات میں کوئی فرق یا تبدیلی ہوئی ہے، تو براہِ کرم اوقات درست کر لیں۔ اگر اوقات میں کوئی تبدیلی نہیں ہوئی تو تصدیق فرما دیں۔ تاکہ نمازیوں کو تازہ ترین معلومات میسر رہیں۔',
       globalEnglishBody: json['globalEnglishBody'] as String? ??
           'Prayer timings for {masjid_name} have not been updated for {days} days.',
-      whatsappTemplate: json['whatsappTemplate'] as String? ??
-          '''السلام علیکم ورحمۃ اللہ وبرکاتہ!
-محترم امام صاحب / مؤذن صاحب / کمیٹی ممبر و انتظامیہ!
-
-مسجد: {masjid_name}
-پتہ: {masjid_address}
-
-گزشتہ کئی دنوں ({days} دن سے زائد) سے سکھر صلاۃ ایپلیکیشن میں آپ کی مسجد کے جماعت کے اوقات اپڈیٹ نہیں ہوئے ہیں۔
-
-آپ سے گزارش ہے کہ اگر جماعت کے اوقات میں کوئی فرق یا تبدیلی ہوئی ہے، تو براہِ کرم ایپلیکیشن میں بھی درستگی فرما دیں۔ آئندہ جب بھی جماعت کے اوقات میں تبدیلی ہو، تو ایپلیکیشن میں بھی بروقت اپڈیٹ کردیا کیجئے، تاکہ تمام نمازی حضرات کو درست اور تازہ ترین اوقات کی معلومات میسر رہیں۔
-
-آپ کے تعاون کا بہت شکریہ۔
-
-جزاکم اللہ خیراً کثیراً''',
+      whatsappTemplate: () {
+        final raw = json['whatsappTemplate'] as String?;
+        if (raw == null || raw.trim().isEmpty || raw.trim() == _legacyDefaultWhatsappTemplate.trim()) {
+          return defaultWhatsappTemplate;
+        }
+        return raw;
+      }(),
       perMasjidCustomMessages: (json['perMasjidCustomMessages'] as Map?)
               ?.map((k, v) => MapEntry(k.toString(), v.toString())) ??
           {},
@@ -339,7 +361,10 @@ class ImamNoticeService {
     if (_isDialogShowing) return;
     _isDialogShowing = true;
     await init();
-    if (!context.mounted) return;
+    if (!context.mounted) {
+      _isDialogShowing = false;
+      return;
+    }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final settings = Provider.of<SettingsProvider>(context, listen: false);

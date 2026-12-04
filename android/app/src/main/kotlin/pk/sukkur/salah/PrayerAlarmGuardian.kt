@@ -369,12 +369,40 @@ object PrayerAlarmGuardian {
      * already armed on [PrayerAlarmReceiver], or armed immediately if they were just written by
      * Dart or restored after reboot/time-change so no boundary prayer is ever lost.
      */
-    @Synchronized
+    private val sweepLock = java.util.concurrent.locks.ReentrantLock()
+
     fun purgeStaleAndPromoteUpcoming(
         context: Context,
         forceReschedule: Boolean = false,
         purgeOverdueAfterMs: Long = MAX_BACKGROUND_LATENESS_MS,
         ignoreBatchInProgress: Boolean = false,
+    ) {
+        val acquired = try {
+            sweepLock.tryLock(2500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            false
+        }
+        if (!acquired) {
+            Log.d(TAG, "Skipping overlapping guardian sweep (another sweep is already running)")
+            return
+        }
+        try {
+            purgeStaleAndPromoteUpcomingLocked(
+                context,
+                forceReschedule,
+                purgeOverdueAfterMs,
+                ignoreBatchInProgress,
+            )
+        } finally {
+            sweepLock.unlock()
+        }
+    }
+
+    private fun purgeStaleAndPromoteUpcomingLocked(
+        context: Context,
+        forceReschedule: Boolean,
+        purgeOverdueAfterMs: Long,
+        ignoreBatchInProgress: Boolean,
     ) {
         val unlocked = isUserUnlocked(context)
         if (unlocked) {
@@ -640,7 +668,6 @@ object PrayerAlarmGuardian {
     /**
      * Re-arms saved upcoming alarms after purging any stale ones (used on boot and time/timezone changes).
      */
-    @Synchronized
     fun rescheduleAllSavedAlarms(context: Context) {
         purgeStaleAndPromoteUpcoming(
             context,

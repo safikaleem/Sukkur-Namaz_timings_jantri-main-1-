@@ -118,6 +118,7 @@ class _QuranScreenState extends State<QuranScreen> {
     final prefs = await SharedPreferences.getInstance();
     final suffix = quranType == '15_line' ? '_15' : '_16';
 
+    if (!mounted) return;
     setState(() {
       if (_favoriteSurahs.contains(surahNumber)) {
         _favoriteSurahs.remove(surahNumber);
@@ -134,6 +135,7 @@ class _QuranScreenState extends State<QuranScreen> {
     final prefs = await SharedPreferences.getInstance();
     final suffix = quranType == '15_line' ? '_15' : '_16';
 
+    if (!mounted) return;
     setState(() {
       if (_favoriteParahs.contains(parahNumber)) {
         _favoriteParahs.remove(parahNumber);
@@ -565,14 +567,20 @@ class _QuranScreenState extends State<QuranScreen> {
           : const [Color(0xFF3F7A63), Color(0xFF2E5E4C)];
     }
     switch (settings.displayTheme) {
+      case DisplayTheme.pearlEmerald:
+        return const [Color(0xFF148362), Color(0xFF0E6B4F)];
+      case DisplayTheme.ivoryMarble:
+        return const [Color(0xFFB07D3B), Color(0xFF8B5E26)];
+      case DisplayTheme.alabasterTeal:
+        return const [Color(0xFF177880), Color(0xFF0F5C63)];
+      case DisplayTheme.porcelainSapphire:
+        return const [Color(0xFF2768B0), Color(0xFF1B4F8A)];
       case DisplayTheme.emeraldMasjid:
       case DisplayTheme.emeraldMasjidWhite:
-        return const [Color(0xFF138D65), Color(0xFF0D6B4A)];
+        return const [Color(0xFF0E6344), Color(0xFF083D29)];
       case DisplayTheme.skyGlow:
       case DisplayTheme.slateTealWhite:
         return const [Color(0xFF2E6679), Color(0xFF1D4552)];
-      case DisplayTheme.linenStone:
-        return const [Color(0xFFC87212), Color(0xFFA25907)];
       case DisplayTheme.softOcean:
         return const [Color(0xFF2C5368), Color(0xFF1A3848)];
       case DisplayTheme.defaultLight:
@@ -766,7 +774,9 @@ class _QuranScreenState extends State<QuranScreen> {
           : (id == 1 ? 1 : parah.startPage);
       final int parahEnd = is15Line
           ? Quran15LineData.parahLastPage(id)
-          : (id == 30 ? kQuranPageCount : QuranData.parahs[id].startPage - 1);
+          : (id >= 30 || id < 1 || id >= QuranData.parahs.length
+              ? kQuranPageCount
+              : QuranData.parahs[id].startPage - 1);
       final int totalPages = parahEnd - parahStart + 1;
 
       int savedPage = lastPage ?? settings.parahProgress[id] ?? parahStart;
@@ -1800,9 +1810,12 @@ class _TilePills extends StatelessWidget {
       percentTextColor = is15Line ? const Color(0xFF39545F) : const Color(0xFF254D3F);
     } else {
       pillGradient = switch (settings.displayTheme) {
-        DisplayTheme.emeraldMasjid || DisplayTheme.emeraldMasjidWhite => const [Color(0xFF138D65), Color(0xFF0D6B4A)],
+        DisplayTheme.pearlEmerald => const [Color(0xFF148362), Color(0xFF0E6B4F)],
+        DisplayTheme.ivoryMarble => const [Color(0xFFB07D3B), Color(0xFF8B5E26)],
+        DisplayTheme.alabasterTeal => const [Color(0xFF177880), Color(0xFF0F5C63)],
+        DisplayTheme.porcelainSapphire => const [Color(0xFF2768B0), Color(0xFF1B4F8A)],
+        DisplayTheme.emeraldMasjid || DisplayTheme.emeraldMasjidWhite => const [Color(0xFF0E6344), Color(0xFF083D29)],
         DisplayTheme.skyGlow || DisplayTheme.slateTealWhite => const [Color(0xFF2E6679), Color(0xFF1D4552)],
-        DisplayTheme.linenStone => const [Color(0xFFC87212), Color(0xFFA25907)],
         DisplayTheme.softOcean => const [Color(0xFF2C5368), Color(0xFF1A3848)],
         DisplayTheme.defaultLight => const [Color(0xFF3F7A63), Color(0xFF2E5E4C)],
       };

@@ -490,20 +490,28 @@ class _PdfMushafReaderState extends State<PdfMushafReader> {
     final location = locationForPage(page, widget.settings.quranType);
     final is15Line = widget.settings.quranType == '15_line';
 
+    final viewportAspect =
+        viewportSize.width > 0 ? viewportSize.height / viewportSize.width : 1.0;
+    final marginTrimScale =
+        viewportAspect > 1.65 ? (is15Line ? 1.07 : 1.05) : 1.0;
+
     return PhotoViewGalleryPageOptions.customChild(
       child: SizedBox(
         width: viewportSize.width,
         height: viewportSize.height,
-        child: Image(
-          image: PdfPageImageProvider(
-            _pageImage(page),
-            page,
-            // Identity is (page, documentId); a stable per-juz string keeps the
-            // image cache keyed correctly across a document being reopened.
-            'juz-${location.parah}',
-          ),
-          fit: BoxFit.fill,
-          filterQuality: FilterQuality.high,
+        child: ClipRect(
+          child: Transform.scale(
+            scale: marginTrimScale,
+            child: Image(
+              image: PdfPageImageProvider(
+                _pageImage(page),
+                page,
+                // Identity is (page, documentId); a stable per-juz string keeps the
+                // image cache keyed correctly across a document being reopened.
+                'juz-${location.parah}',
+              ),
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
           errorBuilder: (context, error, stackTrace) => GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => widget.onToggleChrome?.call(),
@@ -556,6 +564,8 @@ class _PdfMushafReaderState extends State<PdfMushafReader> {
                   ),
                 ),
               ),
+            ),
+          ),
             ),
           ),
         ),
@@ -660,9 +670,13 @@ class _PdfMushafReaderState extends State<PdfMushafReader> {
   @override
   Widget build(BuildContext context) {
     final hasError = _errorMessage != null || _pageController == null;
+    final is15Line = widget.settings.quranType == '15_line';
+    final pageBgColor = widget.isDark
+        ? const Color(0xFF1E1E2E)
+        : (is15Line ? Colors.white : const Color(0xFFFEFEC2));
 
     return Container(
-      color: widget.isDark ? const Color(0xFF1E1E2E) : const Color(0xFFFDFBF7),
+      color: pageBgColor,
       child: Column(
         children: [
           AnimatedContainer(
@@ -711,31 +725,35 @@ class _PdfMushafReaderState extends State<PdfMushafReader> {
           Expanded(
             child: hasError
                 ? _buildErrorView()
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final viewportSize = Size(constraints.maxWidth, constraints.maxHeight);
-                      return Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: PhotoViewGallery.builder(
-                          itemCount: widget.settings.quranType == '15_line' ? kQuran15LinePageCount : kQuranPageCount,
-                          builder: (context, index) => _buildPage(context, index, viewportSize),
-                          pageController: _pageController,
-                          onPageChanged: _onPageChanged,
-                          scrollDirection: Axis.horizontal,
-                          reverse: true, // RTL reading direction
-                          pageSnapping: true,
-                          scrollPhysics: const PageScrollPhysics(parent: ClampingScrollPhysics()),
-                          backgroundDecoration: BoxDecoration(
-                            color: widget.isDark ? const Color(0xFF1E1E2E) : const Color(0xFFFDFBF7),
-                          ),
-                          loadingBuilder: (context, _) => Center(
-                            child: CircularProgressIndicator(
-                              color: widget.isDark ? Colors.white24 : Colors.black26,
+                : SafeArea(
+                    top: !widget.isChromeVisible,
+                    bottom: true,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final viewportSize = Size(constraints.maxWidth, constraints.maxHeight);
+                        return Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: PhotoViewGallery.builder(
+                            itemCount: is15Line ? kQuran15LinePageCount : kQuranPageCount,
+                            builder: (context, index) => _buildPage(context, index, viewportSize),
+                            pageController: _pageController,
+                            onPageChanged: _onPageChanged,
+                            scrollDirection: Axis.horizontal,
+                            reverse: true, // RTL reading direction
+                            pageSnapping: true,
+                            scrollPhysics: const PageScrollPhysics(parent: ClampingScrollPhysics()),
+                            backgroundDecoration: BoxDecoration(
+                              color: pageBgColor,
+                            ),
+                            loadingBuilder: (context, _) => Center(
+                              child: CircularProgressIndicator(
+                                color: widget.isDark ? Colors.white24 : Colors.black26,
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
           ),
         ],

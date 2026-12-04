@@ -25,8 +25,11 @@ enum ClockStyle {
 
 enum DisplayTheme {
   defaultLight,
+  pearlEmerald,
+  ivoryMarble,
+  alabasterTeal,
+  porcelainSapphire,
   skyGlow,
-  linenStone,
   softOcean,
   emeraldMasjid,
   slateTealWhite,
@@ -35,8 +38,11 @@ enum DisplayTheme {
 
 enum UnifiedTheme {
   defaultLight,
+  pearlEmerald,
+  ivoryMarble,
+  alabasterTeal,
+  porcelainSapphire,
   skyGlow,
-  linenStone,
   softOcean,
   emeraldMasjid,
   slateTealWhite,
@@ -733,6 +739,46 @@ class SettingsProvider extends ChangeNotifier {
         return BoxDecoration(
           color: isDark ? const Color(0xFF0F0F1E) : const Color(0xFFF5F5F5),
         );
+      case DisplayTheme.pearlEmerald:
+        return BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: isDark
+                ? [const Color(0xFF0B1612), const Color(0xFF10211B)]
+                : [const Color(0xFFFAFDFB), const Color(0xFFF3F7F5)],
+          ),
+        );
+      case DisplayTheme.ivoryMarble:
+        return BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: isDark
+                ? [const Color(0xFF171411), const Color(0xFF211C17)]
+                : [const Color(0xFFFDFCFA), const Color(0xFFF6F2E9)],
+          ),
+        );
+      case DisplayTheme.alabasterTeal:
+        return BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: isDark
+                ? [const Color(0xFF0B1618), const Color(0xFF112226)]
+                : [const Color(0xFFFAFDFD), const Color(0xFFEFF5F5)],
+          ),
+        );
+      case DisplayTheme.porcelainSapphire:
+        return BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: isDark
+                ? [const Color(0xFF0D1420), const Color(0xFF131D2E)]
+                : [const Color(0xFFFAFCFF), const Color(0xFFF2F6FB)],
+          ),
+        );
       case DisplayTheme.skyGlow:
         return BoxDecoration(
           gradient: LinearGradient(
@@ -741,16 +787,6 @@ class SettingsProvider extends ChangeNotifier {
             colors: isDark
                 ? [const Color(0xFF121920), const Color(0xFF1A232C)]
                 : [const Color(0xFFF0F4F5), const Color(0xFFE2E9EC)],
-          ),
-        );
-      case DisplayTheme.linenStone:
-        return BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: isDark
-                ? [const Color(0xFF1E1B18), const Color(0xFF12100E)]
-                : [const Color(0xFFF4EFE6), const Color(0xFFE6DFD3)],
           ),
         );
       case DisplayTheme.softOcean:
@@ -788,10 +824,16 @@ class SettingsProvider extends ChangeNotifier {
     switch (_displayTheme) {
       case DisplayTheme.defaultLight:
         return isDark ? const Color(0xFF0F0F1E) : const Color(0xFFF5F5F5);
+      case DisplayTheme.pearlEmerald:
+        return isDark ? const Color(0xFF0D1915) : const Color(0xFFF8FAF9);
+      case DisplayTheme.ivoryMarble:
+        return isDark ? const Color(0xFF191612) : const Color(0xFFFCFBF8);
+      case DisplayTheme.alabasterTeal:
+        return isDark ? const Color(0xFF0D191B) : const Color(0xFFF7FAFA);
+      case DisplayTheme.porcelainSapphire:
+        return isDark ? const Color(0xFF0F1623) : const Color(0xFFF8FAFD);
       case DisplayTheme.skyGlow:
         return isDark ? const Color(0xFF121920) : const Color(0xFFF0F4F5);
-      case DisplayTheme.linenStone:
-        return isDark ? const Color(0xFF1E1B18) : const Color(0xFFF4EFE6);
       case DisplayTheme.softOcean:
         return isDark ? const Color(0xFF0F151B) : const Color(0xFFECEFF2);
       case DisplayTheme.emeraldMasjid:
@@ -807,18 +849,24 @@ class SettingsProvider extends ChangeNotifier {
     switch (_displayTheme) {
       case DisplayTheme.defaultLight:
         return const Color(0xFF1E88E5);
+      case DisplayTheme.pearlEmerald:
+        return const Color(0xFF0E6B4F);
+      case DisplayTheme.ivoryMarble:
+        return const Color(0xFF9A6B2F);
+      case DisplayTheme.alabasterTeal:
+        return const Color(0xFF0F5C63);
+      case DisplayTheme.porcelainSapphire:
+        return const Color(0xFF1B4F8A);
       case DisplayTheme.skyGlow:
         return const Color(0xFF1F4D5B);
-      case DisplayTheme.linenStone:
-        return const Color(0xFFD97706);
       case DisplayTheme.softOcean:
         return const Color(0xFF1E3F50);
       case DisplayTheme.emeraldMasjid:
-        return const Color(0xFF0F8A5F);
+        return const Color(0xFF0B4F36);
       case DisplayTheme.slateTealWhite:
         return const Color(0xFF1F4D5B);
       case DisplayTheme.emeraldMasjidWhite:
-        return const Color(0xFF0F8A5F);
+        return const Color(0xFF0B4F36);
     }
   }
 
@@ -826,11 +874,13 @@ class SettingsProvider extends ChangeNotifier {
     if (isDark) return const Color(0xFF12122A);
     switch (_displayTheme) {
       case DisplayTheme.defaultLight:
+      case DisplayTheme.pearlEmerald:
+      case DisplayTheme.ivoryMarble:
+      case DisplayTheme.alabasterTeal:
+      case DisplayTheme.porcelainSapphire:
         return Colors.white;
       case DisplayTheme.skyGlow:
         return const Color(0xFFE2E9EC);
-      case DisplayTheme.linenStone:
-        return const Color(0xFFE6DFD3);
       case DisplayTheme.softOcean:
         return const Color(0xFFD9E2E8);
       case DisplayTheme.emeraldMasjid:
@@ -848,7 +898,19 @@ class SettingsProvider extends ChangeNotifier {
   }
 
   Color displayThemeCardBorder(bool isDark) {
-    return isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.06);
+    if (isDark) return Colors.white10;
+    switch (_displayTheme) {
+      case DisplayTheme.pearlEmerald:
+        return const Color(0xFF0E6B4F).withValues(alpha: 0.10);
+      case DisplayTheme.ivoryMarble:
+        return const Color(0xFF9A6B2F).withValues(alpha: 0.13);
+      case DisplayTheme.alabasterTeal:
+        return const Color(0xFF0F5C63).withValues(alpha: 0.10);
+      case DisplayTheme.porcelainSapphire:
+        return const Color(0xFF1B4F8A).withValues(alpha: 0.10);
+      default:
+        return Colors.black.withValues(alpha: 0.06);
+    }
   }
 
   /// Keeps the global [AppTheme.accent] in sync with the selected theme so
@@ -911,6 +973,10 @@ class SettingsProvider extends ChangeNotifier {
       }
     }
     _notificationsEnabled = prefs.getBool('notifications_enabled') ?? true;
+    if (!(prefs.getBool('live_countdown_off_v4') ?? false)) {
+      await prefs.setBool('live_countdown_off_v4', true);
+      await prefs.setBool('live_countdown_enabled', false);
+    }
     _liveCountdownEnabled = prefs.getBool('live_countdown_enabled') ?? false;
     _hasCompletedSetup = prefs.getBool('has_completed_setup') ?? false;
     _hijriAdjustment = prefs.getInt('hijri_adjustment') ?? 0;
@@ -921,8 +987,43 @@ class SettingsProvider extends ChangeNotifier {
     final tf = prefs.getInt('time_format') ?? 0;
     _timeFormat = TimeFormat.values[tf.clamp(0, 2)];
     _clockStyle = ClockStyle.values[(prefs.getInt('clock_style') ?? 0).clamp(0, ClockStyle.values.length - 1)];
-    _displayTheme = DisplayTheme.values[(prefs.getInt('display_theme') ?? 0).clamp(0, DisplayTheme.values.length - 1)];
-    _unifiedTheme = UnifiedTheme.values[(prefs.getInt('unified_theme') ?? 0).clamp(0, UnifiedTheme.values.length - 1)];
+    final dtName = prefs.getString('display_theme_name');
+    if (dtName != null) {
+      _displayTheme = DisplayTheme.values.firstWhere(
+        (e) => e.name == dtName,
+        orElse: () => DisplayTheme.defaultLight,
+      );
+    } else {
+      // Legacy index migration (before linenStone removal and new white themes)
+      const legacyDisplayMap = <int, DisplayTheme>{
+        0: DisplayTheme.defaultLight,
+        1: DisplayTheme.skyGlow,
+        2: DisplayTheme.defaultLight, // removed linenStone -> fallback to default
+        3: DisplayTheme.softOcean,
+        4: DisplayTheme.emeraldMasjid,
+        5: DisplayTheme.slateTealWhite,
+        6: DisplayTheme.emeraldMasjidWhite,
+      };
+      _displayTheme = legacyDisplayMap[prefs.getInt('display_theme') ?? 0] ?? DisplayTheme.defaultLight;
+    }
+    final utName = prefs.getString('unified_theme_name');
+    if (utName != null) {
+      _unifiedTheme = UnifiedTheme.values.firstWhere(
+        (e) => e.name == utName,
+        orElse: () => UnifiedTheme.defaultLight,
+      );
+    } else {
+      const legacyUnifiedMap = <int, UnifiedTheme>{
+        0: UnifiedTheme.defaultLight,
+        1: UnifiedTheme.skyGlow,
+        2: UnifiedTheme.defaultLight, // removed linenStone -> fallback to default
+        3: UnifiedTheme.softOcean,
+        4: UnifiedTheme.emeraldMasjid,
+        5: UnifiedTheme.slateTealWhite,
+        6: UnifiedTheme.emeraldMasjidWhite,
+      };
+      _unifiedTheme = legacyUnifiedMap[prefs.getInt('unified_theme') ?? 0] ?? UnifiedTheme.defaultLight;
+    }
     _tasbeehThemeIndex = prefs.getInt('tasbeeh_theme_index') ?? 0;
     _autoSilentEnabled = prefs.getBool('auto_silent_enabled') ?? false;
     _autoSilentMode = prefs.getString('auto_silent_mode') ?? 'vibrate';
@@ -1430,6 +1531,7 @@ class SettingsProvider extends ChangeNotifier {
     Future.delayed(const Duration(milliseconds: 150), () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt('display_theme', theme.index);
+      await prefs.setString('display_theme_name', theme.name);
     });
   }
 
@@ -1440,11 +1542,20 @@ class SettingsProvider extends ChangeNotifier {
       case UnifiedTheme.defaultLight:
         _displayTheme = DisplayTheme.defaultLight;
         break;
+      case UnifiedTheme.pearlEmerald:
+        _displayTheme = DisplayTheme.pearlEmerald;
+        break;
+      case UnifiedTheme.ivoryMarble:
+        _displayTheme = DisplayTheme.ivoryMarble;
+        break;
+      case UnifiedTheme.alabasterTeal:
+        _displayTheme = DisplayTheme.alabasterTeal;
+        break;
+      case UnifiedTheme.porcelainSapphire:
+        _displayTheme = DisplayTheme.porcelainSapphire;
+        break;
       case UnifiedTheme.skyGlow:
         _displayTheme = DisplayTheme.skyGlow;
-        break;
-      case UnifiedTheme.linenStone:
-        _displayTheme = DisplayTheme.linenStone;
         break;
       case UnifiedTheme.softOcean:
         _displayTheme = DisplayTheme.softOcean;
@@ -1464,7 +1575,9 @@ class SettingsProvider extends ChangeNotifier {
     Future.delayed(const Duration(milliseconds: 150), () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt('unified_theme', theme.index);
+      await prefs.setString('unified_theme_name', theme.name);
       await prefs.setInt('display_theme', _displayTheme.index);
+      await prefs.setString('display_theme_name', _displayTheme.name);
       await prefs.setInt('clock_style', _clockStyle.index);
     });
   }
@@ -1485,6 +1598,7 @@ class SettingsProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('clock_style', style.index);
     await prefs.setInt('display_theme', theme.index);
+    await prefs.setString('display_theme_name', theme.name);
   }
 
   Future<void> setAlertMode(String prayer, AlertMode mode) async {
@@ -1552,7 +1666,9 @@ class SettingsProvider extends ChangeNotifier {
       await prefs.setString('dark_mode_option', DarkModeOption.auto.name);
       await prefs.setInt('clock_style', ClockStyle.classic.index);
       await prefs.setInt('display_theme', DisplayTheme.defaultLight.index);
+      await prefs.setString('display_theme_name', DisplayTheme.defaultLight.name);
       await prefs.setInt('unified_theme', UnifiedTheme.defaultLight.index);
+      await prefs.setString('unified_theme_name', UnifiedTheme.defaultLight.name);
       await prefs.setInt('tasbeeh_theme_index', 0);
       await prefs.setInt('hijri_adjustment', _hijriAdjustment);
       await prefs.setInt('selected_azan_index', _selectedAzanIndex);

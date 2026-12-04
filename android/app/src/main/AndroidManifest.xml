@@ -125,23 +125,6 @@
 
         <!-- Prayer Time Widgets -->
         <receiver
-            android:name="pk.sukkur.salah.PrayerWidgetSmallProvider"
-            android:exported="true"
-            android:label="Prayer Times (Small)">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
-                <action android:name="pk.sukkur.salah.ACTION_TICK" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/prayer_widget_small_info" />
-        </receiver>
-
-        <receiver
             android:name="pk.sukkur.salah.PrayerWidgetMediumProvider"
             android:exported="true"
             android:label="Prayer Times (Medium)">
@@ -173,23 +156,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/prayer_widget_large_info" />
-        </receiver>
-
-        <receiver
-            android:name="pk.sukkur.salah.PrayerWidgetTinyProvider"
-            android:exported="true"
-            android:label="Prayer Times (Tiny 1x1)">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
-                <action android:name="pk.sukkur.salah.ACTION_TICK" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/prayer_widget_tiny_info" />
         </receiver>
 
         <receiver
@@ -242,6 +208,115 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/prayer_widget_vertical_info" />
+        </receiver>
+
+        <!-- Sun-Arc Prayer Timeline Widget -->
+        <receiver
+            android:name="pk.sukkur.salah.PrayerWidgetSunArcProvider"
+            android:exported="true"
+            android:label="Sun-Arc Prayer Timeline">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+                <action android:name="pk.sukkur.salah.ACTION_TICK" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_sun_arc_info" />
+        </receiver>
+
+        <!-- Interactive Tasbeeh Counter Widget -->
+        <receiver
+            android:name="pk.sukkur.salah.PrayerWidgetTasbeehProvider"
+            android:exported="true"
+            android:label="Interactive Tasbeeh">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="pk.sukkur.salah.ACTION_TASBEEH_INCREMENT" />
+                <action android:name="pk.sukkur.salah.ACTION_TASBEEH_RESET" />
+                <action android:name="pk.sukkur.salah.ACTION_TASBEEH_CYCLE" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_tasbeeh_info" />
+        </receiver>
+
+        <!-- Sehri & Iftar Fasting Card Widget -->
+        <receiver
+            android:name="pk.sukkur.salah.PrayerWidgetSehriIftarProvider"
+            android:exported="true"
+            android:label="Sehri &amp; Iftar Card">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+                <action android:name="pk.sukkur.salah.ACTION_TICK" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_sehri_iftar_info" />
+        </receiver>
+
+        <!-- Transparent Minimal Clock + Salah Widget -->
+        <receiver
+            android:name="pk.sukkur.salah.PrayerWidgetMinimalClockProvider"
+            android:exported="true"
+            android:label="Minimal Clock &amp; Salah">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+                <action android:name="pk.sukkur.salah.ACTION_TICK" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_minimal_clock_info" />
+        </receiver>
+
+        <!-- Masjid Jama'at All 6 Prayers Widget -->
+        <receiver
+            android:name="pk.sukkur.salah.PrayerWidgetJamaatAllProvider"
+            android:exported="true"
+            android:label="Masjid Jama'at (All 6)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+                <action android:name="pk.sukkur.salah.ACTION_TICK" />
+                <action android:name="pk.sukkur.salah.ACTION_CYCLE_MASJID" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_jamaat_all_info" />
+        </receiver>
+
+        <!-- Masjid Jama'at + Quick Tools Dock Widget -->
+        <receiver
+            android:name="pk.sukkur.salah.PrayerWidgetJamaatDockProvider"
+            android:exported="true"
+            android:label="Masjid Jama'at &amp; Tools">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+                <action android:name="pk.sukkur.salah.ACTION_TICK" />
+                <action android:name="pk.sukkur.salah.ACTION_CYCLE_MASJID" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_jamaat_dock_info" />
         </receiver>
 
         <!-- Auto Silent Receiver for Jama'at times -->

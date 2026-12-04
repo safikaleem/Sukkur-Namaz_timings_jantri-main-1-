@@ -82,6 +82,7 @@ class AnnouncementService {
       if (!_hasLoadedLocalCache) {
         await loadLocalCache();
       }
+      if (!context.mounted) return;
 
       final settings = Provider.of<SettingsProvider>(context, listen: false);
       final String userCity = (settings.locationMode == LocationMode.sukkur ||

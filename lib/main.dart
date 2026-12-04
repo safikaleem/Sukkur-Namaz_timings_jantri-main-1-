@@ -23,11 +23,12 @@ import 'screens/jamaat_times_screen.dart';
 import 'services/jamaat_times_service.dart';
 import 'screens/quran_screen.dart';
 import 'screens/munajat_screen.dart';
-import 'screens/onboarding_screen.dart';
+import 'screens/install_splash_screen.dart';
 import 'widgets/translation_reader.dart' show purgeLegacySurahCache;
 import 'widgets/tasbeeh_icon.dart';
 import 'utils/app_theme.dart';
 import 'widgets/settings_drawer.dart';
+import 'widgets/widget_selection_sheet.dart';
 import 'widgets/offline_assistant_sheet.dart';
 import 'widgets/dr_slogan_footer.dart' show DrSloganFooter;
 import 'package:workmanager/workmanager.dart';
@@ -183,7 +184,7 @@ class SukkurJantriApp extends StatelessWidget {
           : settings.darkModeOption == DarkModeOption.off
               ? ThemeMode.light
               : ThemeMode.system,
-      home: settings.hasCompletedSetup ? const MainShell() : const OnboardingScreen(),
+      home: settings.hasCompletedSetup ? const MainShell() : const InstallSplashScreen(),
     );
   }
 }
@@ -222,29 +223,26 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   Future<void> _initStartupServices() async {
     if (kIsWeb) return;
     try {
-      final settings = Provider.of<SettingsProvider>(context, listen: false);
-      settings.syncHijriCalendar();
-
-      // Load cached startup data and initialize notification service (no-op if already initialized on warm start)
-      await Future.wait([
-        NotificationService.instance.init().catchError((e, s) => _reportError(e, s)),
-        JamaatTimesService.instance.loadLocalCache().catchError((e, s) => _reportError(e, s)),
-        AnnouncementService.loadLocalCache().catchError((e, s) => _reportError(e, s)),
-      ]);
-
-      if (!mounted) return;
-
+      // Only check launch shortcut immediately so deep links feel instant.
       ShortcutService.instance.getInitialShortcut().then((action) {
         if (action != null && mounted) {
           _navigateToShortcut(action);
         }
       });
 
-      // Defer non-critical network, telemetry, widget, shortcut & WorkManager init
-      // so warm/cold start first-frame render is never blocked on 3-4 GB RAM / Cortex-A75 devices.
-      Future.delayed(const Duration(milliseconds: 900), () {
+      // Defer notification init, local cache JSON decoding, network sync, widget,
+      // shortcut & WorkManager init past initial frame draw so warm/cold starts on
+      // ARM Cortex-A75 and 3-4 GB RAM devices render with zero main-thread contention.
+      Future.delayed(const Duration(milliseconds: 1100), () async {
         if (!mounted) return;
         final sp = Provider.of<SettingsProvider>(context, listen: false);
+        await Future.wait([
+          NotificationService.instance.init().catchError((e, s) => _reportError(e, s)),
+          JamaatTimesService.instance.loadLocalCache().catchError((e, s) => _reportError(e, s)),
+          AnnouncementService.loadLocalCache().catchError((e, s) => _reportError(e, s)),
+        ]);
+        if (!mounted) return;
+        sp.syncHijriCalendar();
         AppActivityService.recordAppOpen(
           currentCity: sp.currentCity,
           worldCityName: sp.cityName,
@@ -283,7 +281,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         }
       });
       // Defer heavy background downloads & cache purges so Cold Start TTID is not delayed
-      Future.delayed(const Duration(seconds: 4), () {
+      Future.delayed(const Duration(seconds: 5), () {
         if (!mounted) return;
         purgeLegacySurahCache()
             .catchError((Object e, StackTrace s) => _reportError(e, s));
@@ -295,8 +293,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       _reportError(e, s);
     } finally {
       if (mounted) {
-        // Defer health check slightly so cold start first-frame render is not delayed
-        Future.delayed(const Duration(milliseconds: 700), () {
+        Future.delayed(const Duration(milliseconds: 1400), () {
           if (mounted) _refreshNotificationHealth();
         });
       }
@@ -339,6 +336,20 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       case 'tasbeeh':
         targetIndex = 6;
         break;
+      case 'munajat':
+        targetIndex = 5;
+        break;
+      case 'jamaat':
+        targetIndex = 8;
+        break;
+      case 'jamaat_picker':
+        targetIndex = 8;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final sp = Provider.of<SettingsProvider>(context, listen: false);
+          WidgetSelectionSheet.showDirectMasjidPicker(context, sp);
+        });
+        break;
       case 'today':
         targetIndex = 1;
         break;
@@ -361,36 +372,41 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     // Reschedule on resume if the calendar date changed or >= 12 hours have passed,
     // ensuring upcoming prayer alarms are always fresh even if WorkManager was delayed by OEM battery managers.
     if (state == AppLifecycleState.resumed && !kIsWeb) {
-      NotificationService.instance.dismissDeliveredNotifications();
-      final now = DateTime.now();
-      final lastSched = _lastScheduled;
-      if (lastSched == null ||
-          now.day != lastSched.day ||
-          now.difference(lastSched).inHours >= 6) {
-        _lastScheduled = now;
-        NotificationService.instance.scheduleWeeklyNotificationsIfNeeded();
-      }
-      // Defer health check so warm resume first-frame draw is instantaneous on budget devices
-      Future.delayed(const Duration(milliseconds: 600), () {
-        if (mounted) _refreshNotificationHealth();
-      });
+      // Defer all non-visual resume work past the resumed frame draw so warm start
+      // TTID stays fast on Cortex-A75 and 3-4 GB RAM devices.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Future.delayed(const Duration(milliseconds: 1000), () {
+          if (!mounted) return;
+          NotificationService.instance.dismissDeliveredNotifications();
+          final now = DateTime.now();
+          final lastSched = _lastScheduled;
+          if (lastSched == null ||
+              now.day != lastSched.day ||
+              now.difference(lastSched).inHours >= 6) {
+            _lastScheduled = now;
+            NotificationService.instance.scheduleWeeklyNotificationsIfNeeded();
+          }
+          _refreshNotificationHealth();
 
-      // Cooldown-gated: only refresh remote Gist sync if at least 15 minutes passed,
-      // avoiding duplicate network bursts and popup dialog clashes on rapid app switching.
-      final lastSync = _lastSyncTime;
-      if (lastSync == null || now.difference(lastSync).inMinutes >= 15) {
-        _lastSyncTime = now;
-        try {
-          final settings = Provider.of<SettingsProvider>(context, listen: false);
-          settings.syncHijriCalendar();
-          JamaatTimesService.instance.fetchRemoteGistTimings();
-          AnnouncementService.checkForAnnouncement(context);
-          UpdateService.checkForUpdate(context);
-          ImamNoticeService.checkAndShowImamNotice(context);
-        } catch (e, s) {
-          _reportError(e, s);
-        }
-      }
+          // Cooldown-gated: only refresh remote Gist sync if at least 15 minutes passed,
+          // avoiding duplicate network bursts and popup dialog clashes on rapid app switching.
+          final lastSync = _lastSyncTime;
+          if (lastSync == null || now.difference(lastSync).inMinutes >= 15) {
+            _lastSyncTime = now;
+            try {
+              final settings = Provider.of<SettingsProvider>(context, listen: false);
+              settings.syncHijriCalendar();
+              JamaatTimesService.instance.fetchRemoteGistTimings();
+              AnnouncementService.checkForAnnouncement(context);
+              UpdateService.checkForUpdate(context);
+              ImamNoticeService.checkAndShowImamNotice(context);
+            } catch (e, s) {
+              _reportError(e, s);
+            }
+          }
+        });
+      });
     }
   }
 

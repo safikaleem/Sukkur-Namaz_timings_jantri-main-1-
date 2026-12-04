@@ -62,15 +62,46 @@ class QuranDownloadService {
   }
 
   /// Downloads a PDF file from GitHub Releases with progress callbacks.
+  final Map<String, Future<File?>> _inFlightDownloads = {};
+  final Map<String, List<void Function(int, int, double)>> _progressListeners = {};
+
   Future<File?> downloadPdf({
     required String fileName,
     required void Function(int bytesDownloaded, int totalBytes, double progress)
         onProgress,
   }) async {
+    final existing = _inFlightDownloads[fileName];
+    if (existing != null) {
+      _progressListeners.putIfAbsent(fileName, () => []).add(onProgress);
+      return existing;
+    }
+
+    _progressListeners[fileName] = [onProgress];
+    final future = _downloadPdfInternal(fileName);
+    _inFlightDownloads[fileName] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlightDownloads.remove(fileName);
+      _progressListeners.remove(fileName);
+    }
+  }
+
+  void _notifyProgress(String fileName, int downloaded, int total, double progress) {
+    final listeners = _progressListeners[fileName];
+    if (listeners == null) return;
+    for (final cb in List<void Function(int, int, double)>.from(listeners)) {
+      try {
+        cb(downloaded, total, progress);
+      } catch (_) {}
+    }
+  }
+
+  Future<File?> _downloadPdfInternal(String fileName) async {
     try {
       final targetFile = await getLocalPdfFile(fileName);
       if (await targetFile.exists() && (await targetFile.length()) > 0) {
-        onProgress(1, 1, 1.0);
+        _notifyProgress(fileName, 1, 1, 1.0);
         return targetFile;
       }
 
@@ -80,7 +111,7 @@ class QuranDownloadService {
       final tempFile = File('${targetFile.path}.part');
       try {
         final request = await client.getUrl(url).timeout(const Duration(seconds: 25));
-        request.headers.set('User-Agent', 'SukkurSalah-Android/1.5.7');
+        request.headers.set('User-Agent', 'SukkurSalah-Android/1.5.8');
         final response = await request.close().timeout(const Duration(seconds: 25));
 
         if (response.statusCode != 200) {
@@ -100,11 +131,17 @@ class QuranDownloadService {
         }
         sink = tempFile.openWrite();
 
+        int lastNotifyMs = 0;
         await for (final chunk in response.timeout(const Duration(seconds: 60))) {
           sink.add(chunk);
           downloadedBytes += chunk.length;
-          double progress = totalBytes > 0 ? (downloadedBytes / totalBytes) : 0.0;
-          onProgress(downloadedBytes, totalBytes, progress);
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          if (nowMs - lastNotifyMs >= 120 ||
+              (totalBytes > 0 && downloadedBytes >= totalBytes)) {
+            lastNotifyMs = nowMs;
+            double progress = totalBytes > 0 ? (downloadedBytes / totalBytes) : 0.0;
+            _notifyProgress(fileName, downloadedBytes, totalBytes, progress);
+          }
         }
 
         await sink.flush();
@@ -118,7 +155,9 @@ class QuranDownloadService {
         if (await targetFile.exists()) {
           await targetFile.delete();
         }
-        return await tempFile.rename(targetFile.path);
+        final renamed = await tempFile.rename(targetFile.path);
+        _notifyProgress(fileName, downloadedBytes, totalBytes > 0 ? totalBytes : downloadedBytes, 1.0);
+        return renamed;
       } catch (e) {
         try {
           await sink?.close();

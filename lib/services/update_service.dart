@@ -163,7 +163,7 @@ class UpdateService {
       // 1. Check official Google Play In-App Updates API (Immediate, no web scraping delay)
       if (Platform.isAndroid) {
         try {
-          final info = await InAppUpdate.checkForUpdate();
+          final info = await InAppUpdate.checkForUpdate().timeout(const Duration(seconds: 8));
           _cachedUpdateInfo = info;
 
           if (info.updateAvailability == UpdateAvailability.updateAvailable) {
@@ -228,7 +228,7 @@ class UpdateService {
 
     if (Platform.isAndroid && !kIsWeb) {
       try {
-        final info = await InAppUpdate.checkForUpdate();
+        final info = await InAppUpdate.checkForUpdate().timeout(const Duration(seconds: 8));
         _cachedUpdateInfo = info;
         if (info.updateAvailability == UpdateAvailability.updateAvailable) {
           hasPendingUpdate = true;

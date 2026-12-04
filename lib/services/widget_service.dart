@@ -1,24 +1,53 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/timings_data.dart';
+import '../providers/settings_provider.dart' show KarachiLocation, SukkurLocation;
 import '../utils/prayer_state.dart';
 import '../l10n/world_translations.dart';
 import 'developer_log_service.dart';
+import 'jamaat_times_service.dart';
 
 class WidgetService {
   static const _appGroupId = 'group.pk.sukkur.salah';
   static const _iOSWidgetName = 'PrayerWidget';
 
   static const _androidProviders = [
-    'pk.sukkur.salah.PrayerWidgetSmallProvider',
     'pk.sukkur.salah.PrayerWidgetMediumProvider',
     'pk.sukkur.salah.PrayerWidgetLargeProvider',
-    'pk.sukkur.salah.PrayerWidgetTinyProvider',
     'pk.sukkur.salah.PrayerWidgetSlimProvider',
     'pk.sukkur.salah.PrayerWidgetCircleProvider',
     'pk.sukkur.salah.PrayerWidgetVerticalProvider',
+    'pk.sukkur.salah.PrayerWidgetSunArcProvider',
+    'pk.sukkur.salah.PrayerWidgetTasbeehProvider',
+    'pk.sukkur.salah.PrayerWidgetSehriIftarProvider',
+    'pk.sukkur.salah.PrayerWidgetMinimalClockProvider',
+    'pk.sukkur.salah.PrayerWidgetJamaatAllProvider',
+    'pk.sukkur.salah.PrayerWidgetJamaatDockProvider',
   ];
+
+  static String? resolveActiveJamaatCity(SharedPreferences prefs) {
+    final locMode = prefs.getString('location_mode');
+    if (locMode != 'world') return 'sukkur';
+    final lat = prefs.getDouble('latitude');
+    final lng = prefs.getDouble('longitude');
+    final cityName = prefs.getString('city_name');
+    if (KarachiLocation.covers(lat, lng, cityName)) {
+      return 'karachi';
+    }
+    if (SukkurLocation.matchesName(cityName) ||
+        (lat != null && lng != null && SukkurLocation.isNear(lat, lng))) {
+      return 'sukkur';
+    }
+    return null;
+  }
+
+  static Future<void> setSelectedWidgetMasjid(String city, String masjidId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('widget_selected_masjid_${city.toLowerCase()}', masjidId);
+    await updateWidget();
+  }
 
   static List<String> get androidProviders => _androidProviders;
 
@@ -127,6 +156,84 @@ class WidgetService {
         }
       }
 
+      // Save city-filtered masjid Jama'at timings for Masjid Jama'at All-6 & Jama'at Dock widgets
+      try {
+        final activeCity = resolveActiveJamaatCity(prefs);
+        if (activeCity == null) {
+          await HomeWidget.saveWidgetData('jamaat_has_masjid', false);
+          await HomeWidget.saveWidgetData('jamaat_active_city', '');
+          await HomeWidget.saveWidgetData('jamaat_cycle_list', '[]');
+        } else {
+          final jamaatService = JamaatTimesService.instance;
+          await jamaatService.loadLocalCache();
+          final masjids = jamaatService.getMasjidList(city: activeCity);
+          if (masjids.isNotEmpty) {
+            final explicitId = prefs.getString('widget_selected_masjid_$activeCity');
+            final pinnedIds = prefs.getStringList('pinned_jamaat_masjid_ids_$activeCity') ??
+                (activeCity == 'sukkur'
+                    ? (prefs.getStringList('pinned_jamaat_masjid_ids') ?? const <String>[])
+                    : const <String>[]);
+            final preferredId = (explicitId != null && explicitId.isNotEmpty)
+                ? explicitId
+                : (pinnedIds.isNotEmpty ? pinnedIds.first : null);
+
+            JamaatMasjidInfo selectedMasjid = masjids.first;
+            if (preferredId != null) {
+              for (final m in masjids) {
+                if (m.id == preferredId) {
+                  selectedMasjid = m;
+                  break;
+                }
+              }
+            }
+            final timing = jamaatService.getTimingFor(selectedMasjid);
+            final masjidName = selectedMasjid.getNameFor(language);
+            final widgetMaghrib = jamaatService.isDynamicSunsetMaghrib(selectedMasjid)
+                ? 'Sunset'
+                : timing.maghrib;
+
+            // Build cycle list for instant home-screen switching (pinned masajid if >=2, else all city masajid)
+            final masjidById = {for (final m in masjids) m.id: m};
+            final pinnedMasjids = <JamaatMasjidInfo>[];
+            for (final pid in pinnedIds) {
+              final found = masjidById[pid];
+              if (found != null) pinnedMasjids.add(found);
+            }
+            final cycleSource = pinnedMasjids.length >= 2 ? pinnedMasjids : masjids;
+            final cyclePayload = cycleSource.map((m) {
+              final t = jamaatService.getTimingFor(m);
+              final mag = jamaatService.isDynamicSunsetMaghrib(m) ? 'Sunset' : t.maghrib;
+              return {
+                'id': m.id,
+                'name': m.getNameFor(language),
+                'fajr': t.fajr,
+                'zuhar': t.zuhar,
+                'asar': t.asar,
+                'maghrib': mag,
+                'isha': t.isha,
+                'jummah': t.jummah,
+              };
+            }).toList();
+
+            await HomeWidget.saveWidgetData('jamaat_has_masjid', true);
+            await HomeWidget.saveWidgetData('jamaat_active_city', activeCity);
+            await HomeWidget.saveWidgetData('jamaat_masjid_id', selectedMasjid.id);
+            await HomeWidget.saveWidgetData('jamaat_masjid_name', masjidName);
+            await HomeWidget.saveWidgetData('jamaat_fajr', timing.fajr);
+            await HomeWidget.saveWidgetData('jamaat_zuhar', timing.zuhar);
+            await HomeWidget.saveWidgetData('jamaat_asar', timing.asar);
+            await HomeWidget.saveWidgetData('jamaat_maghrib', widgetMaghrib);
+            await HomeWidget.saveWidgetData('jamaat_isha', timing.isha);
+            await HomeWidget.saveWidgetData('jamaat_jummah', timing.jummah);
+            await HomeWidget.saveWidgetData('jamaat_cycle_list', jsonEncode(cyclePayload));
+          } else {
+            await HomeWidget.saveWidgetData('jamaat_has_masjid', false);
+            await HomeWidget.saveWidgetData('jamaat_active_city', '');
+            await HomeWidget.saveWidgetData('jamaat_cycle_list', '[]');
+          }
+        }
+      } catch (_) {}
+
       // Notify every registered widget provider
       for (final provider in _androidProviders) {
         await HomeWidget.updateWidget(
@@ -154,7 +261,7 @@ class WidgetService {
         'status': 'Active in Android APK (Ready for device install)',
         'platform': 'Web Browser Preview',
         'note': 'Android AppWidgets & iOS WidgetKit run on physical devices.',
-        'providers': '7 Providers registered in AndroidManifest.xml',
+        'providers': '11 Providers registered in AndroidManifest.xml',
       };
     }
     try {

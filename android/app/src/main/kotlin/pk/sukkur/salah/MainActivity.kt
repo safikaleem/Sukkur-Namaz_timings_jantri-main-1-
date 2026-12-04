@@ -12,6 +12,8 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
@@ -28,23 +30,8 @@ class MainActivity : FlutterFragmentActivity() {
     private val CHANNEL = "pk.sukkur.salah/native_helper"
     private var methodChannel: MethodChannel? = null
     private var pendingShortcutAction: String? = null
-
-    private fun extractShortcutAction(intent: Intent?): String? {
-        if (intent == null) return null
-        val extra = intent.getStringExtra("shortcut_action")
-        if (!extra.isNullOrEmpty()) return extra
-        val data = intent.data
-        if (data != null && data.scheme == "sukkursalah" && data.host == "shortcut") {
-            return data.getQueryParameter("action")
-        }
-        return null
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        // Mark app open immediately before super.onCreate so any concurrent
-        // PrayerAlarmReceiver broadcast suppresses overdue (>60s) alarms, and
-        // disarm stale alarms asynchronously on Dispatchers.IO without blocking UI startup.
-        PrayerAlarmGuardian.markAppOpened()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val deferredGuardianRunnable = Runnable {
         val appContext = applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             PrayerAlarmGuardian.purgeStaleAndPromoteUpcoming(
@@ -54,9 +41,40 @@ class MainActivity : FlutterFragmentActivity() {
             )
             dismissDeliveredPrayerNotifications(appContext)
         }
+    }
+
+    private fun scheduleDeferredGuardianCheck() {
+        mainHandler.removeCallbacks(deferredGuardianRunnable)
+        // Defer alarm-guardian disk/IPC work past initial warm/cold frame draw
+        // so Cortex-A75 and 3-4 GB RAM devices render the first frame immediately.
+        mainHandler.postDelayed(deferredGuardianRunnable, 1200L)
+    }
+
+    private fun extractShortcutAction(intent: Intent?): String? {
+        if (intent == null) return null
+        return try {
+            val extra = intent.getStringExtra("shortcut_action")
+            if (!extra.isNullOrEmpty()) return extra
+            val data = intent.data
+            if (data != null && data.scheme == "sukkursalah" && data.host == "shortcut") {
+                return data.getQueryParameter("action")
+            }
+            null
+        } catch (t: Throwable) {
+            android.util.Log.w("MainActivity", "Ignored malformed intent extras: $t")
+            null
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Mark app open immediately before super.onCreate so any concurrent
+        // PrayerAlarmReceiver broadcast suppresses overdue (>60s) alarms.
+        // Heavy guardian disk/IPC sweep is debounced past the first frame draw.
+        PrayerAlarmGuardian.markAppOpened()
         pendingShortcutAction = extractShortcutAction(intent)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        scheduleDeferredGuardianCheck()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -72,18 +90,11 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onResume() {
         super.onResume()
         PrayerAlarmGuardian.markAppOpened()
-        val appContext = applicationContext
-        CoroutineScope(Dispatchers.IO).launch {
-            PrayerAlarmGuardian.purgeStaleAndPromoteUpcoming(
-                appContext,
-                forceReschedule = false,
-                purgeOverdueAfterMs = PrayerAlarmGuardian.APP_OPEN_OVERDUE_MS
-            )
-            dismissDeliveredPrayerNotifications(appContext)
-        }
+        scheduleDeferredGuardianCheck()
     }
 
     override fun onStop() {
+        mainHandler.removeCallbacks(deferredGuardianRunnable)
         super.onStop()
         CoroutineScope(Dispatchers.IO).launch {
             // Pass ignoreBatchInProgress = true so if the user closes/locks the phone

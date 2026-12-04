@@ -217,7 +217,7 @@ class _AhmiyatRamzanReaderScreenState extends State<AhmiyatRamzanReaderScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: isDark ? const Color(0xFF121212) : const Color(0xFFF5F5F5),
+        backgroundColor: isDark ? const Color(0xFF121212) : Colors.white,
         body: _isLoading
             ? const Center(child: CircularProgressIndicator())
             : _errorMessage != null
@@ -285,78 +285,91 @@ class _AhmiyatRamzanReaderScreenState extends State<AhmiyatRamzanReaderScreen> {
                         ),
                       ),
                       Expanded(
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final viewportSize = Size(constraints.maxWidth, constraints.maxHeight);
-                            return Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: PdfView(
-                                controller: _pdfController!,
-                                scrollDirection: Axis.horizontal,
-                                reverse: true,
-                                physics: const PageScrollPhysics(parent: ClampingScrollPhysics()),
-                                renderer: (PdfPage page) {
-                                  final media = MediaQuery.maybeOf(context);
-                                  final targetWidth = media != null
-                                      ? (media.size.width * media.devicePixelRatio).clamp(800.0, 1400.0)
-                                      : page.width * 1.5;
-                                  final scale = targetWidth / page.width;
-                                  return page.render(
-                                    width: targetWidth,
-                                    height: page.height * scale,
-                                    format: PdfPageImageFormat.jpeg,
-                                    backgroundColor: '#ffffff',
-                                    quality: 90,
-                                  );
-                                },
-                                builders: PdfViewBuilders<DefaultBuilderOptions>(
-                                  options: const DefaultBuilderOptions(),
-                                  pageBuilder: (context, pageImage, index, document) =>
-                                      PhotoViewGalleryPageOptions.customChild(
-                                    child: SizedBox(
-                                      width: viewportSize.width,
-                                      height: viewportSize.height,
-                                      child: Image(
-                                        image: PdfPageImageProvider(
-                                          pageImage,
-                                          index,
-                                          document.id,
+                        child: SafeArea(
+                          top: !_isChromeVisible,
+                          bottom: true,
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final viewportSize = Size(constraints.maxWidth, constraints.maxHeight);
+                              final viewportAspect = viewportSize.width > 0
+                                  ? viewportSize.height / viewportSize.width
+                                  : 1.0;
+                              final marginTrimScale = viewportAspect > 1.65 ? 1.05 : 1.0;
+                              return Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: PdfView(
+                                  controller: _pdfController!,
+                                  scrollDirection: Axis.horizontal,
+                                  reverse: true,
+                                  physics: const PageScrollPhysics(parent: ClampingScrollPhysics()),
+                                  renderer: (PdfPage page) {
+                                    final media = MediaQuery.maybeOf(context);
+                                    final targetWidth = media != null
+                                        ? (media.size.width * media.devicePixelRatio).clamp(800.0, 1400.0)
+                                        : page.width * 1.5;
+                                    final scale = targetWidth / page.width;
+                                    return page.render(
+                                      width: targetWidth,
+                                      height: page.height * scale,
+                                      format: PdfPageImageFormat.jpeg,
+                                      backgroundColor: '#ffffff',
+                                      quality: 90,
+                                    );
+                                  },
+                                  builders: PdfViewBuilders<DefaultBuilderOptions>(
+                                    options: const DefaultBuilderOptions(),
+                                    pageBuilder: (context, pageImage, index, document) =>
+                                        PhotoViewGalleryPageOptions.customChild(
+                                      child: SizedBox(
+                                        width: viewportSize.width,
+                                        height: viewportSize.height,
+                                        child: ClipRect(
+                                          child: Transform.scale(
+                                            scale: marginTrimScale,
+                                            child: Image(
+                                              image: PdfPageImageProvider(
+                                                pageImage,
+                                                index,
+                                                document.id,
+                                              ),
+                                              fit: BoxFit.contain,
+                                              filterQuality: FilterQuality.high,
+                                            ),
+                                          ),
                                         ),
-                                        fit: BoxFit.fill,
-                                        filterQuality: FilterQuality.high,
                                       ),
+                                      childSize: viewportSize,
+                                      minScale: PhotoViewComputedScale.contained * 1.0,
+                                      maxScale: PhotoViewComputedScale.contained * 3.5,
+                                      initialScale: PhotoViewComputedScale.contained * 1.0,
+                                      heroAttributes: PhotoViewHeroAttributes(tag: '${document.id}-$index'),
+                                      onTapUp: (context, details, controllerValue) {
+                                        _toggleChrome();
+                                      },
                                     ),
-                                    childSize: viewportSize,
-                                    minScale: PhotoViewComputedScale.contained * 1.0,
-                                    maxScale: PhotoViewComputedScale.contained * 3.5,
-                                    initialScale: PhotoViewComputedScale.contained * 1.0,
-                                    heroAttributes: PhotoViewHeroAttributes(tag: '${document.id}-$index'),
-                                    onTapUp: (context, details, controllerValue) {
-                                      _toggleChrome();
-                                    },
                                   ),
-                                ),
-                                onPageChanged: (page) {
-                                  if (mounted) {
-                                    setState(() {
-                                      _currentPage = page;
-                                    });
-                                    context.read<SettingsProvider>().updateAhmiyatRamzanReadingPosition(page);
-                                    if (_isChromeVisible) {
-                                      _startAutoHideTimer();
+                                  onPageChanged: (page) {
+                                    if (mounted) {
+                                      setState(() {
+                                        _currentPage = page;
+                                      });
+                                      context.read<SettingsProvider>().updateAhmiyatRamzanReadingPosition(page);
+                                      if (_isChromeVisible) {
+                                        _startAutoHideTimer();
+                                      }
                                     }
-                                  }
-                                },
-                                onDocumentLoaded: (doc) {
-                                  if (mounted) {
-                                    setState(() {
-                                      _totalPages = doc.pagesCount;
-                                    });
-                                  }
-                                },
-                              ),
-                            );
-                          },
+                                  },
+                                  onDocumentLoaded: (doc) {
+                                    if (mounted) {
+                                      setState(() {
+                                        _totalPages = doc.pagesCount;
+                                      });
+                                    }
+                                  },
+                                ),
+                              );
+                            },
+                          ),
                         ),
                       ),
                     ],

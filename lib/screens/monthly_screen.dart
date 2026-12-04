@@ -599,19 +599,31 @@ class _MonthlyScreenState extends State<MonthlyScreen> {
         topColor = isDark ? const Color(0xFF2C4358) : const Color(0xFF46729B);
         bottomColor = isDark ? const Color(0xFF233647) : const Color(0xFF3B5E82);
         break;
+      case DisplayTheme.pearlEmerald:
+        topColor = isDark ? const Color(0xFF104937) : const Color(0xFF148362);
+        bottomColor = isDark ? const Color(0xFF0B3528) : const Color(0xFF0E6B4F);
+        break;
+      case DisplayTheme.ivoryMarble:
+        topColor = isDark ? const Color(0xFF5A3E1B) : const Color(0xFFB07D3B);
+        bottomColor = isDark ? const Color(0xFF3E2A12) : const Color(0xFF8B5E26);
+        break;
+      case DisplayTheme.alabasterTeal:
+        topColor = isDark ? const Color(0xFF11474D) : const Color(0xFF177880);
+        bottomColor = isDark ? const Color(0xFF0B3136) : const Color(0xFF0F5C63);
+        break;
+      case DisplayTheme.porcelainSapphire:
+        topColor = isDark ? const Color(0xFF183B66) : const Color(0xFF2768B0);
+        bottomColor = isDark ? const Color(0xFF102847) : const Color(0xFF1B4F8A);
+        break;
       case DisplayTheme.emeraldMasjid:
       case DisplayTheme.emeraldMasjidWhite:
-        topColor = isDark ? const Color(0xFF0F5A41) : const Color(0xFF138D65);
-        bottomColor = isDark ? const Color(0xFF093E2C) : const Color(0xFF0D6B4A);
+        topColor = isDark ? const Color(0xFF0A422E) : const Color(0xFF0E6344);
+        bottomColor = isDark ? const Color(0xFF062B1D) : const Color(0xFF083D29);
         break;
       case DisplayTheme.skyGlow:
       case DisplayTheme.slateTealWhite:
         topColor = isDark ? const Color(0xFF204856) : const Color(0xFF2E6679);
         bottomColor = isDark ? const Color(0xFF132E37) : const Color(0xFF1D4552);
-        break;
-      case DisplayTheme.linenStone:
-        topColor = isDark ? const Color(0xFF7E4610) : const Color(0xFFC87212);
-        bottomColor = isDark ? const Color(0xFF5A2F08) : const Color(0xFFA25907);
         break;
       case DisplayTheme.softOcean:
         topColor = isDark ? const Color(0xFF1B3645) : const Color(0xFF2C5368);

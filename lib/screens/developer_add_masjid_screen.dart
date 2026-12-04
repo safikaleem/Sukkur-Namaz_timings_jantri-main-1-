@@ -1,13 +1,12 @@
-import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 
 import '../providers/settings_provider.dart';
 import '../services/developer_gist_service.dart';
 import '../services/jamaat_times_service.dart';
+import '../services/masjid_translation_service.dart';
 import '../utils/app_theme.dart';
 import '../l10n/world_translations.dart';
 
@@ -76,6 +75,7 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
   bool _isTranslatingAddresses = false;
   bool _is10LanguagesExpanded = false;
   bool _is10AddressesExpanded = false;
+  bool _hasGeminiKey = false;
 
   // ── Prayer Timings ────────────────────────────────────────────────────
   String _fajr = '06:00 AM';
@@ -104,6 +104,7 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
   @override
   void initState() {
     super.initState();
+    _loadGeminiKeyStatus();
     if (widget.initialMasjid != null) {
       final m = widget.initialMasjid!;
       _idController.text = m.id;
@@ -248,98 +249,137 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
     });
   }
 
-  static const Map<String, String> _langIsoCodes = {
-    'english': 'en',
-    'urdu': 'ur',
-    'sindhi': 'sd',
-    'arabic': 'ar',
-    'persian': 'fa',
-    'hindi': 'hi',
-    'bengali': 'bn',
-    'turkish': 'tr',
-    'french': 'fr',
-    'indonesian': 'id',
-  };
-
-  /// Live Google Translate helper with offline fallback
-  Future<String> _translateText(
-    String sourceText,
-    String targetLangKey, {
-    required String fallbackRtl,
-    required String fallbackLtr,
-    bool isAddress = false,
-  }) async {
-    final clean = sourceText.trim();
-    if (clean.isEmpty) return '';
-
-    final tl = _langIsoCodes[targetLangKey] ?? 'en';
-    try {
-      final url = Uri.parse(
-        'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$tl&dt=t&q=${Uri.encodeComponent(clean)}',
-      );
-      final res = await http.get(url).timeout(const Duration(seconds: 5));
-      if (res.statusCode == 200) {
-        final decoded = jsonDecode(res.body);
-        if (decoded is List && decoded.isNotEmpty && decoded[0] is List) {
-          final buffer = StringBuffer();
-          for (final seg in decoded[0] as List) {
-            if (seg is List && seg.isNotEmpty && seg[0] != null) {
-              buffer.write(seg[0].toString());
-            }
-          }
-          String translated = buffer.toString().trim();
-          if (translated.isNotEmpty) {
-            if (targetLangKey == 'sindhi') {
-              translated = translated.replaceAll('سکھر', 'سکر').replaceAll('مسجد', 'مسجد');
-            }
-            return translated;
-          }
-        }
-      }
-    } catch (_) {
-      // Fallback below if offline
-    }
-
-    // Offline smart fallback
-    switch (targetLangKey) {
-      case 'sindhi':
-        return fallbackRtl.replaceAll('سکھر', 'سکر').replaceAll('روڈ', 'روڊ');
-      case 'arabic':
-      case 'persian':
-        return fallbackRtl;
-      case 'turkish':
-        return isAddress
-            ? fallbackLtr
-            : fallbackLtr.replaceAll(RegExp(r'\bMasjid\b', caseSensitive: false), 'Camii');
-      case 'french':
-        return isAddress
-            ? fallbackLtr
-            : fallbackLtr.replaceAll(RegExp(r'\bMasjid\b', caseSensitive: false), 'Mosquée');
-      case 'hindi':
-        return fallbackLtr
-            .replaceAll(RegExp(r'\bJamia\b', caseSensitive: false), 'जामिया')
-            .replaceAll(RegExp(r'\bMasjid\b', caseSensitive: false), 'मस्जिद')
-            .replaceAll(RegExp(r'\bRoad\b', caseSensitive: false), 'रोड')
-            .replaceAll(RegExp(r'\bBazar\b', caseSensitive: false), 'बाज़ार')
-            .replaceAll(RegExp(r'\bColony\b', caseSensitive: false), 'कॉलोनी')
-            .replaceAll(RegExp(r'\bSukkur\b', caseSensitive: false), 'सक्खर');
-      case 'bengali':
-        return fallbackLtr
-            .replaceAll(RegExp(r'\bJamia\b', caseSensitive: false), 'জামিয়া')
-            .replaceAll(RegExp(r'\bMasjid\b', caseSensitive: false), 'মসজিদ')
-            .replaceAll(RegExp(r'\bRoad\b', caseSensitive: false), 'রোড')
-            .replaceAll(RegExp(r'\bBazar\b', caseSensitive: false), 'বাজার')
-            .replaceAll(RegExp(r'\bColony\b', caseSensitive: false), 'কলোনি')
-            .replaceAll(RegExp(r'\bSukkur\b', caseSensitive: false), 'সুক্কুর');
-      case 'indonesian':
-      default:
-        return fallbackLtr;
+  Future<void> _loadGeminiKeyStatus() async {
+    final key = await MasjidTranslationService.getGeminiApiKey();
+    if (mounted) {
+      setState(() => _hasGeminiKey = key.isNotEmpty);
     }
   }
 
+  Future<void> _showGeminiKeyDialog() async {
+    final existingKey = await MasjidTranslationService.getGeminiApiKey();
+    if (!mounted) return;
+    final keyController = TextEditingController(text: existingKey);
+    bool obscure = true;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            return AlertDialog(
+              backgroundColor: isDark ? const Color(0xFF1E282A) : Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: Row(
+                children: [
+                  Icon(
+                    Icons.auto_awesome_rounded,
+                    color: _hasGeminiKey ? const Color(0xFF2E7D32) : const Color(0xFFD97706),
+                    size: 22,
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Gemini AI Translation Key',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Optional: Paste a free Google AI Studio Gemini API key for near-100% accurate 8-language translations using both Urdu & English together.\n\nIf left blank, upgraded Google Translate + MyMemory fallback is used automatically.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: isDark ? Colors.white70 : Colors.black87,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: keyController,
+                      obscureText: obscure,
+                      decoration: InputDecoration(
+                        labelText: 'Gemini API Key',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        isDense: true,
+                        suffixIcon: IconButton(
+                          icon: Icon(obscure ? Icons.visibility_off : Icons.visibility, size: 18),
+                          onPressed: () => setDialogState(() => obscure = !obscure),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                if (existingKey.isNotEmpty)
+                  TextButton(
+                    onPressed: () async {
+                      await MasjidTranslationService.setGeminiApiKey('');
+                      if (mounted) {
+                        setState(() => _hasGeminiKey = false);
+                      }
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (mounted) {
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Gemini API key cleared. Using Google + MyMemory fallback.'),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
+                    },
+                    child: const Text('Clear', style: TextStyle(color: Colors.redAccent)),
+                  ),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1B4332),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () async {
+                    final newKey = keyController.text.trim();
+                    await MasjidTranslationService.setGeminiApiKey(newKey);
+                    if (mounted) {
+                      setState(() => _hasGeminiKey = newKey.isNotEmpty);
+                    }
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    if (mounted) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            newKey.isNotEmpty
+                                ? 'Gemini AI Key saved! Auto-Populate will now use Gemini AI.'
+                                : 'Gemini API key cleared. Using Google + MyMemory fallback.',
+                          ),
+                          backgroundColor: const Color(0xFF1B4332),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    }
+                  },
+                  child: const Text('Save'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    keyController.dispose();
+  }
+
   Future<void> _autoPopulateNames({bool silent = false}) async {
-    String enName = _nameEnController.text.trim();
-    String urName = _nameUrController.text.trim();
+    final enName = _nameEnController.text.trim();
+    final urName = _nameUrController.text.trim();
 
     if (enName.isEmpty && urName.isEmpty) {
       if (!silent && mounted) {
@@ -353,66 +393,41 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
       return;
     }
 
+    final targetLanguages = <String>[];
+    for (final langKey in _langNameControllers.keys) {
+      if (silent && _langNameControllers[langKey]!.text.trim().isNotEmpty) {
+        continue;
+      }
+      if (!silent &&
+          _manuallyEditedNames.contains(langKey) &&
+          _langNameControllers[langKey]!.text.trim().isNotEmpty) {
+        continue;
+      }
+      targetLanguages.add(langKey);
+    }
+
     if (mounted) {
       setState(() => _isTranslatingNames = true);
     }
 
     try {
-      // Auto-fill English or Urdu if one of them was left blank
-      if (urName.isEmpty && enName.isNotEmpty) {
-        urName = await _translateText(
-          enName,
-          'urdu',
-          fallbackRtl: enName,
-          fallbackLtr: enName,
-        );
-        if (mounted && _nameUrController.text.trim().isEmpty) {
-          _nameUrController.text = urName;
-        }
-      } else if (enName.isEmpty && urName.isNotEmpty) {
-        enName = await _translateText(
-          urName,
-          'english',
-          fallbackRtl: urName,
-          fallbackLtr: urName,
-        );
-        if (mounted && _nameEnController.text.trim().isEmpty) {
-          _nameEnController.text = enName;
-        }
-      }
-
-      final primaryRtl = urName.isNotEmpty ? urName : enName;
-      final primaryLtr = enName.isNotEmpty ? enName : urName;
-
-      final futures = <String, Future<String>>{};
-      for (final langKey in _langNameControllers.keys) {
-        if (silent && _langNameControllers[langKey]!.text.trim().isNotEmpty) {
-          continue;
-        }
-        if (!silent &&
-            _manuallyEditedNames.contains(langKey) &&
-            _langNameControllers[langKey]!.text.trim().isNotEmpty) {
-          continue;
-        }
-        final src = (langKey == 'sindhi' || langKey == 'arabic' || langKey == 'persian')
-            ? primaryRtl
-            : primaryLtr;
-        futures[langKey] = _translateText(
-          src,
-          langKey,
-          fallbackRtl: primaryRtl,
-          fallbackLtr: primaryLtr,
-        );
-      }
-
-      final entries = futures.entries.toList();
-      final results = await Future.wait(entries.map((e) => e.value));
+      final result = await MasjidTranslationService.translateMasjidField(
+        englishInput: enName,
+        urduInput: urName,
+        targetLanguages: targetLanguages,
+        isAddress: false,
+      );
 
       if (mounted) {
         setState(() {
-          for (var i = 0; i < entries.length; i++) {
-            final langKey = entries[i].key;
-            final translated = results[i];
+          if (urName.isEmpty && (result.translations['urdu'] ?? '').isNotEmpty) {
+            _nameUrController.text = result.translations['urdu']!;
+          }
+          if (enName.isEmpty && (result.translations['english'] ?? '').isNotEmpty) {
+            _nameEnController.text = result.translations['english']!;
+          }
+          for (final langKey in targetLanguages) {
+            final translated = result.translations[langKey] ?? '';
             if (translated.isNotEmpty) {
               _langNameControllers[langKey]!.text = translated;
             }
@@ -424,12 +439,9 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
       }
 
       if (!silent && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Mosque Name auto-translated into all 10 languages! You can review or edit below.'),
-            backgroundColor: Color(0xFF1B4332),
-            behavior: SnackBarBehavior.floating,
-          ),
+        _showTranslationFeedback(
+          fieldLabel: 'Mosque Name',
+          result: result,
         );
       }
     } finally {
@@ -455,71 +467,48 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
       return;
     }
 
+    // If one field is still the default 'Sukkur'/'سکھر' while the other was customized,
+    // treat the default one as blank so it gets accurately translated too.
+    final effectiveUr =
+        (urAddr == 'سکھر' && enAddr.isNotEmpty && enAddr.toLowerCase() != 'sukkur') ? '' : urAddr;
+    final effectiveEn =
+        (enAddr.toLowerCase() == 'sukkur' && urAddr.isNotEmpty && urAddr != 'سکھر') ? '' : enAddr;
+
+    final targetLanguages = <String>[];
+    for (final langKey in _langAddressControllers.keys) {
+      if (silent && _langAddressControllers[langKey]!.text.trim().isNotEmpty) {
+        continue;
+      }
+      if (!silent &&
+          _manuallyEditedAddresses.contains(langKey) &&
+          _langAddressControllers[langKey]!.text.trim().isNotEmpty) {
+        continue;
+      }
+      targetLanguages.add(langKey);
+    }
+
     if (mounted) {
       setState(() => _isTranslatingAddresses = true);
     }
 
     try {
-      // Auto-fill English or Urdu address if one was left blank or still default 'Sukkur'/'سکھر'
-      if ((urAddr.isEmpty || (urAddr == 'سکھر' && enAddr.toLowerCase() != 'sukkur')) &&
-          enAddr.isNotEmpty) {
-        urAddr = await _translateText(
-          enAddr,
-          'urdu',
-          fallbackRtl: enAddr,
-          fallbackLtr: enAddr,
-          isAddress: true,
-        );
-        if (mounted) {
-          _addressUrController.text = urAddr;
-        }
-      } else if ((enAddr.isEmpty || (enAddr.toLowerCase() == 'sukkur' && urAddr != 'سکھر')) &&
-          urAddr.isNotEmpty) {
-        enAddr = await _translateText(
-          urAddr,
-          'english',
-          fallbackRtl: urAddr,
-          fallbackLtr: urAddr,
-          isAddress: true,
-        );
-        if (mounted) {
-          _addressEnController.text = enAddr;
-        }
-      }
-
-      final primaryRtl = urAddr.isNotEmpty ? urAddr : enAddr;
-      final primaryLtr = enAddr.isNotEmpty ? enAddr : urAddr;
-
-      final futures = <String, Future<String>>{};
-      for (final langKey in _langAddressControllers.keys) {
-        if (silent && _langAddressControllers[langKey]!.text.trim().isNotEmpty) {
-          continue;
-        }
-        if (!silent &&
-            _manuallyEditedAddresses.contains(langKey) &&
-            _langAddressControllers[langKey]!.text.trim().isNotEmpty) {
-          continue;
-        }
-        final src = (langKey == 'sindhi' || langKey == 'arabic' || langKey == 'persian')
-            ? primaryRtl
-            : primaryLtr;
-        futures[langKey] = _translateText(
-          src,
-          langKey,
-          fallbackRtl: primaryRtl,
-          fallbackLtr: primaryLtr,
-          isAddress: true,
-        );
-      }
-
-      final entries = futures.entries.toList();
-      final results = await Future.wait(entries.map((e) => e.value));
+      final result = await MasjidTranslationService.translateMasjidField(
+        englishInput: effectiveEn,
+        urduInput: effectiveUr,
+        targetLanguages: targetLanguages,
+        isAddress: true,
+      );
 
       if (mounted) {
         setState(() {
-          for (var i = 0; i < entries.length; i++) {
-            final langKey = entries[i].key;
-            final translated = results[i];
+          if (effectiveUr.isEmpty && (result.translations['urdu'] ?? '').isNotEmpty) {
+            _addressUrController.text = result.translations['urdu']!;
+          }
+          if (effectiveEn.isEmpty && (result.translations['english'] ?? '').isNotEmpty) {
+            _addressEnController.text = result.translations['english']!;
+          }
+          for (final langKey in targetLanguages) {
+            final translated = result.translations[langKey] ?? '';
             if (translated.isNotEmpty) {
               _langAddressControllers[langKey]!.text = translated;
             }
@@ -531,12 +520,9 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
       }
 
       if (!silent && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Mosque Address auto-translated into all 10 languages! You can review or edit below.'),
-            backgroundColor: Color(0xFF1B4332),
-            behavior: SnackBarBehavior.floating,
-          ),
+        _showTranslationFeedback(
+          fieldLabel: 'Mosque Address',
+          result: result,
         );
       }
     } finally {
@@ -544,6 +530,48 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
         setState(() => _isTranslatingAddresses = false);
       }
     }
+  }
+
+  void _showTranslationFeedback({
+    required String fieldLabel,
+    required MasjidTranslationResult result,
+  }) {
+    final String engineLabel;
+    if (result.engineUsed == 'gemini') {
+      engineLabel = 'Gemini AI';
+    } else if (result.engineUsed == 'google_mymemory') {
+      engineLabel = 'Google / MyMemory';
+    } else {
+      engineLabel = 'Offline Fallback';
+    }
+
+    String msg;
+    Color bgColor = const Color(0xFF1B4332);
+
+    if (result.fallbackLanguages.isEmpty) {
+      msg = '$fieldLabel translated into all languages via $engineLabel!';
+    } else {
+      final failedList = result.fallbackLanguages.join(', ');
+      msg = '$fieldLabel translated ($engineLabel). Offline fallback used for: $failedList — tap again to retry.';
+      bgColor = const Color(0xFFD97706);
+    }
+
+    if (result.warningMessage != null && result.warningMessage!.isNotEmpty) {
+      final isKeyError = result.warningMessage!.contains('rejected');
+      if (isKeyError || result.fallbackLanguages.isNotEmpty) {
+        msg = '${result.warningMessage!} $msg';
+        bgColor = const Color(0xFFD97706);
+      }
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: bgColor,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 4),
+      ),
+    );
   }
 
   Future<void> _pickTime(String current, ValueChanged<String> onSelected, {TimeOfDay? fallback}) async {
@@ -903,6 +931,36 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
         backgroundColor: isDark ? const Color(0xFF1A2426) : const Color(0xFF1B4332),
         foregroundColor: Colors.white,
         elevation: 0,
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: TextButton.icon(
+              onPressed: _showGeminiKeyDialog,
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.white,
+                backgroundColor: _hasGeminiKey
+                    ? const Color(0xFF2E7D32).withValues(alpha: 0.45)
+                    : Colors.white.withValues(alpha: 0.14),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(
+                    color: _hasGeminiKey ? const Color(0xFF81C784) : Colors.white38,
+                  ),
+                ),
+              ),
+              icon: Icon(
+                _hasGeminiKey ? Icons.auto_awesome_rounded : Icons.vpn_key_rounded,
+                size: 16,
+                color: _hasGeminiKey ? const Color(0xFFA5D6A7) : Colors.amberAccent,
+              ),
+              label: Text(
+                _hasGeminiKey ? 'AI Ready' : 'AI Key',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ],
       ),
       body: Directionality(
         textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,

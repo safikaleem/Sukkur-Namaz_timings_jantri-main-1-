@@ -56,7 +56,7 @@ class CloudPingService {
   static final CloudPingService instance = CloudPingService._();
 
   static const _timeout = Duration(seconds: 7);
-  static const _userAgent = 'SukkurSalah/1.5.7 (Android; DeveloperMode)';
+  static const _userAgent = 'SukkurSalah/1.5.8 (Android; DeveloperMode)';
 
   Map<String, String> _buildHeaders([Map<String, String>? extra]) {
     final headers = <String, String>{};

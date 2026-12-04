@@ -11,6 +11,7 @@ import '../services/jamaat_times_service.dart';
 import '../services/notification_service.dart';
 import '../services/imam_notice_service.dart';
 import '../services/app_activity_service.dart';
+import '../services/widget_service.dart';
 import '../utils/app_theme.dart';
 import '../widgets/timings_share_card.dart';
 import 'developer_add_masjid_screen.dart';
@@ -32,6 +33,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
   final ScrollController _mainScrollController = ScrollController();
   bool _showFloatingSearchBar = false;
   Timer? _liveSyncTimer;
+  Timer? _searchDebounce;
 
   List<String> _pinnedMasjidIds = [];
   static const String _legacyPinnedPrefsKey = 'pinned_jamaat_masjid_ids';
@@ -140,6 +142,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
       final prefs = await SharedPreferences.getInstance();
       final key = _getPinnedPrefsKey(city);
       await prefs.setStringList(key, _pinnedMasjidIds);
+      WidgetService.updateWidget();
     } catch (e) {
       debugPrint('Error saving pinned masajid: $e');
     }
@@ -354,6 +357,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _stopLiveSyncTimer();
     JamaatTimesService.instance.removeListener(_onServiceUpdated);
     _mainScrollController.removeListener(_onMainScroll);
@@ -366,7 +370,14 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _loadRemoteTimings(force: true);
+      if (widget.isActive) {
+        _startLiveSyncTimer();
+        _loadRemoteTimings(force: true);
+      }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.inactive) {
+      _stopLiveSyncTimer();
     }
   }
 
@@ -845,14 +856,20 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
     }
     if (isDark) {
       switch (settings.displayTheme) {
+        case DisplayTheme.pearlEmerald:
+          return const [Color(0xFF104937), Color(0xFF0B3528)];
+        case DisplayTheme.ivoryMarble:
+          return const [Color(0xFF5A3E1B), Color(0xFF3E2A12)];
+        case DisplayTheme.alabasterTeal:
+          return const [Color(0xFF11474D), Color(0xFF0B3136)];
+        case DisplayTheme.porcelainSapphire:
+          return const [Color(0xFF183B66), Color(0xFF102847)];
         case DisplayTheme.emeraldMasjid:
         case DisplayTheme.emeraldMasjidWhite:
-          return const [Color(0xFF0F5A41), Color(0xFF093E2C)];
+          return const [Color(0xFF0A422E), Color(0xFF062B1D)];
         case DisplayTheme.skyGlow:
         case DisplayTheme.slateTealWhite:
           return const [Color(0xFF1E3A45), Color(0xFF14272F)];
-        case DisplayTheme.linenStone:
-          return const [Color(0xFF7E4610), Color(0xFF5A2F08)];
         case DisplayTheme.softOcean:
           return const [Color(0xFF1B3645), Color(0xFF10232E)];
         case DisplayTheme.defaultLight:
@@ -860,14 +877,20 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
       }
     } else {
       switch (settings.displayTheme) {
+        case DisplayTheme.pearlEmerald:
+          return const [Color(0xFF0E6B4F), Color(0xFF148362)];
+        case DisplayTheme.ivoryMarble:
+          return const [Color(0xFF8B5E26), Color(0xFFB07D3B)];
+        case DisplayTheme.alabasterTeal:
+          return const [Color(0xFF0F5C63), Color(0xFF177880)];
+        case DisplayTheme.porcelainSapphire:
+          return const [Color(0xFF1B4F8A), Color(0xFF2768B0)];
         case DisplayTheme.emeraldMasjid:
         case DisplayTheme.emeraldMasjidWhite:
-          return const [Color(0xFF138D65), Color(0xFF0D6B4A)];
+          return const [Color(0xFF0E6344), Color(0xFF083D29)];
         case DisplayTheme.skyGlow:
         case DisplayTheme.slateTealWhite:
           return const [Color(0xFF2E6679), Color(0xFF1D4552)];
-        case DisplayTheme.linenStone:
-          return const [Color(0xFFC87212), Color(0xFFA25907)];
         case DisplayTheme.softOcean:
           return const [Color(0xFF2C5368), Color(0xFF1A3848)];
         case DisplayTheme.defaultLight:
@@ -3873,7 +3896,14 @@ JazakAllah Khair''';
       child: TextField(
         controller: _searchController,
         textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
-        onChanged: (val) => setState(() => _searchQuery = val),
+        onChanged: (val) {
+          _searchDebounce?.cancel();
+          _searchDebounce = Timer(const Duration(milliseconds: 120), () {
+            if (mounted && _searchQuery != val) {
+              setState(() => _searchQuery = val);
+            }
+          });
+        },
         style: TextStyle(
           fontSize: 14,
           color: isDark ? Colors.white : Colors.black87,

@@ -1,0 +1,320 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root_sun_arc"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_background"
+    android:padding="10dp">
+
+    <!-- Header: City + Gregorian + Hijri (Left) | Live Clock + +/- Countdown (Right) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="top">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/sun_arc_city_date"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Sukkur • 4 Dec 2026"
+                android:textColor="#1A1A2E"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false" />
+
+            <TextView
+                android:id="@+id/sun_arc_hijri"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="24 Jumada al-Thani 1448"
+                android:textColor="#666680"
+                android:textSize="11sp"
+                android:layout_marginTop="2dp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="end"
+            android:layout_marginStart="6dp">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:baselineAligned="true">
+
+                <TextClock
+                    android:id="@+id/sun_arc_clock_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#1A1A2E"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:format12Hour="h:mm"
+                    android:format24Hour="HH:mm"
+                    android:includeFontPadding="false" />
+
+                <TextClock
+                    android:id="@+id/sun_arc_clock_ampm"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#666680"
+                    android:textSize="9sp"
+                    android:textStyle="bold"
+                    android:layout_marginStart="2dp"
+                    android:format12Hour="a"
+                    android:format24Hour=""
+                    android:includeFontPadding="false" />
+            </LinearLayout>
+
+            <!-- +/- Countdown Pill -->
+            <LinearLayout
+                android:id="@+id/sun_arc_countdown_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/widget_pill_emerald"
+                android:paddingStart="7dp"
+                android:paddingEnd="7dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:layout_marginTop="3dp">
+
+                <TextView
+                    android:id="@+id/sun_arc_prayer_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Asr"
+                    android:textColor="#10B981"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:layout_marginEnd="4dp"
+                    android:includeFontPadding="false" />
+
+                <Chronometer
+                    android:id="@+id/sun_arc_countdown"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#10B981"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:includeFontPadding="false" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- High-Res Canvas-rendered Sun/Moon Arc (fitCenter prevents stretching/blur) -->
+    <ImageView
+        android:id="@+id/sun_arc_canvas"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:minHeight="52dp"
+        android:scaleType="fitCenter"
+        android:adjustViewBounds="true"
+        android:layout_marginTop="2dp"
+        android:layout_marginBottom="2dp"
+        android:contentDescription="Sun Arc" />
+
+    <!-- Row 1 of timings (Cells 0..4) -->
+    <LinearLayout
+        android:id="@+id/sun_arc_row_1"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="3dp">
+
+        <LinearLayout
+            android:id="@+id/arc_cell_0"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/widget_cell_bg"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/arc_name_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sehar" android:textSize="9sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/arc_time_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5:31" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:layout_marginTop="1dp" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/arc_cell_1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/widget_cell_bg"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/arc_name_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Fajar" android:textSize="9sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/arc_time_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5:37" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:layout_marginTop="1dp" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/arc_cell_2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/widget_cell_bg"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/arc_name_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Tulu" android:textSize="9sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/arc_time_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="6:58" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:layout_marginTop="1dp" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/arc_cell_3"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/widget_cell_bg"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/arc_name_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ishraq" android:textSize="9sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/arc_time_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="7:18" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:layout_marginTop="1dp" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/arc_cell_4"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/widget_cell_bg"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp">
+            <TextView android:id="@+id/arc_name_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Zawal" android:textSize="9sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/arc_time_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="12:16" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:layout_marginTop="1dp" android:includeFontPadding="false" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Row 2 of timings (Cells 5..9) -->
+    <LinearLayout
+        android:id="@+id/sun_arc_row_2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/arc_cell_5"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/widget_cell_bg"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/arc_name_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Zuhar" android:textSize="9sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/arc_time_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="12:21" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:layout_marginTop="1dp" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/arc_cell_6"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/widget_cell_bg"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/arc_name_6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Misl 1" android:textSize="9sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/arc_time_6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="3:28" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:layout_marginTop="1dp" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/arc_cell_7"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/widget_cell_active"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/arc_name_7" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Asr (H)" android:textSize="9sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/arc_time_7" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="4:16" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:layout_marginTop="1dp" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/arc_cell_8"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/widget_cell_bg"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/arc_name_8" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Maghrib" android:textSize="9sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/arc_time_8" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5:34" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:layout_marginTop="1dp" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/arc_cell_9"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/widget_cell_bg"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp">
+            <TextView android:id="@+id/arc_name_9" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Isha" android:textSize="9sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/arc_time_9" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="6:56" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:layout_marginTop="1dp" android:includeFontPadding="false" />
+        </LinearLayout>
+    </LinearLayout>
+
+</LinearLayout>

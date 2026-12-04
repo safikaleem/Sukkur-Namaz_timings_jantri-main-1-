@@ -75,7 +75,7 @@ class AppActivityService {
         await prefs.setString(_prefKeyLastDailyPingDate, todayStr);
       }
 
-      String versionStr = 'v1.5.7';
+      String versionStr = 'v1.5.8';
       try {
         final pkg = await PackageInfo.fromPlatform();
         versionStr = 'v${pkg.version}';
@@ -319,7 +319,7 @@ class AppActivityService {
 
   static Future<String> _getAppVersion() async {
     if (_cachedAppVersion != null) return _cachedAppVersion!;
-    String versionStr = 'v1.5.7';
+    String versionStr = 'v1.5.8';
     try {
       final pkg = await PackageInfo.fromPlatform();
       versionStr = 'v${pkg.version}';

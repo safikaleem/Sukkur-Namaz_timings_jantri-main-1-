@@ -72,7 +72,8 @@ class _CitySearchScreenState extends State<CitySearchScreen> {
     setState(() => _isOnlineSearching = true);
 
     try {
-      final locations = await locationFromAddress(queryText);
+      final locations = await locationFromAddress(queryText)
+          .timeout(const Duration(seconds: 8));
       if (!mounted) return;
 
       if (locations.isNotEmpty) {
@@ -81,7 +82,8 @@ class _CitySearchScreenState extends State<CitySearchScreen> {
         String countryCode = '';
 
         try {
-          final placemarks = await placemarkFromCoordinates(loc.latitude, loc.longitude);
+          final placemarks = await placemarkFromCoordinates(loc.latitude, loc.longitude)
+              .timeout(const Duration(seconds: 8));
           if (placemarks.isNotEmpty) {
             final p = placemarks.first;
             final resolvedName = cityNameFrom(p);

@@ -44,18 +44,40 @@ class CitySearch {
   static const defaultLimit = 50;
 
   List<CityResult>? _cities;
+  List<String>? _namesLower;
+  Future<void>? _loadFuture;
+  static final Map<String, String> _countryLowerCache = {
+    for (final e in countryNames.entries) e.key: e.value.toLowerCase(),
+  };
 
   bool get isLoaded => _cities != null;
 
   /// Parses the asset once in a background isolate so 235k rows never freeze the UI thread.
   Future<void> load() async {
     if (_cities != null) return;
-    final raw = await rootBundle.loadString(_assetPath);
+    if (_loadFuture != null) return _loadFuture!;
+    _loadFuture = _doLoad();
     try {
-      _cities = await compute(parseRows, raw);
-    } catch (_) {
-      _cities = parseRows(raw);
+      await _loadFuture;
+    } finally {
+      _loadFuture = null;
     }
+  }
+
+  Future<void> _doLoad() async {
+    final raw = await rootBundle.loadString(_assetPath);
+    List<CityResult> parsed;
+    try {
+      parsed = await compute(parseRows, raw);
+    } catch (_) {
+      parsed = parseRows(raw);
+    }
+    _cities = parsed;
+    _namesLower = List<String>.generate(
+      parsed.length,
+      (i) => parsed[i].name.toLowerCase(),
+      growable: false,
+    );
   }
 
   @visibleForTesting
@@ -119,8 +141,12 @@ class CitySearch {
       return true;
     }
 
-    for (final city in cities) {
-      final nameLower = city.name.toLowerCase();
+    final namesLower = _namesLower;
+    for (int i = 0; i < cities.length; i++) {
+      final city = cities[i];
+      final nameLower = (namesLower != null && i < namesLower.length)
+          ? namesLower[i]
+          : city.name.toLowerCase();
 
       if (hasAliasTargets && aliasTargetSet.contains(nameLower)) {
         if (tryAdd(aliasMatches, city) && aliasMatches.length >= limit) break;
@@ -148,7 +174,7 @@ class CitySearch {
         continue;
       }
 
-      final countryLower = city.countryName.toLowerCase();
+      final countryLower = _countryLowerCache[city.countryCode] ?? city.countryCode.toLowerCase();
       if (countryLower.startsWith(q) || (hasQNorm && countryLower.startsWith(qNorm))) {
         if (substringMatches.length < limit) {
           tryAdd(substringMatches, city);
@@ -185,7 +211,14 @@ class CitySearch {
   }
 
   @visibleForTesting
-  void loadForTest(List<CityResult> cities) => _cities = cities;
+  void loadForTest(List<CityResult> cities) {
+    _cities = cities;
+    _namesLower = List<String>.generate(
+      cities.length,
+      (i) => cities[i].name.toLowerCase(),
+      growable: false,
+    );
+  }
 
   @visibleForTesting
   void resetForTest() => _cities = null;

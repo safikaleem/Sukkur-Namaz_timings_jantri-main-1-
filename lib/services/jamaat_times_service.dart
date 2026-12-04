@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/timings_data.dart';
 import 'developer_gist_service.dart';
 import 'app_activity_service.dart';
+import 'widget_service.dart';
 
 class JamaatTiming {
   final String fajr;
@@ -4294,6 +4295,19 @@ class JamaatTimesService extends ChangeNotifier {
     return timeStr;
   }
 
+  /// True when this masjid's Maghrib follows live daily Sunset (with no fixed +N offset),
+  /// so Android home-screen widgets can substitute each day's live Maghrib automatically.
+  bool isDynamicSunsetMaghrib(JamaatMasjidInfo info) {
+    final base = _remoteCache[info.id] ?? info.defaultTimings;
+    final raw = base.maghrib.trim();
+    if (raw.isEmpty) return true;
+    final lower = raw.toLowerCase();
+    if (lower.contains('sunset') && !RegExp(r'\+\s*\d+').hasMatch(raw)) {
+      return true;
+    }
+    return false;
+  }
+
   /// Returns live or default timing for a masjid by ID
   JamaatTiming getTimingFor(JamaatMasjidInfo info) {
     // 1. Fetch base timings from remote cache or fallback defaults
@@ -5974,6 +5988,8 @@ class JamaatTimesService extends ChangeNotifier {
       await prefs.setString(prefKeyJamaatCache, json.encode(exportData));
       await prefs.setString(prefKeyFirestoreCache, json.encode(fsExport));
       await _persistPendingUpdatesAsync();
+      // Keep Masjid Jama'at home-screen widgets immediately in sync with live updates/edits.
+      await WidgetService.updateWidget();
     } catch (e) {
       debugPrint('Error persisting cache for $masjidId: $e');
     }

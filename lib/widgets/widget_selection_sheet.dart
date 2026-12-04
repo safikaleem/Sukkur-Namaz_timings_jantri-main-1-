@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/settings_provider.dart';
+import '../services/jamaat_times_service.dart';
+import '../services/widget_service.dart';
 import '../utils/app_theme.dart';
 
 class WidgetSelectionSheet extends StatefulWidget {
@@ -14,6 +17,140 @@ class WidgetSelectionSheet extends StatefulWidget {
     required this.isDark,
     required this.isRtl,
   });
+
+  /// Opens the city-filtered searchable Masjid picker directly (triggered when
+  /// tapping the masjid title on either Masjid Jama'at home-screen widget).
+  static Future<void> showDirectMasjidPicker(
+    BuildContext context,
+    SettingsProvider settings,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final city = WidgetService.resolveActiveJamaatCity(prefs);
+    if (city == null) return;
+    await JamaatTimesService.instance.loadLocalCache();
+    final masjids = JamaatTimesService.instance.getMasjidList(city: city);
+    if (masjids.isEmpty || !context.mounted) return;
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final lang = settings.language;
+    final currentId = prefs.getString('widget_selected_masjid_$city') ?? masjids.first.id;
+    const titleMap = <String, String>{
+      'english': 'Select Masjid for Widget',
+      'urdu': 'ویجیٹ کے لیے مسجد منتخب کریں',
+      'sindhi': 'ويجيٽ لاءِ مسجد چونڊيو',
+      'arabic': 'اختر المسجد للودجت',
+      'persian': 'انتخاب مسجد برای ویجت',
+      'turkish': 'Widget için Mescit Seç',
+      'french': 'Choisir la mosquée',
+      'hindi': 'विजेट के लिए मस्जिद चुनें',
+      'bengali': 'উইজেটের জন্য মসজিদ নির্বাচন করুন',
+      'indonesian': 'Pilih Masjid untuk Widget',
+    };
+    final title = titleMap[lang] ?? 'Select Masjid for Widget';
+    String query = '';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: isDark ? const Color(0xFF1A1E2E) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final filtered = query.trim().isEmpty
+                ? masjids
+                : masjids.where((m) {
+                    final q = query.trim().toLowerCase();
+                    final disp = m.getNameFor(lang).toLowerCase();
+                    return disp.contains(q) ||
+                        m.nameKey.toLowerCase().contains(q) ||
+                        m.addressKey.toLowerCase().contains(q);
+                  }).toList();
+            return DraggableScrollableSheet(
+              initialChildSize: 0.72,
+              minChildSize: 0.45,
+              maxChildSize: 0.9,
+              expand: false,
+              builder: (_, scrollCtrl) => Column(
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.white24 : Colors.black26,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? Colors.white : Colors.black87,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    child: TextField(
+                      onChanged: (v) => setSheetState(() => query = v),
+                      decoration: InputDecoration(
+                        hintText: settings.translate('Search masjid...', 'مسجد تلاش کریں...', 'مسجد ڳولهيو...', 'ابحث عن مسجد...'),
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        isDense: true,
+                        filled: true,
+                        fillColor: isDark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.04),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.builder(
+                      controller: scrollCtrl,
+                      itemCount: filtered.length,
+                      itemBuilder: (_, i) {
+                        final m = filtered[i];
+                        final dispName = m.getNameFor(lang);
+                        final isSelected = m.id == currentId;
+                        return ListTile(
+                          leading: Icon(
+                            Icons.mosque_rounded,
+                            color: isSelected ? AppTheme.accent : (isDark ? Colors.white54 : Colors.black45),
+                          ),
+                          title: Text(
+                            dispName,
+                            style: TextStyle(
+                              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                              color: isSelected ? AppTheme.accent : (isDark ? Colors.white : Colors.black87),
+                            ),
+                          ),
+                          trailing: isSelected
+                              ? Icon(Icons.check_circle_rounded, color: AppTheme.accent)
+                              : null,
+                          onTap: () async {
+                            Navigator.pop(sheetCtx);
+                            await WidgetService.setSelectedWidgetMasjid(city, m.id);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 
   @override
   State<WidgetSelectionSheet> createState() => _WidgetSelectionSheetState();
@@ -38,28 +175,16 @@ class _WidgetSelectionSheetState extends State<WidgetSelectionSheet> {
   /// other number the widgets show.
   static const _previews = <_WidgetPreview>[
     _WidgetPreview(
-      name: 'Small',
-      nameUr: 'چھوٹا',
-      nameSd: 'ننڍو',
-      nameAr: 'صغير',
-      cells: '2x2',
-      provider: 'PrayerWidgetSmallProvider',
-      asset: 'assets/images/widget_small.jpg',
-      ratio: 288 / 343,
-      radius: 0.053,
-      scale: 0.62,
-    ),
-    _WidgetPreview(
       name: 'Medium',
       nameUr: 'درمیانہ',
       nameSd: 'وچولو',
       nameAr: 'متوسط',
       cells: '3x2',
       provider: 'PrayerWidgetMediumProvider',
-      asset: 'assets/images/widget_medium.jpg',
-      ratio: 617 / 346,
-      radius: 0.016,
-      scale: 0.88,
+      asset: 'assets/images/widget_medium_preview.png',
+      ratio: 660 / 350,
+      radius: 0.06,
+      scale: 0.92,
     ),
     _WidgetPreview(
       name: 'Large',
@@ -68,22 +193,10 @@ class _WidgetSelectionSheetState extends State<WidgetSelectionSheet> {
       nameAr: 'كبير',
       cells: '3x3',
       provider: 'PrayerWidgetLargeProvider',
-      asset: 'assets/images/widget_large.jpg',
-      ratio: 623 / 555,
-      radius: 0.036,
+      asset: 'assets/images/widget_large_preview.png',
+      ratio: 660 / 580,
+      radius: 0.06,
       scale: 1.0,
-    ),
-    _WidgetPreview(
-      name: 'Tiny',
-      nameUr: 'بہت چھوٹا',
-      nameSd: 'تمام ننڍو',
-      nameAr: 'صغير جدا',
-      cells: '1x1',
-      provider: 'PrayerWidgetTinyProvider',
-      asset: 'assets/images/widget_tiny.jpg',
-      ratio: 287 / 157,
-      radius: 0.096,
-      scale: 0.5,
     ),
     _WidgetPreview(
       name: 'Slim',
@@ -92,10 +205,10 @@ class _WidgetSelectionSheetState extends State<WidgetSelectionSheet> {
       nameAr: 'نحيف',
       cells: '2x1',
       provider: 'PrayerWidgetSlimProvider',
-      asset: 'assets/images/widget_slim.jpg',
-      ratio: 450 / 156,
-      radius: 0.053,
-      scale: 0.74,
+      asset: 'assets/images/widget_slim_preview.png',
+      ratio: 520 / 170,
+      radius: 0.07,
+      scale: 0.82,
     ),
     _WidgetPreview(
       name: 'Circle Clock',
@@ -104,14 +217,11 @@ class _WidgetSelectionSheetState extends State<WidgetSelectionSheet> {
       nameAr: 'ساعة دائرية',
       provider: 'PrayerWidgetCircleProvider',
       // Picked by the Digital/Analog toggle below the card.
-      asset: 'assets/images/widget_circle_digital.jpg',
-      analogAsset: 'assets/images/widget_circle_analog.jpg',
-      ratio: 652 / 582,
-      // Ignored: the oval is clipped to an ellipse, not a rounded rectangle.
+      asset: 'assets/images/widget_circle_digital_v2.png',
+      analogAsset: 'assets/images/widget_circle_analog_v2.png',
+      ratio: 1.0,
       radius: 0,
-      // Near full, unlike the others: this is the only card carrying the
-      // Digital/Analog toggle, so it has the least height to work with.
-      scale: 0.98,
+      scale: 0.94,
     ),
     _WidgetPreview(
       name: 'Vertical',
@@ -121,18 +231,370 @@ class _WidgetSelectionSheetState extends State<WidgetSelectionSheet> {
       cells: '2x4',
       provider: 'PrayerWidgetVerticalProvider',
       asset: 'assets/images/widget_vertical_preview.png',
-      ratio: 291 / 560,
-      radius: 0.05,
+      ratio: 340 / 680,
+      radius: 0.10,
       scale: 1.0,
+    ),
+    _WidgetPreview(
+      name: 'Sun-Arc Timeline',
+      nameUr: 'سورج آرک ٹائم لائن',
+      nameSd: 'سج آرڪ ٽائيم لائين',
+      nameAr: 'قوس الشمس للمواقيت',
+      extraNames: {
+        'persian': 'قوس خورشید اوقات',
+        'turkish': 'Güneş Yayı Zaman Çizelgesi',
+        'french': 'Arc Solaire des Prières',
+        'hindi': 'सन-आर्क नमाज़ टाइमलाइन',
+        'bengali': 'সূর্য-আর্ক নামাজের সময়',
+        'indonesian': 'Busur Matahari Sholat',
+      },
+      cells: '4x2',
+      provider: 'PrayerWidgetSunArcProvider',
+      asset: 'assets/images/widget_sun_arc_preview.png',
+      ratio: 720 / 390,
+      radius: 0.06,
+      scale: 0.98,
+    ),
+    _WidgetPreview(
+      name: 'Interactive Tasbeeh',
+      nameUr: 'انٹرایکٹو تسبیح',
+      nameSd: 'انٽرايڪٽو تسبيح',
+      nameAr: 'مسبحة تفاعلية',
+      extraNames: {
+        'persian': 'تسبیح شمار تعاملی',
+        'turkish': 'Etkileşimli Tesbih',
+        'french': 'Tasbih Interactif',
+        'hindi': 'इंटरैक्टिव तस्बीह',
+        'bengali': 'ইন্টারেক্টিভ তাসবিহ',
+        'indonesian': 'Tasbih Interaktif',
+      },
+      cells: '2x2',
+      provider: 'PrayerWidgetTasbeehProvider',
+      asset: 'assets/images/widget_tasbeeh_preview.png',
+      ratio: 380 / 380,
+      radius: 0.12,
+      scale: 0.68,
+    ),
+    _WidgetPreview(
+      name: 'Sehri & Iftar',
+      nameUr: 'سحر و افطار',
+      nameSd: 'سحر ۽ افطار',
+      nameAr: 'السحور والإفطار',
+      extraNames: {
+        'persian': 'سحر و افطار',
+        'turkish': 'Sahur & İftar',
+        'french': 'Sahur & Iftar',
+        'hindi': 'सहरी व इफ़्तार',
+        'bengali': 'সেহরি ও ইফতার',
+        'indonesian': 'Sahur & Berbuka',
+      },
+      cells: '4x2',
+      provider: 'PrayerWidgetSehriIftarProvider',
+      asset: 'assets/images/widget_sehri_iftar_preview.png',
+      ratio: 700 / 350,
+      radius: 0.06,
+      scale: 0.96,
+    ),
+    _WidgetPreview(
+      name: 'Minimal Clock',
+      nameUr: 'شفاف گھڑی',
+      nameSd: 'شفاف گھڙي',
+      nameAr: 'ساعة شفافة',
+      extraNames: {
+        'persian': 'ساعت شفاف',
+        'turkish': 'Minimal Saat',
+        'french': 'Horloge Minimale',
+        'hindi': 'मिनिमल घड़ी',
+        'bengali': 'মিনিমাল ঘড়ি',
+        'indonesian': 'Jam Minimalis',
+      },
+      cells: '4x2',
+      provider: 'PrayerWidgetMinimalClockProvider',
+      asset: 'assets/images/widget_minimal_clock_preview.png',
+      ratio: 680 / 320,
+      radius: 0.06,
+      scale: 0.96,
+      isTransparent: true,
+    ),
+    _WidgetPreview(
+      name: 'Jama\'at (All 6)',
+      nameUr: 'مسجد جماعت (تمام 6)',
+      nameSd: 'مسجد جماعت (سڀ 6)',
+      nameAr: 'أوقات الجماعة (الكل 6)',
+      extraNames: {
+        'persian': 'اوقات جماعت (۶ نماز)',
+        'turkish': 'Cemaat Vakitleri (6)',
+        'french': 'Horaires Jama\'at (6)',
+        'hindi': 'मस्जिद जमात (सभी 6)',
+        'bengali': 'মসজিদ জামাত (সব ৬)',
+        'indonesian': 'Jadwal Jamaah (6)',
+      },
+      cells: '4x3',
+      provider: 'PrayerWidgetJamaatAllProvider',
+      asset: 'assets/images/widget_jamaat_all_preview.png',
+      ratio: 720 / 430,
+      radius: 0.06,
+      scale: 0.98,
+      supportsMasjidPicker: true,
+    ),
+    _WidgetPreview(
+      name: 'Jama\'at & Dock',
+      nameUr: 'مسجد جماعت و ٹولز',
+      nameSd: 'مسجد جماعت ۽ ٽولز',
+      nameAr: 'الجماعة والأدوات',
+      extraNames: {
+        'persian': 'جماعت و ابزارها',
+        'turkish': 'Cemaat & Araçlar',
+        'french': 'Jama\'at & Outils',
+        'hindi': 'जमात व टूल्स',
+        'bengali': 'জামাত ও টুলস',
+        'indonesian': 'Jamaah & Alat',
+      },
+      cells: '4x2',
+      provider: 'PrayerWidgetJamaatDockProvider',
+      asset: 'assets/images/widget_jamaat_dock_preview.png',
+      ratio: 700 / 300,
+      radius: 0.06,
+      scale: 0.96,
+      supportsMasjidPicker: true,
     ),
 ];
 
   bool? _canPin;
+  String? _activeJamaatCity;
+  String? _selectedMasjidId;
+  String? _selectedMasjidName;
 
   @override
   void initState() {
     super.initState();
     _checkPinSupport();
+    _loadSelectedMasjid();
+  }
+
+  Future<void> _loadSelectedMasjid() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final city = WidgetService.resolveActiveJamaatCity(prefs);
+      if (city == null) {
+        if (mounted) {
+          setState(() {
+            _activeJamaatCity = null;
+            _selectedMasjidId = null;
+            _selectedMasjidName = null;
+          });
+        }
+        return;
+      }
+      final masjids = JamaatTimesService.instance.getMasjidList(city: city);
+      if (masjids.isEmpty) return;
+      final explicitId = prefs.getString('widget_selected_masjid_$city');
+      final pinnedIds = prefs.getStringList('pinned_jamaat_masjid_ids_$city') ??
+          (city == 'sukkur'
+              ? (prefs.getStringList('pinned_jamaat_masjid_ids') ?? const <String>[])
+              : const <String>[]);
+      final preferredId = (explicitId != null && explicitId.isNotEmpty)
+          ? explicitId
+          : (pinnedIds.isNotEmpty ? pinnedIds.first : null);
+      JamaatMasjidInfo picked = masjids.first;
+      if (preferredId != null) {
+        for (final m in masjids) {
+          if (m.id == preferredId) {
+            picked = m;
+            break;
+          }
+        }
+      }
+      final lang = widget.settings.language;
+      final name = picked.localizedNames[lang] ??
+          picked.localizedNames['english'] ??
+          picked.nameKey;
+      if (mounted) {
+        setState(() {
+          _activeJamaatCity = city;
+          _selectedMasjidId = picked.id;
+          _selectedMasjidName = name;
+        });
+      }
+    } catch (_) {}
+  }
+
+  String _selectMasjidLabel() {
+    const map = {
+      'urdu': 'مسجد منتخب کریں',
+      'sindhi': 'مسجد چونڊيو',
+      'arabic': 'اختر المسجد',
+      'persian': 'انتخاب مسجد',
+      'turkish': 'Cami Seç',
+      'french': 'Choisir la mosquée',
+      'hindi': 'मस्जिद चुनें',
+      'bengali': 'মসজিদ নির্বাচন করুন',
+      'indonesian': 'Pilih Masjid',
+    };
+    return map[widget.settings.language] ?? 'Select Masjid';
+  }
+
+  Future<void> _openMasjidPicker() async {
+    final city = _activeJamaatCity;
+    if (city == null) return;
+    final masjids = JamaatTimesService.instance.getMasjidList(city: city);
+    if (masjids.isEmpty) return;
+    final lang = widget.settings.language;
+    String query = '';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: widget.isDark ? const Color(0xFF1A1E2E) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final filtered = query.trim().isEmpty
+                ? masjids
+                : masjids.where((m) {
+                    final q = query.trim().toLowerCase();
+                    final disp = (m.localizedNames[lang] ?? m.nameKey).toLowerCase();
+                    return disp.contains(q) ||
+                        m.nameKey.toLowerCase().contains(q) ||
+                        m.addressKey.toLowerCase().contains(q);
+                  }).toList();
+            return DraggableScrollableSheet(
+              initialChildSize: 0.72,
+              minChildSize: 0.45,
+              maxChildSize: 0.9,
+              expand: false,
+              builder: (_, scrollCtrl) => Column(
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: widget.isDark ? Colors.white24 : Colors.black26,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: Text(
+                      _selectMasjidLabel(),
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: widget.isDark ? Colors.white : Colors.black87,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    child: TextField(
+                      onChanged: (v) => setSheetState(() => query = v),
+                      style: TextStyle(color: widget.isDark ? Colors.white : Colors.black87),
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        hintText: _selectMasjidLabel(),
+                        isDense: true,
+                        filled: true,
+                        fillColor: widget.isDark
+                            ? Colors.white.withValues(alpha: 0.06)
+                            : Colors.black.withValues(alpha: 0.04),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.builder(
+                      controller: scrollCtrl,
+                      itemCount: filtered.length,
+                      itemBuilder: (_, i) {
+                        final m = filtered[i];
+                        final dispName = m.localizedNames[lang] ??
+                            m.localizedNames['english'] ??
+                            m.nameKey;
+                        final dispAddr = m.localizedAddresses[lang] ??
+                            m.localizedAddresses['english'] ??
+                            m.addressKey;
+                        final selected = m.id == _selectedMasjidId;
+                        return ListTile(
+                          leading: Icon(
+                            Icons.mosque_rounded,
+                            color: selected ? AppTheme.accent : (widget.isDark ? Colors.white54 : Colors.black45),
+                          ),
+                          title: Text(
+                            dispName,
+                            style: TextStyle(
+                              fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                              color: widget.isDark ? Colors.white : Colors.black87,
+                            ),
+                          ),
+                          subtitle: Text(
+                            dispAddr,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: widget.isDark ? Colors.white54 : Colors.black54,
+                            ),
+                          ),
+                          trailing: selected
+                              ? Icon(Icons.check_circle_rounded, color: AppTheme.accent)
+                              : null,
+                          onTap: () async {
+                            Navigator.pop(sheetCtx);
+                            if (mounted) {
+                              setState(() {
+                                _selectedMasjidId = m.id;
+                                _selectedMasjidName = dispName;
+                              });
+                            }
+                            await WidgetService.setSelectedWidgetMasjid(city, m.id);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildMasjidSelectorButton() {
+    if (_activeJamaatCity == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: OutlinedButton.icon(
+        onPressed: _openMasjidPicker,
+        icon: Icon(Icons.mosque_rounded, size: 16, color: AppTheme.accent),
+        label: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 210),
+          child: Text(
+            _selectedMasjidName ?? _selectMasjidLabel(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: widget.isDark ? Colors.white : Colors.black87,
+            ),
+          ),
+        ),
+        style: OutlinedButton.styleFrom(
+          side: BorderSide(color: AppTheme.accent.withValues(alpha: 0.45)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        ),
+      ),
+    );
   }
 
   Future<void> _checkPinSupport() async {
@@ -333,6 +795,7 @@ class _WidgetSelectionSheetState extends State<WidgetSelectionSheet> {
           ),
           const SizedBox(height: 8),
           if (isCircle) _buildCircleWidgetOptions(),
+          if (preview.supportsMasjidPicker) _buildMasjidSelectorButton(),
           ElevatedButton.icon(
             onPressed: () => _pinWidget(preview.provider),
             icon: Icon(_canPin == false
@@ -404,6 +867,9 @@ class _WidgetSelectionSheetState extends State<WidgetSelectionSheet> {
         // One path for both shapes: the ellipse is expressed as a border radius
         // rather than BoxShape.circle, which cannot carry a radius at all and
         // would size itself off the shorter side.
+        if (preview.isTransparent) {
+          return image;
+        }
         return DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: radius,
@@ -528,6 +994,7 @@ class _WidgetPreview {
   final String nameUr;
   final String nameSd;
   final String nameAr;
+  final Map<String, String> extraNames;
 
   /// Home-screen footprint, e.g. '2x2'. Left null for the oval, which has no
   /// meaningful cell count. Never translated - it is digits.
@@ -551,12 +1018,15 @@ class _WidgetPreview {
   /// Share of the card this widget may fill, standing in for its footprint on
   /// the home screen: a 1x1 has to look smaller than a 3x3.
   final double scale;
+  final bool supportsMasjidPicker;
+  final bool isTransparent;
 
   const _WidgetPreview({
     required this.name,
     required this.nameUr,
     required this.nameSd,
     required this.nameAr,
+    this.extraNames = const {},
     required this.provider,
     required this.asset,
     required this.ratio,
@@ -564,6 +1034,8 @@ class _WidgetPreview {
     required this.scale,
     this.cells,
     this.analogAsset,
+    this.supportsMasjidPicker = false,
+    this.isTransparent = false,
   });
 
   bool get isCircle => analogAsset != null;
@@ -571,7 +1043,8 @@ class _WidgetPreview {
   /// 'Small (2x2)' in English, 'چھوٹا (2x2)' in Urdu - the word follows the app
   /// language, the cell count does not.
   String label(SettingsProvider settings) {
-    final word = settings.translate(name, nameUr, nameSd, nameAr);
+    final extra = extraNames[settings.language];
+    final word = extra ?? settings.translate(name, nameUr, nameSd, nameAr);
     return cells == null ? word : '$word ($cells)';
   }
 }

@@ -68,6 +68,74 @@ class _ClockStyleScreenState extends State<ClockStyleScreen>
       ClockStyle.classic,
     ),
     _ThemeDef(
+      UnifiedTheme.pearlEmerald,
+      'Pearl Emerald',
+      'پرل زمرد',
+      'پرل زمرد',
+      const Color(0xFF0E6B4F),
+      (isDark) => BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: isDark
+              ? [const Color(0xFF0B1612), const Color(0xFF10211B)]
+              : [const Color(0xFFFAFDFB), const Color(0xFFF3F7F5)],
+        ),
+      ),
+      ClockStyle.sage,
+    ),
+    _ThemeDef(
+      UnifiedTheme.ivoryMarble,
+      'Ivory Marble',
+      'ہاتھی دانت ماربل',
+      'هاٿي ڏند ماربل',
+      const Color(0xFF9A6B2F),
+      (isDark) => BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: isDark
+              ? [const Color(0xFF171411), const Color(0xFF211C17)]
+              : [const Color(0xFFFDFCFA), const Color(0xFFF6F2E9)],
+        ),
+      ),
+      ClockStyle.ivory,
+    ),
+    _ThemeDef(
+      UnifiedTheme.alabasterTeal,
+      'Alabaster Teal',
+      'الاباسٹر ٹیل',
+      'الاباسٽر ٽيل',
+      const Color(0xFF0F5C63),
+      (isDark) => BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: isDark
+              ? [const Color(0xFF0B1618), const Color(0xFF112226)]
+              : [const Color(0xFFFAFDFD), const Color(0xFFEFF5F5)],
+        ),
+      ),
+      ClockStyle.mint,
+    ),
+    _ThemeDef(
+      UnifiedTheme.porcelainSapphire,
+      'Porcelain Sapphire',
+      'پورسلین نیلم',
+      'پورسلين نيلم',
+      const Color(0xFF1B4F8A),
+      (isDark) => BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: isDark
+              ? [const Color(0xFF0D1420), const Color(0xFF131D2E)]
+              : [const Color(0xFFFAFCFF), const Color(0xFFF2F6FB)],
+        ),
+      ),
+      ClockStyle.classic,
+    ),
+    _ThemeDef(
       UnifiedTheme.skyGlow,
       'Slate Teal',
       'سلیٹ ٹیل',
@@ -83,23 +151,6 @@ class _ClockStyleScreenState extends State<ClockStyleScreen>
         ),
       ),
       ClockStyle.classic,
-    ),
-    _ThemeDef(
-      UnifiedTheme.linenStone,
-      'Linen Stone',
-      'لنن پتھر',
-      'لينن پٿر',
-      const Color(0xFFD97706),
-      (isDark) => BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isDark
-              ? [const Color(0xFF1E1B18), const Color(0xFF12100E)]
-              : [const Color(0xFFF4EFE6), const Color(0xFFE6DFD3)],
-        ),
-      ),
-      ClockStyle.linen,
     ),
     _ThemeDef(
       UnifiedTheme.softOcean,
@@ -123,7 +174,7 @@ class _ClockStyleScreenState extends State<ClockStyleScreen>
       'Emerald Masjid',
       'زمرد مسجد',
       'زمرد مسجد',
-      const Color(0xFF0F8A5F),
+      const Color(0xFF0B4F36),
       (isDark) => BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -151,7 +202,7 @@ class _ClockStyleScreenState extends State<ClockStyleScreen>
       'Emerald Masjid White',
       'زمرد مسجد وائٹ',
       'زمرد مسجد وائيٽ',
-      const Color(0xFF0F8A5F),
+      const Color(0xFF0B4F36),
       (isDark) => BoxDecoration(
         color: isDark ? const Color(0xFF091612) : Colors.white,
       ),

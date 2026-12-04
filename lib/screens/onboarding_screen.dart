@@ -111,7 +111,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> with WidgetsBinding
   }
 
   Future<void> _checkPermissions() async {
-    final loc = await Geolocator.checkPermission();
+    LocationPermission loc = LocationPermission.denied;
+    try {
+      loc = await Geolocator.checkPermission();
+    } catch (_) {}
     final notif = await NotificationService.instance.areNotificationsEnabled();
     const channel = MethodChannel('pk.sukkur.salah/native_helper');
     bool battery = true;
@@ -293,10 +296,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> with WidgetsBinding
 
     try {
       // 1. Location
-      LocationPermission loc = await Geolocator.checkPermission();
-      if (loc == LocationPermission.denied) {
-        loc = await Geolocator.requestPermission();
-      }
+      try {
+        LocationPermission loc = await Geolocator.checkPermission();
+        if (loc == LocationPermission.denied) {
+          loc = await Geolocator.requestPermission();
+        }
+      } catch (_) {}
       if (mounted) setState(() => _locTicked = true);
 
       // Step 1 will not let anyone past without a mode, and without a city if

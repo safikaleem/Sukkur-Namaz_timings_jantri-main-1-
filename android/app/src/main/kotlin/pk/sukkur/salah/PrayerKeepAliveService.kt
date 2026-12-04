@@ -88,7 +88,7 @@ class PrayerKeepAliveService : Service() {
                 .putString(KEY_STALE_TITLE, staleTitle)
                 .putString(KEY_STALE_BODY, staleBody)
                 .apply()
-            scheduleNextBoundaryAlarmStatic(context)
+            // refreshNotificationStatic already schedules the next boundary alarm; avoid duplicate IPC.
             refreshNotificationStatic(context)
             return launch(context)
         }
@@ -359,7 +359,8 @@ class PrayerKeepAliveService : Service() {
             if (intent.action == Intent.ACTION_USER_PRESENT) {
                 PrayerAlarmGuardian.markAppOpened()
             }
-            refresh()
+            handler.removeCallbacks(refreshRunnable)
+            handler.post(refreshRunnable)
         }
     }
 

@@ -346,7 +346,9 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
     final updatedToday = records.where((r) => r.latestDate != null && !r.latestDate!.isBefore(today)).length;
     final updatedThisWeek = records.where((r) => r.latestDate != null && !r.latestDate!.isBefore(sevenDaysAgo)).length;
     final updatedThisMonth = records.where((r) => r.latestDate != null && !r.latestDate!.isBefore(thirtyDaysAgo)).length;
-    final notUpdatedOverdue = records.where((r) => r.latestDate == null || r.latestDate!.isBefore(overdueCutoff)).length;
+    final notUpdatedOverdue = records
+        .where((r) => !r.masjid.isHidden && (r.latestDate == null || r.latestDate!.isBefore(overdueCutoff)))
+        .length;
     final totalDefault = records.where((r) => r.latestDate == null).length;
     final totalHidden = records.where((r) => r.masjid.isHidden).length;
 
@@ -369,6 +371,7 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
       } else if (_filter == 'month') {
         if (r.latestDate == null || r.latestDate!.isBefore(thirtyDaysAgo)) return false;
       } else if (_filter == 'stale') {
+        if (r.masjid.isHidden) return false;
         if (r.latestDate != null && !r.latestDate!.isBefore(overdueCutoff)) return false;
       } else if (_filter == 'default') {
         if (r.latestDate != null) return false;
@@ -2866,11 +2869,27 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
         ? '${latestDate.day}-${latestDate.month}-${latestDate.year}'
         : (isUrdu ? 'طے شدہ (بنیادی)' : 'Default (Base)');
 
+    String formatTime(String time) {
+      final t = time.trim();
+      if (t.isEmpty) return '—';
+      return '\u200E$t\u200E';
+    }
+
+    final timingsBlock = [
+      '• فجر: ${formatTime(timing.fajr)}',
+      '• ظہر: ${formatTime(timing.zuhar)}',
+      '• عصر: ${formatTime(timing.asar)}',
+      '• مغرب: ${formatTime(timing.maghrib)}',
+      '• عشاء: ${formatTime(timing.isha)}',
+      '• جمعہ: ${formatTime(timing.jummah)}',
+    ].join('\n');
+
     final message = ImamNoticeService.settings.formatWhatsApp(
       masjidName,
       masjidAddress,
       days > 0 ? days : overdueDays,
       lastUpdatedStr,
+      timings: timingsBlock,
     );
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -4360,8 +4379,8 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                       decoration: InputDecoration(
                         labelText: isUrdu ? 'واٹس ایپ پیغام کی تحریر' : 'WhatsApp Message Text',
                         helperText: isUrdu
-                            ? 'ٹیگز: {masjid_name} , {masjid_address} , {days} , {last_updated}'
-                            : 'Tags: {masjid_name} , {masjid_address} , {days} , {last_updated}',
+                            ? 'ٹیگز: {masjid_name} , {masjid_address} , {days} , {timings} , {last_updated}'
+                            : 'Tags: {masjid_name} , {masjid_address} , {days} , {timings} , {last_updated}',
                         helperStyle: TextStyle(fontFamily: urduFont, fontSize: 11),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                         isDense: true,

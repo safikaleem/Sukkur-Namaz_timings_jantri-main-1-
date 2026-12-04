@@ -8,8 +8,8 @@
     android:minResizeWidth="180dp"
     android:minResizeHeight="120dp"
     android:updatePeriodMillis="900000"
-    android:initialLayout="@layout/prayer_widget_large"
+    android:initialLayout="@layout/prayer_widget_large_v2"
     android:widgetCategory="home_screen"
     android:description="@string/app_name"
     android:previewImage="@drawable/widget_preview_large"
-    android:previewLayout="@layout/prayer_widget_large" />
+    android:previewLayout="@layout/prayer_widget_large_v2" />

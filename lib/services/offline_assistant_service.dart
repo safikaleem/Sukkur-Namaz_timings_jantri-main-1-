@@ -2913,7 +2913,7 @@ class OfflineAssistantService {
     }
 
     // 20e. Current App Version
-    if (hasAny(['version', 'current version', 'app version', '1.5.7', '1.5.6', '1.5.5', '1.5.4', '1.5.3', 'ورژن', 'الإصدار', 'sürüm'])) {
+    if (hasAny(['version', 'current version', 'app version', '1.5.8', '1.5.7', '1.5.6', '1.5.5', '1.5.4', '1.5.3', 'ورژن', 'الإصدار', 'sürüm'])) {
       return AssistantResult(
         type: AssistantResultType.appFeatureGuide,
         title: _l10n(settings,
@@ -2929,8 +2929,8 @@ class OfflineAssistantService {
           ar: 'تحقق من رقم الإصدار أسفل القائمة الجانبية.',
         ),
         conversationalReply: _l10n(settings,
-          en: 'You can see your installed Sukkur Salah version (e.g. Current version 1.5.7) at the very bottom of the Side Menu (☰). Tap "Check for Update" just above it to verify you have the latest release.',
-          ur: 'آپ سائیڈ مینو (☰) کے بالکل نیچے اپنا انسٹال شدہ ورژن (مثلاً Current version 1.5.7) دیکھ سکتے ہیں، اور اسی مینو میں "Check for Update" سے نیا ورژن چیک کر سکتے ہیں۔',
+          en: 'You can see your installed Sukkur Salah version (e.g. Current version 1.5.8) at the very bottom of the Side Menu (☰). Tap "Check for Update" just above it to verify you have the latest release.',
+          ur: 'آپ سائیڈ مینو (☰) کے بالکل نیچے اپنا انسٹال شدہ ورژن (مثلاً Current version 1.5.8) دیکھ سکتے ہیں، اور اسی مینو میں "Check for Update" سے نیا ورژن چیک کر سکتے ہیں۔',
           sd: 'سائيڊ مينيو (☰) جي بلڪل هيٺيان اوهان ايپ جو ورجن ڏسي سگهو ٿا.',
           ar: 'يمكنك رؤية رقم إصدار التطبيق الحالي في أسفل القائمة الجانبية (☰).',
         ),

@@ -193,14 +193,20 @@ class _MunajatScreenState extends State<MunajatScreen> with SingleTickerProvider
       return const [Color(0xFF3F7A63), Color(0xFF2E5E4C)];
     }
     switch (settings.displayTheme) {
+      case DisplayTheme.pearlEmerald:
+        return const [Color(0xFF148362), Color(0xFF0E6B4F)];
+      case DisplayTheme.ivoryMarble:
+        return const [Color(0xFFB07D3B), Color(0xFF8B5E26)];
+      case DisplayTheme.alabasterTeal:
+        return const [Color(0xFF177880), Color(0xFF0F5C63)];
+      case DisplayTheme.porcelainSapphire:
+        return const [Color(0xFF2768B0), Color(0xFF1B4F8A)];
       case DisplayTheme.emeraldMasjid:
       case DisplayTheme.emeraldMasjidWhite:
-        return const [Color(0xFF138D65), Color(0xFF0D6B4A)];
+        return const [Color(0xFF0E6344), Color(0xFF083D29)];
       case DisplayTheme.skyGlow:
       case DisplayTheme.slateTealWhite:
         return const [Color(0xFF2E6679), Color(0xFF1D4552)];
-      case DisplayTheme.linenStone:
-        return const [Color(0xFFC87212), Color(0xFFA25907)];
       case DisplayTheme.softOcean:
         return const [Color(0xFF2C5368), Color(0xFF1A3848)];
       case DisplayTheme.defaultLight:

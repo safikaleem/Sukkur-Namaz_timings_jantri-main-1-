@@ -217,18 +217,15 @@ class NotificationService {
     }
 
     final prefs = await SharedPreferences.getInstance();
-    // One-time migration (v3): enable the ongoing prayer countdown status bar by
-    // default (including for existing users upgrading from older builds where it
-    // defaulted to false) so aggressive OEMs (Infinix XOS, Tecno HiOS, Vivo,
-    // Xiaomi, Oppo) recognize Sukkur Salah as an active foreground service and
-    // never force-stop its background alarms. Users can still turn it off anytime.
-    if (!(prefs.getBool('live_countdown_default_v3') ?? false)) {
-      await prefs.setBool('live_countdown_default_v3', true);
-      await prefs.setBool('live_countdown_default_v2', true);
-      await prefs.setBool('live_countdown_enabled', true);
+    // One-time migration (v4): keep lock-screen live countdown OFF by default
+    // (including resetting users who had it force-enabled by the older v3 migration)
+    // so users only see it if they explicitly turn it on themselves in Settings.
+    if (!(prefs.getBool('live_countdown_off_v4') ?? false)) {
+      await prefs.setBool('live_countdown_off_v4', true);
+      await prefs.setBool('live_countdown_enabled', false);
     }
     if (!isBackgroundWorker) {
-      final bool liveEnabled = prefs.getBool('live_countdown_enabled') ?? true;
+      final bool liveEnabled = prefs.getBool('live_countdown_enabled') ?? false;
       if (liveEnabled) {
         startLiveCountdownTimer();
       } else {
@@ -758,6 +755,9 @@ class NotificationService {
             debugPrint('Failed to schedule notification $notifId: $e');
           }
         }
+        // Yield to the event loop once per scheduled day so 140 alarm IPCs
+        // never starve UI frames or trigger ANR on slower devices.
+        await Future<void>.delayed(Duration.zero);
       }
 
       now = TimingsData.instance.nowForTimings();
@@ -2060,10 +2060,12 @@ class NotificationService {
     final horizonEnd = now.add(const Duration(days: 7));
 
     final candidates = <DateTime>{now};
+    final timingByDay = <int, DayTiming>{};
     for (int d = 0; d <= 7; d++) {
       final date = DateTime(now.year, now.month, now.day).add(Duration(days: d));
       final dayTiming = TimingsData.instance.timingFor(date);
       if (dayTiming == null) continue;
+      timingByDay[date.year * 10000 + date.month * 100 + date.day] = dayTiming;
       candidates.add(DateTime(date.year, date.month, date.day, 0, 0, 1));
       candidates.add(DateTime(date.year, date.month, date.day, 9, 30, 1));
       for (final p in dayTiming.allTimings) {
@@ -2085,7 +2087,8 @@ class NotificationService {
     String? lastKey;
 
     for (final probe in sorted) {
-      final dayTiming = TimingsData.instance.timingFor(probe);
+      final dayKey = probe.year * 10000 + probe.month * 100 + probe.day;
+      final dayTiming = timingByDay[dayKey] ?? TimingsData.instance.timingFor(probe);
       if (dayTiming == null) continue;
       final state = computePrayerState(probe, dayTiming);
       if (state == null) continue;

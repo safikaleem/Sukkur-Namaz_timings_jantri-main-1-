@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root_sehri_iftar"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_background"
+    android:padding="12dp">
+
+    <!-- Header: Title + Both Gregorian & Hijri Dates -->
+    <TextView
+        android:id="@+id/sehri_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="🌙 Sehri &amp; Iftar • Sukkur"
+        android:textColor="#1A1A2E"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:includeFontPadding="false" />
+
+    <TextView
+        android:id="@+id/sehri_dates"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="4 Dec 2026 • 24 Jumada al-Thani 1448"
+        android:textColor="#666680"
+        android:textSize="11sp"
+        android:layout_marginTop="2dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:includeFontPadding="false" />
+
+    <!-- Twin Cards: Sehri & Iftar, both with live minus countdown below -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal"
+        android:layout_marginTop="8dp">
+
+        <!-- Sehri Card -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center_vertical"
+            android:background="@drawable/widget_sehri_card"
+            android:paddingStart="11dp"
+            android:paddingEnd="11dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:layout_marginEnd="5dp">
+
+            <TextView
+                android:id="@+id/sehri_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="✨ Sehri Ends"
+                android:textColor="#0284C7"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false" />
+
+            <TextView
+                android:id="@+id/sehri_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="5:31 AM"
+                android:textColor="#1A1A2E"
+                android:textSize="19sp"
+                android:textStyle="bold"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:includeFontPadding="false" />
+
+            <TextView
+                android:id="@+id/sehri_minus_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="−14h 33m"
+                android:textColor="#0284C7"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <!-- Iftar Card -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center_vertical"
+            android:background="@drawable/widget_iftar_card"
+            android:paddingStart="11dp"
+            android:paddingEnd="11dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:layout_marginStart="5dp">
+
+            <TextView
+                android:id="@+id/iftar_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🌅 Iftar (Maghrib)"
+                android:textColor="#D97706"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false" />
+
+            <TextView
+                android:id="@+id/iftar_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="5:34 PM"
+                android:textColor="#1A1A2E"
+                android:textSize="19sp"
+                android:textStyle="bold"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:includeFontPadding="false" />
+
+            <TextView
+                android:id="@+id/iftar_minus_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="−02h 36m"
+                android:textColor="#D97706"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:includeFontPadding="false" />
+        </LinearLayout>
+    </LinearLayout>
+
+</LinearLayout>

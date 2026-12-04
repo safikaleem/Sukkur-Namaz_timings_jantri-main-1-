@@ -2,11 +2,13 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="140dp"
     android:minHeight="280dp"
-    android:updatePeriodMillis="0"
-    android:initialLayout="@layout/prayer_widget_vertical"
+    android:updatePeriodMillis="900000"
+    android:initialLayout="@layout/prayer_widget_vertical_v2"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:targetCellWidth="2"
     android:targetCellHeight="4"
-    android:minResizeWidth="100dp"
-    android:minResizeHeight="200dp" />
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="200dp"
+    android:previewImage="@drawable/widget_preview_vertical"
+    android:previewLayout="@layout/prayer_widget_vertical_v2" />

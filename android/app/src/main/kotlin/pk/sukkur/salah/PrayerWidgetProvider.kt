@@ -14,6 +14,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
+import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +40,9 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         @Volatile
         private var cachedDialDensity: Float = -1f
 
+        @Volatile
+        private var cachedDialNight: Boolean? = null
+
         private fun getBundledTimingsJson(context: Context): String? {
             cachedTimingsJsonText?.let { return it }
             return try {
@@ -55,7 +60,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
     }
 
     protected open fun buildViews(context: Context, data: PrayerData, isNight: Boolean, language: String): RemoteViews =
-        buildSmallWidget(context, data, isNight, language)
+        buildMediumWidget(context, data, isNight, language)
 
     override fun onReceive(context: Context, intent: Intent) {
         try {
@@ -108,11 +113,37 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
                 return
             }
 
+            if (action == AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED) {
+                val appWidgetId = intent.getIntExtra(
+                    AppWidgetManager.EXTRA_APPWIDGET_ID,
+                    AppWidgetManager.INVALID_APPWIDGET_ID
+                )
+                val newOptions = intent.getBundleExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS)
+                if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && newOptions != null) {
+                    val pendingResult = goAsync()
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            val appWidgetManager = AppWidgetManager.getInstance(appContext)
+                            onAppWidgetOptionsChanged(appContext, appWidgetManager, appWidgetId, newOptions)
+                        } catch (t: Throwable) {
+                            android.util.Log.e("PrayerWidget", "Error in async OPTIONS_CHANGED: $t")
+                        } finally {
+                            try {
+                                pendingResult.finish()
+                            } catch (_: Exception) {}
+                        }
+                    }
+                    return
+                }
+            }
+
             super.onReceive(context, intent)
-        } catch (e: Exception) {
-            android.util.Log.e("PrayerWidget", "FATAL CRASH in onReceive: $e")
+        } catch (t: Throwable) {
+            android.util.Log.e("PrayerWidget", "FATAL CRASH in onReceive: $t")
         }
     }
+
+    protected open fun applyWidgetOptions(context: Context, views: RemoteViews, options: Bundle) {}
 
     override fun onUpdate(
         context: Context,
@@ -125,12 +156,34 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             val data = loadPrayerData(context, language)
             val isNight = isNightMode(context)
             for (widgetId in appWidgetIds) {
-                appWidgetManager.updateAppWidget(widgetId, buildViews(context, data, isNight, language))
+                val views = buildViews(context, data, isNight, language)
+                val options = appWidgetManager.getAppWidgetOptions(widgetId)
+                applyWidgetOptions(context, views, options)
+                appWidgetManager.updateAppWidget(widgetId, views)
             }
-        } catch (e: Exception) {
-            android.util.Log.e("PrayerWidget", "FATAL CRASH in onUpdate: $e")
+        } catch (t: Throwable) {
+            android.util.Log.e("PrayerWidget", "FATAL CRASH in onUpdate: $t")
         }
         scheduleNextTick(context)
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        try {
+            val language = resolveLanguage(context)
+            val data = loadPrayerData(context, language)
+            val isNight = isNightMode(context)
+            val views = buildViews(context, data, isNight, language)
+            applyWidgetOptions(context, views, newOptions)
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        } catch (t: Throwable) {
+            android.util.Log.e("PrayerWidget", "Error in onAppWidgetOptionsChanged: $t")
+        }
     }
 
     override fun onEnabled(context: Context) {
@@ -147,13 +200,16 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
     private fun scheduleNextTick(context: Context) {
         val providers = arrayOf(
-            PrayerWidgetSmallProvider::class.java,
             PrayerWidgetMediumProvider::class.java,
             PrayerWidgetLargeProvider::class.java,
-            PrayerWidgetTinyProvider::class.java,
             PrayerWidgetSlimProvider::class.java,
             PrayerWidgetCircleProvider::class.java,
-            PrayerWidgetVerticalProvider::class.java
+            PrayerWidgetVerticalProvider::class.java,
+            PrayerWidgetSunArcProvider::class.java,
+            PrayerWidgetSehriIftarProvider::class.java,
+            PrayerWidgetMinimalClockProvider::class.java,
+            PrayerWidgetJamaatAllProvider::class.java,
+            PrayerWidgetJamaatDockProvider::class.java
         )
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -206,13 +262,16 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
     private fun cancelTick(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val providers = arrayOf(
-            PrayerWidgetSmallProvider::class.java,
             PrayerWidgetMediumProvider::class.java,
             PrayerWidgetLargeProvider::class.java,
-            PrayerWidgetTinyProvider::class.java,
             PrayerWidgetSlimProvider::class.java,
             PrayerWidgetCircleProvider::class.java,
-            PrayerWidgetVerticalProvider::class.java
+            PrayerWidgetVerticalProvider::class.java,
+            PrayerWidgetSunArcProvider::class.java,
+            PrayerWidgetSehriIftarProvider::class.java,
+            PrayerWidgetMinimalClockProvider::class.java,
+            PrayerWidgetJamaatAllProvider::class.java,
+            PrayerWidgetJamaatDockProvider::class.java
         )
         for (providerClass in providers) {
             val intent = Intent(context, providerClass).apply {
@@ -232,13 +291,16 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
     private fun hasAnyActiveWidgets(context: Context): Boolean {
         val appWidgetManager = AppWidgetManager.getInstance(context)
         val providers = arrayOf(
-            PrayerWidgetSmallProvider::class.java,
             PrayerWidgetMediumProvider::class.java,
             PrayerWidgetLargeProvider::class.java,
-            PrayerWidgetTinyProvider::class.java,
             PrayerWidgetSlimProvider::class.java,
             PrayerWidgetCircleProvider::class.java,
-            PrayerWidgetVerticalProvider::class.java
+            PrayerWidgetVerticalProvider::class.java,
+            PrayerWidgetSunArcProvider::class.java,
+            PrayerWidgetSehriIftarProvider::class.java,
+            PrayerWidgetMinimalClockProvider::class.java,
+            PrayerWidgetJamaatAllProvider::class.java,
+            PrayerWidgetJamaatDockProvider::class.java
         )
         for (providerClass in providers) {
             val comp = ComponentName(context, providerClass)
@@ -270,17 +332,17 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         return "$sign$h:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}"
     }
 
-    private fun isNightMode(context: Context): Boolean {
+    protected fun isNightMode(context: Context): Boolean {
         val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         return nightMode == Configuration.UI_MODE_NIGHT_YES
     }
 
     // ── Colors ────────────────────────────────────────────────────────────
-    private fun primaryText(isNight: Boolean)   = if (isNight) Color.WHITE                 else Color.parseColor("#1A1A2E")
-    private fun secondaryText(isNight: Boolean) = if (isNight) Color.parseColor("#CCCCCC") else Color.parseColor("#555577")
-    private fun mutedText(isNight: Boolean)     = if (isNight) Color.parseColor("#AAAAAA") else Color.parseColor("#888899")
-    private fun accentColor(isNight: Boolean)   = if (isNight) Color.parseColor("#FDB813") else Color.parseColor("#1565C0")
-    private fun lineColor(isNight: Boolean)     = if (isNight) 0x33FFFFFF.toInt()          else Color.parseColor("#C0C4D0")
+    protected fun primaryText(isNight: Boolean)   = if (isNight) Color.WHITE                 else Color.parseColor("#1A1A2E")
+    protected fun secondaryText(isNight: Boolean) = if (isNight) Color.parseColor("#CCCCCC") else Color.parseColor("#555577")
+    protected fun mutedText(isNight: Boolean)     = if (isNight) Color.parseColor("#AAAAAA") else Color.parseColor("#888899")
+    protected fun accentColor(isNight: Boolean)   = if (isNight) Color.parseColor("#FDB813") else Color.parseColor("#1565C0")
+    protected fun lineColor(isNight: Boolean)     = if (isNight) 0x33FFFFFF.toInt()          else Color.parseColor("#C0C4D0")
 
     // ── Data loading: read today's times from the bundled asset and compute
     //    the current prayer + countdown ourselves (never stale). ────────────
@@ -607,7 +669,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
     }
 
     // "HH:MM" (+ isPm) → minutes since midnight, or -1 if missing/invalid.
-    private fun toMins(raw: String, isPm: Boolean): Int {
+    protected fun toMins(raw: String, isPm: Boolean): Int {
         if (raw.isEmpty()) return -1
         return try {
             val clean = raw.trim()
@@ -626,7 +688,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
     // Resolve 12/24h: honor the app's in-app TimeFormat setting (0=system, 1=12h,
     // 2=24h) saved by shared_preferences; fall back to the device setting.
-    private fun resolveIs24(context: Context): Boolean {
+    protected fun resolveIs24(context: Context): Boolean {
         val deviceIs24 = android.text.format.DateFormat.is24HourFormat(context)
         return try {
             val widgetData = es.antonborri.home_widget.HomeWidgetPlugin.getData(context)
@@ -657,7 +719,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
     }
 
     // Resolve Urdu language setting saved by shared_preferences in Flutter app.
-    private fun resolveLanguage(context: Context): String {
+    protected fun resolveLanguage(context: Context): String {
         return try {
             val widgetData = es.antonborri.home_widget.HomeWidgetPlugin.getData(context)
             val lang = widgetData.getString("language_code", null)
@@ -672,7 +734,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
     }
 
     // "HH:MM" (+ isPm) → "h:mm AM/PM" (12h) or "HH:mm" (24h), per resolved setting.
-    private fun fmt(raw: String, isPm: Boolean, is24: Boolean): String {
+    protected fun fmt(raw: String, isPm: Boolean, is24: Boolean): String {
         val m = toMins(raw, isPm)
         if (m < 0) return "--:--"
         val hour24 = m / 60
@@ -743,7 +805,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    private fun getHijriMonthName(monthIdx: Int, language: String): String {
+    protected fun getHijriMonthName(monthIdx: Int, language: String): String {
         val eng = arrayOf("Muharram", "Safar", "Rabi al-Awwal", "Rabi al-Thani", "Jumada al-Awwal", "Jumada al-Thani", "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah")
         val urdu = arrayOf("محرم", "صفر", "ربیع الاول", "ربیع الثانی", "جمادی الاول", "جمادی الثانی", "رجب", "شعبان", "رمضان", "شوال", "ذوالقعدہ", "ذوالحجہ")
         val sindhi = arrayOf("محرم", "صفر", "ربيع الاول", "ربيع الثاني", "جمادي الاول", "جمادي الثاني", "رجب", "شعبان", "رمضان", "شوال", "ذوالقعده", "ذوالحجه")
@@ -770,11 +832,11 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    private fun toLocalizedNumerals(num: Int, language: String): String {
+    protected fun toLocalizedNumerals(num: Int, language: String): String {
         return toLocalizedNumerals(num.toString(), language)
     }
 
-    private fun toLocalizedNumerals(s: String, language: String): String {
+    protected fun toLocalizedNumerals(s: String, language: String): String {
         if (language == "urdu" || language == "sindhi" || language == "arabic" || language == "persian") {
             val w = arrayOf("0","1","2","3","4","5","6","7","8","9")
             val a = arrayOf("۰","۱","۲","۳","۴","۵","۶","۷","۸","۹")
@@ -812,6 +874,9 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
                 "hindi" -> java.util.Locale("hi")
                 "bengali" -> java.util.Locale("bn")
                 "persian" -> java.util.Locale("fa")
+                "turkish" -> java.util.Locale("tr")
+                "french" -> java.util.Locale("fr")
+                "indonesian" -> java.util.Locale("id")
                 else -> java.util.Locale.ENGLISH
             }
             val df = java.text.SimpleDateFormat("d MMMM yyyy", locale)
@@ -997,7 +1062,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         return State("Intiha e Sehar", false, 0, "Subah")
     }
 
-    private fun translatePrayerName(name: String, language: String): String {
+    protected fun translatePrayerName(name: String, language: String): String {
         if (language == "sindhi") {
             return when (name) {
                 "Intiha e Sehar" -> "انتهاءِ سحر"
@@ -1461,7 +1526,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    private fun bindChronometer(
+    protected fun bindChronometer(
         views: RemoteViews,
         viewId: Int,
         targetMins: Int,
@@ -1493,220 +1558,181 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         views.setChronometer(viewId, baseTime, format, true)
     }
 
-    // ── Small widget ───────────────────────────────────────────────────────
-    protected fun buildSmallWidget(context: Context, data: PrayerData, isNight: Boolean, language: String): RemoteViews {
-        val layoutId = if (language != "english") R.layout.prayer_widget_small_urdu else R.layout.prayer_widget_small
-        val views = RemoteViews(context.packageName, layoutId)
-        setLayoutDirection(views, R.id.widget_root_small, language)
-        views.setTextViewText(R.id.widget_prayer_name, translatePrayerName(data.stateName, language))
-        views.setTextViewText(R.id.widget_prayer_time, data.prayerTime)   // actual clock time
-        bindChronometer(views, R.id.widget_countdown, data.activeMins, data.isElapsed, language)
-        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        val loc = prefs.getString("flutter.location_string", "Sukkur") ?: "Sukkur"
-        views.setTextViewText(R.id.widget_location, loc)
-
-        views.setTextColor(R.id.widget_prayer_name, primaryText(isNight))
-        views.setTextColor(R.id.widget_prayer_time, primaryText(isNight))
-        views.setTextColor(R.id.widget_countdown,   accentColor(isNight))
-
-        setupLaunchIntent(context, views, R.id.widget_root_small)
-        return views
-    }
-
-    // ── Medium widget (compact timeline) ───────────────────────────────────
+    // ── Medium widget (modern 2x5 / 2x3 grid + live clock + running +/- inside active tile) ──
     protected fun buildMediumWidget(context: Context, data: PrayerData, isNight: Boolean, language: String): RemoteViews {
-        val layoutId = if (language != "english") R.layout.prayer_widget_medium_urdu else R.layout.prayer_widget_medium
-        val views = RemoteViews(context.packageName, layoutId)
-        setLayoutDirection(views, R.id.widget_root_medium, language)
-        val cal   = Calendar.getInstance()
-        
+        val views = RemoteViews(context.packageName, R.layout.prayer_widget_medium_v2)
+        val cal = Calendar.getInstance()
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        val loc = prefs.getString("flutter.location_string", "Sukkur") ?: "Sukkur"
-        views.setTextViewText(R.id.widget_location, loc)
-
-        views.setTextViewText(R.id.widget_day_number,      toLocalizedNumerals(cal.get(Calendar.DAY_OF_MONTH), language))
-        views.setTextViewText(R.id.widget_day_name,        getDayName(cal.get(Calendar.DAY_OF_WEEK), language))
-        views.setTextViewText(R.id.widget_hijri,           data.hijri)
-        bindChronometer(views, R.id.widget_countdown_med, data.activeMins, data.isElapsed, language)
-        views.setTextViewText(R.id.widget_next_prayer_med, formatNextPrayerLabel(language, data.isElapsed, translatePrayerName(data.stateName, language)))
-        val subahParts = splitTimeAndPeriod(data.subah)
-        views.setTextViewText(R.id.widget_m_subah,   subahParts.first)
-        views.setTextViewText(R.id.widget_m_subah_ap, subahParts.second)
-
-        val fajarParts = splitTimeAndPeriod(data.fajar)
-        views.setTextViewText(R.id.widget_m_fajar,   fajarParts.first)
-        views.setTextViewText(R.id.widget_m_fajar_ap, fajarParts.second)
-
-        val tuluParts = splitTimeAndPeriod(data.tulu)
-        views.setTextViewText(R.id.widget_m_tulu,    tuluParts.first)
-        views.setTextViewText(R.id.widget_m_tulu_ap, tuluParts.second)
-
-        val ishraqParts = splitTimeAndPeriod(data.ishraq)
-        views.setTextViewText(R.id.widget_m_ishraq,  ishraqParts.first)
-        views.setTextViewText(R.id.widget_m_ishraq_ap, ishraqParts.second)
-
-        val zawalParts = splitTimeAndPeriod(data.zawal)
-        views.setTextViewText(R.id.widget_m_zawal,   zawalParts.first)
-        views.setTextViewText(R.id.widget_m_zawal_ap, zawalParts.second)
-
-        val zuharParts = splitTimeAndPeriod(data.zuhar)
-        views.setTextViewText(R.id.widget_m_zuhar,   zuharParts.first)
-        views.setTextViewText(R.id.widget_m_zuhar_ap, zuharParts.second)
-
-        val mislParts = splitTimeAndPeriod(data.misl)
-        views.setTextViewText(R.id.widget_m_misl,    mislParts.first)
-        views.setTextViewText(R.id.widget_m_misl_ap, mislParts.second)
-
-        val asrParts = splitTimeAndPeriod(data.asr)
-        views.setTextViewText(R.id.widget_m_asr,     asrParts.first)
-        views.setTextViewText(R.id.widget_m_asr_ap, asrParts.second)
-
-        val maghribParts = splitTimeAndPeriod(data.maghrib)
-        views.setTextViewText(R.id.widget_m_maghrib, maghribParts.first)
-        views.setTextViewText(R.id.widget_m_maghrib_ap, maghribParts.second)
-
-        val ishaParts = splitTimeAndPeriod(data.isha)
-        views.setTextViewText(R.id.widget_m_isha,    ishaParts.first)
-        views.setTextViewText(R.id.widget_m_isha_ap, ishaParts.second)
-
-        views.setTextColor(R.id.widget_day_number,      primaryText(isNight))
-        views.setTextColor(R.id.widget_day_name,        secondaryText(isNight))
-        views.setTextColor(R.id.widget_hijri,           mutedText(isNight))
-        views.setTextColor(R.id.widget_countdown_med,   accentColor(isNight))
-        views.setTextColor(R.id.widget_next_prayer_med, mutedText(isNight))
-        views.setInt(R.id.widget_med_line, "setBackgroundColor", lineColor(isNight))
-
-        applyTimeline(
-            views, data, isNight, language,
-            dotIds   = intArrayOf(R.id.dot_m_subah, R.id.dot_m_fajar, R.id.dot_m_tulu, R.id.dot_m_ishraq, R.id.dot_m_zawal, R.id.dot_m_zuhar, R.id.dot_m_misl, R.id.dot_m_asr, R.id.dot_m_maghrib, R.id.dot_m_isha),
-            lblIds   = intArrayOf(R.id.lbl_m_subah, R.id.lbl_m_fajar, R.id.lbl_m_tulu, R.id.lbl_m_ishraq, R.id.lbl_m_zawal, R.id.lbl_m_zuhar, R.id.lbl_m_misl, R.id.lbl_m_asr, R.id.lbl_m_maghrib, R.id.lbl_m_isha),
-            timeIds  = intArrayOf(R.id.widget_m_subah, R.id.widget_m_fajar, R.id.widget_m_tulu, R.id.widget_m_ishraq, R.id.widget_m_zawal, R.id.widget_m_zuhar, R.id.widget_m_misl, R.id.widget_m_asr, R.id.widget_m_maghrib, R.id.widget_m_isha),
-            apIds    = intArrayOf(R.id.widget_m_subah_ap, R.id.widget_m_fajar_ap, R.id.widget_m_tulu_ap, R.id.widget_m_ishraq_ap, R.id.widget_m_zawal_ap, R.id.widget_m_zuhar_ap, R.id.widget_m_misl_ap, R.id.widget_m_asr_ap, R.id.widget_m_maghrib_ap, R.id.widget_m_isha_ap)
-        )
-
         val isWorld = prefs.getString("flutter.location_mode", "sukkur") == "world"
-        if (isWorld) {
-            views.setViewVisibility(R.id.box_m_subah, View.GONE)
-            views.setViewVisibility(R.id.dot_m_subah, View.GONE)
-            views.setViewVisibility(R.id.box_m_ishraq, View.GONE)
-            views.setViewVisibility(R.id.dot_m_ishraq, View.GONE)
-            views.setViewVisibility(R.id.box_m_zawal, View.GONE)
-            views.setViewVisibility(R.id.dot_m_zawal, View.GONE)
-            views.setViewVisibility(R.id.box_m_misl, View.GONE)
-            views.setViewVisibility(R.id.dot_m_misl, View.GONE)
+        val loc = prefs.getString("flutter.location_string", "Sukkur") ?: "Sukkur"
+
+        val emerald = Color.parseColor("#10B981")
+        val amber = Color.parseColor("#F59E0B")
+        val pillBg = if (data.isElapsed) R.drawable.widget_pill_amber else R.drawable.widget_pill_emerald
+        val pillCol = if (data.isElapsed) amber else emerald
+
+        val dayNumStr = toLocalizedNumerals(cal.get(Calendar.DAY_OF_MONTH).toString().padStart(2, '0'), language)
+        val dayShort = getDayName(cal.get(Calendar.DAY_OF_WEEK), language).take(3).uppercase()
+        views.setTextViewText(R.id.m2_day_num, dayNumStr)
+        views.setTextViewText(R.id.m2_day_short, dayShort)
+        views.setTextViewText(R.id.m2_city_date, "$loc • ${data.gregorian}")
+        views.setTextColor(R.id.m2_city_date, primaryText(isNight))
+        views.setTextViewText(R.id.m2_hijri, data.hijri)
+        views.setTextColor(R.id.m2_hijri, mutedText(isNight))
+        views.setTextColor(R.id.m2_clock, primaryText(isNight))
+        views.setTextColor(R.id.m2_ampm, mutedText(isNight))
+
+        views.setInt(R.id.m2_pill, "setBackgroundResource", pillBg)
+        views.setTextViewText(R.id.m2_pill_name, translatePrayerName(data.stateName, language))
+        views.setTextColor(R.id.m2_pill_name, pillCol)
+        views.setTextColor(R.id.m2_pill_cd, pillCol)
+        bindChronometer(views, R.id.m2_pill_cd, data.activeMins, data.isElapsed, language)
+
+        val cellIds = intArrayOf(R.id.m2_cell_0, R.id.m2_cell_1, R.id.m2_cell_2, R.id.m2_cell_3, R.id.m2_cell_4, R.id.m2_cell_5, R.id.m2_cell_6, R.id.m2_cell_7, R.id.m2_cell_8, R.id.m2_cell_9)
+        val nameIds = intArrayOf(R.id.m2_name_0, R.id.m2_name_1, R.id.m2_name_2, R.id.m2_name_3, R.id.m2_name_4, R.id.m2_name_5, R.id.m2_name_6, R.id.m2_name_7, R.id.m2_name_8, R.id.m2_name_9)
+        val timeIds = intArrayOf(R.id.m2_time_0, R.id.m2_time_1, R.id.m2_time_2, R.id.m2_time_3, R.id.m2_time_4, R.id.m2_time_5, R.id.m2_time_6, R.id.m2_time_7, R.id.m2_time_8, R.id.m2_time_9)
+        val cdIds   = intArrayOf(R.id.m2_cd_0, R.id.m2_cd_1, R.id.m2_cd_2, R.id.m2_cd_3, R.id.m2_cd_4, R.id.m2_cd_5, R.id.m2_cd_6, R.id.m2_cd_7, R.id.m2_cd_8, R.id.m2_cd_9)
+
+        val allEntries = if (isWorld) {
+            listOf(
+                Pair("Fajar", data.fajar), Pair("Tulu", data.tulu), Pair("Zuhar", data.zuhar),
+                Pair("Asr", data.asr), Pair("Maghrib", data.maghrib), Pair("Isha", data.isha)
+            )
         } else {
-            views.setViewVisibility(R.id.box_m_subah, View.VISIBLE)
-            views.setViewVisibility(R.id.dot_m_subah, View.VISIBLE)
-            views.setViewVisibility(R.id.box_m_ishraq, View.VISIBLE)
-            views.setViewVisibility(R.id.dot_m_ishraq, View.VISIBLE)
-            views.setViewVisibility(R.id.box_m_zawal, View.VISIBLE)
-            views.setViewVisibility(R.id.dot_m_zawal, View.VISIBLE)
-            views.setViewVisibility(R.id.box_m_misl, View.VISIBLE)
-            views.setViewVisibility(R.id.dot_m_misl, View.VISIBLE)
+            listOf(
+                Pair("Subah", data.subah), Pair("Fajar", data.fajar), Pair("Tulu", data.tulu),
+                Pair("Ishraq", data.ishraq), Pair("Zawal", data.zawal), Pair("Zuhar", data.zuhar),
+                Pair("Misl", data.misl), Pair("Asr", data.asr), Pair("Maghrib", data.maghrib),
+                Pair("Isha", data.isha)
+            )
+        }
+        val targetIndices = if (isWorld) intArrayOf(0, 1, 2, 5, 6, 7) else intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+        for (i in 0..9) views.setViewVisibility(cellIds[i], View.GONE)
+
+        allEntries.forEachIndexed { idx, (key, rawTime) ->
+            val ci = targetIndices[idx]
+            views.setViewVisibility(cellIds[ci], View.VISIBLE)
+            views.setTextViewText(nameIds[ci], getPrayerLabelText(key, language, false))
+            views.setTextViewText(timeIds[ci], rawTime)
+
+            val active = key.equals(data.mainKey, ignoreCase = true)
+            if (active) {
+                views.setInt(cellIds[ci], "setBackgroundResource", R.drawable.widget_cell_active)
+                views.setTextColor(nameIds[ci], pillCol)
+                views.setTextColor(timeIds[ci], primaryText(isNight))
+                views.setViewVisibility(cdIds[ci], View.VISIBLE)
+                views.setTextColor(cdIds[ci], pillCol)
+                bindChronometer(views, cdIds[ci], data.activeMins, data.isElapsed, language)
+            } else {
+                views.setInt(cellIds[ci], "setBackgroundResource", R.drawable.widget_cell_bg)
+                views.setTextColor(nameIds[ci], mutedText(isNight))
+                views.setTextColor(timeIds[ci], primaryText(isNight))
+                views.setViewVisibility(cdIds[ci], View.GONE)
+            }
         }
 
-        setupLaunchIntent(context, views, R.id.widget_root_medium)
+        setupLaunchIntent(context, views, R.id.widget_root_medium_v2)
         return views
     }
 
-    // ── Large widget (full timeline, hijri + sunrise) ──────────────────────
+    // ── Large widget (modern 2-col x 5-row cards + live clock + relative +/- times) ──
     protected fun buildLargeWidget(context: Context, data: PrayerData, isNight: Boolean, language: String): RemoteViews {
-        val layoutId = if (language != "english") R.layout.prayer_widget_large_urdu else R.layout.prayer_widget_large
-        val views = RemoteViews(context.packageName, layoutId)
-        setLayoutDirection(views, R.id.widget_root_large, language)
-        val cal   = Calendar.getInstance()
-        val dayStr = "${getDayName(cal.get(Calendar.DAY_OF_WEEK), language)} " +
-                     "${toLocalizedNumerals(cal.get(Calendar.DAY_OF_MONTH), language)}-" +
-                     "${toLocalizedNumerals(cal.get(Calendar.MONTH) + 1, language)}-${toLocalizedNumerals(cal.get(Calendar.YEAR), language)}"
-
-        views.setTextViewText(R.id.widget_large_day_number, toLocalizedNumerals(cal.get(Calendar.DAY_OF_MONTH), language))
-        views.setTextViewText(R.id.widget_large_day_name,   dayStr)
-        views.setTextViewText(R.id.widget_large_hijri,      data.hijri)
-        views.setViewVisibility(R.id.widget_large_countdown, View.GONE)
-        views.setTextViewText(R.id.widget_l_subah,   data.subah)
-        views.setTextViewText(R.id.widget_l_fajar,   data.fajar)
-        views.setTextViewText(R.id.widget_l_tulu,    data.tulu)
-        views.setTextViewText(R.id.widget_l_ishraq,  data.ishraq)
-        views.setTextViewText(R.id.widget_l_zawal,   data.zawal)
-        views.setTextViewText(R.id.widget_l_zuhar,   data.zuhar)
-        views.setTextViewText(R.id.widget_l_misl,    data.misl)
-        views.setTextViewText(R.id.widget_l_asr,     data.asr)
-        views.setTextViewText(R.id.widget_l_maghrib, data.maghrib)
-        views.setTextViewText(R.id.widget_l_isha,    data.isha)
+        val views = RemoteViews(context.packageName, R.layout.prayer_widget_large_v2)
+        val cal = Calendar.getInstance()
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        val loc = prefs.getString("flutter.location_string", "Sukkur") ?: "Sukkur"
-        views.setTextViewText(R.id.widget_location, loc)
-
-        views.setTextColor(R.id.widget_large_day_number, primaryText(isNight))
-        views.setTextColor(R.id.widget_large_day_name,   secondaryText(isNight))
-        views.setTextColor(R.id.widget_large_hijri,      mutedText(isNight))
-        views.setTextColor(R.id.widget_large_countdown,  accentColor(isNight))
-        views.setInt(R.id.widget_l_line, "setBackgroundColor", lineColor(isNight))
-
-        applyTimeline(
-            views, data, isNight, language,
-            dotIds  = intArrayOf(R.id.dot_l_subah, R.id.dot_l_fajar, R.id.dot_l_tulu, R.id.dot_l_ishraq, R.id.dot_l_zawal, R.id.dot_l_zuhar, R.id.dot_l_misl, R.id.dot_l_asr, R.id.dot_l_maghrib, R.id.dot_l_isha),
-            lblIds  = intArrayOf(R.id.lbl_l_subah, R.id.lbl_l_fajar, R.id.lbl_l_tulu, R.id.lbl_l_ishraq, R.id.lbl_l_zawal, R.id.lbl_l_zuhar, R.id.lbl_l_misl, R.id.lbl_l_asr, R.id.lbl_l_maghrib, R.id.lbl_l_isha),
-            timeIds = intArrayOf(R.id.widget_l_subah, R.id.widget_l_fajar, R.id.widget_l_tulu, R.id.widget_l_ishraq, R.id.widget_l_zawal, R.id.widget_l_zuhar, R.id.widget_l_misl, R.id.widget_l_asr, R.id.widget_l_maghrib, R.id.widget_l_isha),
-            cdIds   = intArrayOf(R.id.cd_l_subah, R.id.cd_l_fajar, R.id.cd_l_tulu, R.id.cd_l_ishraq, R.id.cd_l_zawal, R.id.cd_l_zuhar, R.id.cd_l_misl, R.id.cd_l_asr, R.id.cd_l_maghrib, R.id.cd_l_isha)
-        )
-
         val isWorld = prefs.getString("flutter.location_mode", "sukkur") == "world"
-        if (isWorld) {
-            views.setViewVisibility(R.id.box_l_subah, View.GONE)
-            views.setViewVisibility(R.id.box_l_ishraq, View.GONE)
-            views.setViewVisibility(R.id.box_l_zawal, View.GONE)
-            views.setViewVisibility(R.id.box_l_misl, View.GONE)
+        val loc = prefs.getString("flutter.location_string", "Sukkur") ?: "Sukkur"
+
+        val emerald = Color.parseColor("#10B981")
+        val amber = Color.parseColor("#F59E0B")
+        val pillBg = if (data.isElapsed) R.drawable.widget_pill_amber else R.drawable.widget_pill_emerald
+        val pillCol = if (data.isElapsed) amber else emerald
+
+        views.setTextViewText(R.id.l2_day_num, toLocalizedNumerals(cal.get(Calendar.DAY_OF_MONTH).toString().padStart(2, '0'), language))
+        views.setTextViewText(R.id.l2_month_short, getGregorianMonthName(cal.get(Calendar.MONTH), language).take(3).uppercase())
+        views.setTextViewText(R.id.l2_day_city, "${getDayName(cal.get(Calendar.DAY_OF_WEEK), language)} • $loc")
+        views.setTextColor(R.id.l2_day_city, primaryText(isNight))
+        views.setTextViewText(R.id.l2_hijri, data.hijri)
+        views.setTextColor(R.id.l2_hijri, mutedText(isNight))
+        views.setTextColor(R.id.l2_clock, primaryText(isNight))
+        views.setTextColor(R.id.l2_ampm, mutedText(isNight))
+
+        views.setInt(R.id.l2_pill, "setBackgroundResource", pillBg)
+        views.setTextViewText(R.id.l2_pill_name, translatePrayerName(data.stateName, language))
+        views.setTextColor(R.id.l2_pill_name, pillCol)
+        views.setTextColor(R.id.l2_pill_cd, pillCol)
+        bindChronometer(views, R.id.l2_pill_cd, data.activeMins, data.isElapsed, language)
+
+        val cellIds = intArrayOf(R.id.l2_cell_0, R.id.l2_cell_1, R.id.l2_cell_2, R.id.l2_cell_3, R.id.l2_cell_4, R.id.l2_cell_5, R.id.l2_cell_6, R.id.l2_cell_7, R.id.l2_cell_8, R.id.l2_cell_9)
+        val nameIds = intArrayOf(R.id.l2_name_0, R.id.l2_name_1, R.id.l2_name_2, R.id.l2_name_3, R.id.l2_name_4, R.id.l2_name_5, R.id.l2_name_6, R.id.l2_name_7, R.id.l2_name_8, R.id.l2_name_9)
+        val timeIds = intArrayOf(R.id.l2_time_0, R.id.l2_time_1, R.id.l2_time_2, R.id.l2_time_3, R.id.l2_time_4, R.id.l2_time_5, R.id.l2_time_6, R.id.l2_time_7, R.id.l2_time_8, R.id.l2_time_9)
+        val relIds  = intArrayOf(R.id.l2_rel_0, R.id.l2_rel_1, R.id.l2_rel_2, R.id.l2_rel_3, R.id.l2_rel_4, R.id.l2_rel_5, R.id.l2_rel_6, R.id.l2_rel_7, R.id.l2_rel_8, R.id.l2_rel_9)
+
+        val allEntries = if (isWorld) {
+            listOf(
+                Pair("Fajar", data.fajar), Pair("Tulu", data.tulu), Pair("Zuhar", data.zuhar),
+                Pair("Asr", data.asr), Pair("Maghrib", data.maghrib), Pair("Isha", data.isha)
+            )
         } else {
-            views.setViewVisibility(R.id.box_l_subah, View.VISIBLE)
-            views.setViewVisibility(R.id.box_l_ishraq, View.VISIBLE)
-            views.setViewVisibility(R.id.box_l_zawal, View.VISIBLE)
-            views.setViewVisibility(R.id.box_l_misl, View.VISIBLE)
+            listOf(
+                Pair("Subah", data.subah), Pair("Fajar", data.fajar), Pair("Tulu", data.tulu),
+                Pair("Ishraq", data.ishraq), Pair("Zawal", data.zawal), Pair("Zuhar", data.zuhar),
+                Pair("Misl", data.misl), Pair("Asr", data.asr), Pair("Maghrib", data.maghrib),
+                Pair("Isha", data.isha)
+            )
+        }
+        val targetIndices = if (isWorld) intArrayOf(0, 1, 2, 5, 6, 7) else intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+        for (i in 0..9) views.setViewVisibility(cellIds[i], View.GONE)
+
+        allEntries.forEachIndexed { idx, (key, rawTime) ->
+            val ci = targetIndices[idx]
+            views.setViewVisibility(cellIds[ci], View.VISIBLE)
+            views.setTextViewText(nameIds[ci], getPrayerLabelText(key, language, false))
+            views.setTextViewText(timeIds[ci], rawTime)
+            val relFull = data.relativeTimes[key] ?: ""
+            val relShort = relFull.split(":").let { if (it.size >= 2) "${it[0]}:${it[1]}" else relFull }
+            views.setTextViewText(relIds[ci], relShort)
+
+            val active = key.equals(data.mainKey, ignoreCase = true)
+            if (active) {
+                views.setInt(cellIds[ci], "setBackgroundResource", R.drawable.widget_cell_active)
+                views.setTextColor(nameIds[ci], pillCol)
+                views.setTextColor(timeIds[ci], primaryText(isNight))
+                views.setTextColor(relIds[ci], pillCol)
+            } else {
+                views.setInt(cellIds[ci], "setBackgroundResource", R.drawable.widget_cell_bg)
+                views.setTextColor(nameIds[ci], secondaryText(isNight))
+                views.setTextColor(timeIds[ci], primaryText(isNight))
+                views.setTextColor(relIds[ci], mutedText(isNight))
+            }
         }
 
-        setupLaunchIntent(context, views, R.id.widget_root_large)
+        setupLaunchIntent(context, views, R.id.widget_root_large_v2)
         return views
     }
 
-    // ── Tiny widget (1x1 current prayer + countdown) ───────────────────────
-    protected fun buildTinyWidget(context: Context, data: PrayerData, isNight: Boolean, language: String): RemoteViews {
-        val layoutId = if (language != "english") R.layout.prayer_widget_tiny_urdu else R.layout.prayer_widget_tiny
-        val views = RemoteViews(context.packageName, layoutId)
-        setLayoutDirection(views, R.id.widget_root_tiny, language)
-        views.setTextViewText(R.id.tiny_prayer_name, translatePrayerName(data.stateName, language))
-        bindChronometer(views, R.id.tiny_countdown, data.activeMins, data.isElapsed, language)
-        
-        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        val loc = prefs.getString("flutter.location_string", "Sukkur") ?: "Sukkur"
-        views.setTextViewText(R.id.widget_location, loc)
-
-        views.setTextColor(R.id.tiny_prayer_name, primaryText(isNight))
-        views.setTextColor(R.id.tiny_countdown,   accentColor(isNight))
-
-        setupLaunchIntent(context, views, R.id.widget_root_tiny)
-        return views
-    }
-
-    // ── Slim widget (2x1 current prayer + start time + countdown) ──────────
+    // ── Slim widget (2x1 modern emerald bar + running +/- pill) ──────────────
     protected fun buildSlimWidget(context: Context, data: PrayerData, isNight: Boolean, language: String): RemoteViews {
-        val layoutId = if (language != "english") R.layout.prayer_widget_slim_urdu else R.layout.prayer_widget_slim
-        val views = RemoteViews(context.packageName, layoutId)
-        setLayoutDirection(views, R.id.widget_root_slim, language)
-        views.setTextViewText(R.id.slim_prayer_name, translatePrayerName(data.stateName, language))
-        views.setTextViewText(R.id.slim_label,       formatNextPrayerLabel(language, data.isElapsed, translatePrayerName(data.stateName, language)))
-        views.setTextViewText(R.id.slim_prayer_time, data.prayerTime)
-        bindChronometer(views, R.id.slim_countdown, data.activeMins, data.isElapsed, language)
-        
+        val views = RemoteViews(context.packageName, R.layout.prayer_widget_slim_v2)
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         val loc = prefs.getString("flutter.location_string", "Sukkur") ?: "Sukkur"
-        views.setTextViewText(R.id.widget_location, loc)
+        val emerald = Color.parseColor("#10B981")
+        val amber = Color.parseColor("#F59E0B")
+        val pillBg = if (data.isElapsed) R.drawable.widget_pill_amber else R.drawable.widget_pill_emerald
+        val pillCol = if (data.isElapsed) amber else emerald
 
-        views.setTextColor(R.id.slim_prayer_name, primaryText(isNight))
-        views.setTextColor(R.id.slim_label,       mutedText(isNight))
-        views.setTextColor(R.id.slim_prayer_time, primaryText(isNight))
-        views.setTextColor(R.id.slim_countdown,   accentColor(isNight))
+        views.setTextViewText(R.id.s2_city, loc)
+        views.setTextColor(R.id.s2_city, mutedText(isNight))
+        views.setTextViewText(R.id.s2_prayer_name, translatePrayerName(data.stateName, language))
+        views.setTextColor(R.id.s2_prayer_name, primaryText(isNight))
+        views.setTextViewText(R.id.s2_prayer_time, data.prayerTime)
+        views.setTextColor(R.id.s2_prayer_time, pillCol)
 
-        setupLaunchIntent(context, views, R.id.widget_root_slim)
+        views.setInt(R.id.s2_pill, "setBackgroundResource", pillBg)
+        views.setTextColor(R.id.s2_countdown, pillCol)
+        bindChronometer(views, R.id.s2_countdown, data.activeMins, data.isElapsed, language)
+
+        setupLaunchIntent(context, views, R.id.widget_root_slim_v2)
         return views
     }
 
@@ -1797,36 +1823,38 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
     }
 
     protected fun buildCircleWidget(context: Context, data: PrayerData, isNight: Boolean, language: String): RemoteViews {
-        val layoutId = if (language != "english") R.layout.prayer_widget_circle_urdu else R.layout.prayer_widget_circle
-        val views = RemoteViews(context.packageName, layoutId)
+        val views = RemoteViews(context.packageName, R.layout.prayer_widget_circle_v2)
 
         val cal = Calendar.getInstance()
         val dayName = getDayName(cal.get(Calendar.DAY_OF_WEEK), language)
-        val day = cal.get(Calendar.DAY_OF_MONTH)
-        val monthStr = getGregorianMonthName(cal.get(Calendar.MONTH), language)
+        val gregWithDay = "$dayName • ${data.gregorian}"
 
-        val gregStr = "${toLocalizedNumerals(day, language)} $monthStr $dayName"
-
-        views.setTextViewText(R.id.widget_circle_gregorian, gregStr)
-        views.setTextViewText(R.id.widget_circle_hijri, data.hijri)
+        val emerald = Color.parseColor("#10B981")
+        val amber = Color.parseColor("#F59E0B")
+        val pillBg = if (data.isElapsed) R.drawable.widget_pill_amber else R.drawable.widget_pill_emerald
+        val pillCol = if (data.isElapsed) amber else emerald
 
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        val style = prefs.getString("flutter.circle_widget_style", "digital")
+        val loc = prefs.getString("flutter.location_string", "Sukkur") ?: "Sukkur"
+        views.setTextViewText(R.id.widget_circle_location, loc)
+        views.setTextViewText(R.id.widget_circle_gregorian, gregWithDay)
+        views.setTextColor(R.id.widget_circle_gregorian, primaryText(isNight))
+        views.setTextViewText(R.id.widget_circle_hijri, data.hijri)
+        views.setTextColor(R.id.widget_circle_hijri, mutedText(isNight))
+        views.setTextColor(R.id.widget_circle_clock_digital, primaryText(isNight))
 
+        val style = prefs.getString("flutter.circle_widget_style", "digital")
         if (style == "analog") {
             views.setViewVisibility(R.id.widget_circle_analog_box, View.VISIBLE)
             views.setViewVisibility(R.id.widget_circle_clock_analog, View.VISIBLE)
-            // Hide the whole digital row so the AM/PM marker goes with it.
             views.setViewVisibility(R.id.widget_circle_digital_box, View.GONE)
             views.setViewVisibility(R.id.widget_circle_clock_digital, View.GONE)
             try {
-                val dialBitmap = getClockDialBitmap(context)
+                val dialBitmap = getClockDialBitmap(context, isNight)
                 views.setImageViewBitmap(R.id.widget_circle_clock_dial_dynamic, dialBitmap)
                 views.setViewVisibility(R.id.widget_circle_clock_dial_dynamic, View.VISIBLE)
-            } catch (e: Exception) {}
+            } catch (_: Throwable) {}
         } else {
-            // The whole 85dp box has to go, not just its children - otherwise it
-            // leaves an empty gap in the middle of the circle.
             views.setViewVisibility(R.id.widget_circle_analog_box, View.GONE)
             views.setViewVisibility(R.id.widget_circle_clock_analog, View.GONE)
             views.setViewVisibility(R.id.widget_circle_digital_box, View.VISIBLE)
@@ -1834,51 +1862,128 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_circle_clock_dial_dynamic, View.GONE)
         }
 
-        val loc = prefs.getString("flutter.location_string", "Sukkur") ?: "Sukkur"
-        views.setTextViewText(R.id.widget_circle_location, loc)
+        val pName = translatePrayerName(data.stateName, language)
+        views.setTextViewText(R.id.widget_circle_prayer_info, "$pName • ${data.prayerTime}")
+        views.setTextColor(R.id.widget_circle_prayer_info, primaryText(isNight))
 
-        views.setTextViewText(R.id.widget_circle_prayer_name, translatePrayerName(data.stateName, language))
-        views.setTextViewText(R.id.widget_circle_prayer_time, data.prayerTime)
-        
-        val labelStr = if (data.isElapsed) {
-            when (language) {
-                "urdu" -> "وقت گزر چکا ہے"
-                "sindhi" -> "وقت گذر چڪو آهي"
-                "arabic" -> "الوقت المنقضي"
-                "persian" -> "زمان سپری‌شده"
-                "bengali" -> "সময় অতিবাহিত"
-                "hindi" -> "बीता हुआ समय"
-                "turkish" -> "Geçen süre"
-                "indonesian" -> "Waktu berlalu"
-                "french" -> "Temps écoulé"
-                else -> "Time elapsed"
-            }
-        } else {
-            when (language) {
-                "urdu" -> "باقی وقت"
-                "sindhi" -> "باقي وقت"
-                "arabic" -> "الوقت المتبقي"
-                "persian" -> "زمان باقی‌مانده"
-                "bengali" -> "বাকি সময়"
-                "hindi" -> "शेष समय"
-                "turkish" -> "Kalan süre"
-                "indonesian" -> "Sisa waktu"
-                "french" -> "Temps restant"
-                else -> "Time remaining"
-            }
-        }
-        views.setTextViewText(R.id.widget_circle_elapsed_label, labelStr)
-
+        views.setInt(R.id.widget_circle_pill, "setBackgroundResource", pillBg)
+        views.setTextColor(R.id.widget_circle_countdown, pillCol)
         bindChronometer(views, R.id.widget_circle_countdown, data.activeMins, data.isElapsed, language)
 
-        setupLaunchIntent(context, views, R.id.widget_root_circle)
+        // Render luxury circular disc + bidirectional running progress edge
+        // Plus (+) elapsed: moves clockwise in amber/gold
+        // Minus (-) remaining: moves counter-clockwise in emerald green
+        try {
+            val nowMins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            val progress = computeCircleEdgeProgress(data, nowMins)
+            val edgeBmp = renderCircleProgressEdgeBitmap(isNight, data.isElapsed, progress)
+            views.setImageViewBitmap(R.id.widget_circle_edge_canvas, edgeBmp)
+        } catch (_: Throwable) {}
+
+        setupLaunchIntent(context, views, R.id.widget_circle_disc)
         return views
     }
 
-    private fun getClockDialBitmap(context: Context): Bitmap {
-        val density = context.resources.displayMetrics.density
+    private fun computeCircleEdgeProgress(data: PrayerData, nowMins: Int): Float {
+        if (data.activeMins < 0) return 0.35f
+        val diff = if (data.isElapsed) {
+            val d = nowMins - data.activeMins
+            if (d >= 0) d else d + 1440
+        } else {
+            val d = data.activeMins - nowMins
+            if (d >= 0) d else d + 1440
+        }
+        // Normalize progress across a 180-minute (3-hour) typical prayer window
+        return if (data.isElapsed) {
+            (diff.toFloat() / 180f).coerceIn(0.05f, 1f)
+        } else {
+            // Remaining fraction (shrinks counter-clockwise as countdown approaches 0)
+            (diff.toFloat() / 180f).coerceIn(0.05f, 1f)
+        }
+    }
+
+    private fun renderCircleProgressEdgeBitmap(
+        isNight: Boolean,
+        isElapsed: Boolean,
+        progress: Float
+    ): Bitmap {
+        // 360x360 ARGB_8888 (~518 KB) — crisp HD and safely below Android's 1 MB Binder limit even with the analog clock dial (~193 KB)
+        val size = 360
+        val scale = size / 460f
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val cx = size / 2f
+        val cy = size / 2f
+        val pad = 14f * scale
+        val discR = cx - pad
+        val rect = android.graphics.RectF(pad, pad, size - pad, size - pad)
+
+        // 1) Glass disc fill (midnight-emerald in dark mode, pearl-mint in light mode)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = android.graphics.LinearGradient(
+                0f, 0f, size.toFloat(), size.toFloat(),
+                if (isNight) Color.parseColor("#F5112D2C") else Color.parseColor("#FAFFFFFF"),
+                if (isNight) Color.parseColor("#F709111A") else Color.parseColor("#F5E7F5F1"),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawCircle(cx, cy, discR, bgPaint)
+
+        // 2) Subtle frosted base track ring
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isNight) 0x38E2E8F0 else 0x260F766E
+            style = Paint.Style.STROKE
+            strokeWidth = 5.5f * scale
+        }
+        canvas.drawOval(rect, trackPaint)
+
+        // 3) Bidirectional running progress arc:
+        //    isElapsed (+): sweeps CLOCKWISE (+sweep) in amber/gold
+        //    remaining (-): sweeps COUNTER-CLOCKWISE (-sweep) in emerald green
+        val sweepAbs = (progress.coerceIn(0.05f, 1f) * 340f)
+        val sweepAngle = if (isElapsed) sweepAbs else -sweepAbs
+        val edgeColor = if (isElapsed) Color.parseColor("#F59E0B") else Color.parseColor("#10B981")
+        val glowColor = if (isElapsed) 0x55F59E0B else 0x5510B981
+
+        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = glowColor
+            style = Paint.Style.STROKE
+            strokeWidth = 13f * scale
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawArc(rect, -90f, sweepAngle, false, glowPaint)
+
+        val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = edgeColor
+            style = Paint.Style.STROKE
+            strokeWidth = 6f * scale
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawArc(rect, -90f, sweepAngle, false, arcPaint)
+
+        // 4) Glowing dot at the leading tip of the running edge
+        val tipRad = Math.toRadians((-90f + sweepAngle).toDouble())
+        val tipX = (cx + discR * Math.cos(tipRad)).toFloat()
+        val tipY = (cy + discR * Math.sin(tipRad)).toFloat()
+        val tipHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = glowColor
+            style = Paint.Style.FILL
+        }
+        val tipCore = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isElapsed) Color.parseColor("#FEF08A") else Color.parseColor("#A7F3D0")
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(tipX, tipY, 11f * scale, tipHalo)
+        canvas.drawCircle(tipX, tipY, 5.2f * scale, tipCore)
+
+        return bmp
+    }
+
+    private fun getClockDialBitmap(context: Context, isNight: Boolean): Bitmap {
+        val density = context.resources.displayMetrics.density.coerceIn(1f, 2.0f)
         val existing = cachedDialBitmap
-        if (existing != null && !existing.isRecycled && cachedDialDensity == density) {
+        if (existing != null && !existing.isRecycled && cachedDialDensity == density && cachedDialNight == isNight) {
             return existing
         }
         val size = (110 * density).toInt()
@@ -1890,150 +1995,118 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         val cy = size / 2f
         val radius = size / 2f - 4f
 
-        paint.color = Color.WHITE
+        // Color-matched emerald-slate glass watch dial (adapts cleanly to Dark & Light mode)
+        paint.color = if (isNight) 0x4810B981 else 0x220F766E
         paint.style = Paint.Style.FILL
         canvas.drawCircle(cx, cy, radius, paint)
 
-        paint.color = Color.parseColor("#2196F3")
+        paint.color = if (isNight) 0xA534D399.toInt() else 0xAA0F766E.toInt()
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 4f * context.resources.displayMetrics.density
+        paint.strokeWidth = 2.4f * density
         canvas.drawCircle(cx, cy, radius, paint)
 
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        textPaint.color = Color.BLACK
-        textPaint.textSize = 14f * context.resources.displayMetrics.density
-        textPaint.textAlign = Paint.Align.CENTER
-        textPaint.typeface = Typeface.DEFAULT_BOLD
-
-        val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        tickPaint.color = Color.parseColor("#666666")
-        tickPaint.style = Paint.Style.STROKE
-        tickPaint.strokeWidth = 2f * context.resources.displayMetrics.density
-
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isNight) Color.parseColor("#F8FAFC") else Color.parseColor("#0F172A")
+            textSize = 11.5f * density
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
         val fontMetrics = textPaint.fontMetrics
-        val textOffset = (fontMetrics.descent + fontMetrics.ascent) / 2
+        val textOffset = (fontMetrics.descent + fontMetrics.ascent) / 2f
 
         for (i in 1..12) {
             val angle = Math.PI / 6 * (i - 3)
-            // Western digits on the dial, like every other time in the widgets -
-            // the prayer times, the countdown and AM/PM are all 0-9 regardless of
-            // language. Only the dates read in the language's own numerals.
-            val numStr = i.toString()
-
-            val tickOuter = radius
-            val tickInner = radius - 8f * context.resources.displayMetrics.density
-            val startX = (cx + tickOuter * Math.cos(angle)).toFloat()
-            val startY = (cy + tickOuter * Math.sin(angle)).toFloat()
-            val endX = (cx + tickInner * Math.cos(angle)).toFloat()
-            val endY = (cy + tickInner * Math.sin(angle)).toFloat()
-            canvas.drawLine(startX, startY, endX, endY, tickPaint)
-
-            val textRadius = radius - 20f * context.resources.displayMetrics.density
-            val textX = (cx + textRadius * Math.cos(angle)).toFloat()
-            val textY = (cy + textRadius * Math.sin(angle)).toFloat() - textOffset
-            canvas.drawText(numStr, textX, textY, textPaint)
+            val isMajor = (i % 3 == 0)
+            val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (isNight) {
+                    if (isMajor) 0xEBA7F3D0.toInt() else 0x87E2E8F0.toInt()
+                } else {
+                    if (isMajor) 0xCC0F766E.toInt() else 0x661E293B
+                }
+                style = Paint.Style.STROKE
+                strokeWidth = (if (isMajor) 2.2f else 1.2f) * density
+            }
+            val tickOuter = radius - 2f * density
+            val tickInner = radius - (if (isMajor) 9f else 6f) * density
+            canvas.drawLine(
+                (cx + tickOuter * Math.cos(angle)).toFloat(),
+                (cy + tickOuter * Math.sin(angle)).toFloat(),
+                (cx + tickInner * Math.cos(angle)).toFloat(),
+                (cy + tickInner * Math.sin(angle)).toFloat(),
+                tickPaint
+            )
+            if (isMajor) {
+                val textRadius = radius - 17f * density
+                canvas.drawText(
+                    i.toString(),
+                    (cx + textRadius * Math.cos(angle)).toFloat(),
+                    (cy + textRadius * Math.sin(angle)).toFloat() - textOffset,
+                    textPaint
+                )
+            }
         }
 
         cachedDialBitmap = bitmap
         cachedDialDensity = density
+        cachedDialNight = isNight
         return bitmap
     }
 
     protected fun buildVerticalWidget(context: Context, data: PrayerData, isNight: Boolean, language: String): RemoteViews {
-        val layoutId = if (language == "urdu" || language == "sindhi" || language == "arabic" || language == "persian") 
-            R.layout.prayer_widget_vertical_urdu 
-        else 
-            R.layout.prayer_widget_vertical
-            
-        val views = RemoteViews(context.packageName, layoutId)
+        val views = RemoteViews(context.packageName, R.layout.prayer_widget_vertical_v2)
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        val mode = prefs.getString("flutter.location_mode", "sukkur")
-        val isWorld = mode == "world"
+        val isWorld = prefs.getString("flutter.location_mode", "sukkur") == "world"
+        val loc = prefs.getString("flutter.location_string", "Sukkur") ?: "Sukkur"
 
-        val prayers = listOf(
-            "subah" to data.subah,
-            "fajar" to data.fajar,
-            "tulu" to data.tulu,
-            "ishraq" to data.ishraq,
-            "zawal" to data.zawal,
-            "zuhar" to data.zuhar,
-            "misl" to data.misl,
-            "asr" to data.asr,
-            "maghrib" to data.maghrib,
-            "isha" to data.isha
+        val emerald = Color.parseColor("#10B981")
+        val amber = Color.parseColor("#F59E0B")
+        val pillBg = if (data.isElapsed) R.drawable.widget_pill_amber else R.drawable.widget_pill_emerald
+        val pillCol = if (data.isElapsed) amber else emerald
+
+        views.setTextColor(R.id.v2_clock, primaryText(isNight))
+        views.setTextColor(R.id.v2_ampm, mutedText(isNight))
+        views.setTextViewText(R.id.v2_city_date, "$loc • ${data.gregorian}")
+        views.setTextViewText(R.id.v2_hijri, data.hijri)
+        views.setTextColor(R.id.v2_hijri, mutedText(isNight))
+
+        val rowIds  = intArrayOf(R.id.v2_row_0, R.id.v2_row_1, R.id.v2_row_2, R.id.v2_row_3, R.id.v2_row_4, R.id.v2_row_5, R.id.v2_row_6, R.id.v2_row_7, R.id.v2_row_8, R.id.v2_row_9)
+        val nameIds = intArrayOf(R.id.v2_name_0, R.id.v2_name_1, R.id.v2_name_2, R.id.v2_name_3, R.id.v2_name_4, R.id.v2_name_5, R.id.v2_name_6, R.id.v2_name_7, R.id.v2_name_8, R.id.v2_name_9)
+        val timeIds = intArrayOf(R.id.v2_time_0, R.id.v2_time_1, R.id.v2_time_2, R.id.v2_time_3, R.id.v2_time_4, R.id.v2_time_5, R.id.v2_time_6, R.id.v2_time_7, R.id.v2_time_8, R.id.v2_time_9)
+
+        val entries = listOf(
+            Pair("Subah", data.subah), Pair("Fajar", data.fajar), Pair("Tulu", data.tulu),
+            Pair("Ishraq", data.ishraq), Pair("Zawal", data.zawal), Pair("Zuhar", data.zuhar),
+            Pair("Misl", data.misl), Pair("Asr", data.asr), Pair("Maghrib", data.maghrib),
+            Pair("Isha", data.isha)
         )
-
-        // Background is already set in XML, no need to overwrite unless needed
-        
-        val textColor = if (isNight) Color.parseColor("#E0E0E0") else Color.parseColor("#1A1A2E")
-        val mutedColor = if (isNight) Color.parseColor("#A0A0A0") else Color.parseColor("#888899")
-        val highlightColor = if (isNight) Color.parseColor("#64B5F6") else Color.parseColor("#2196F3")
-
-        views.setTextColor(R.id.widget_clock, textColor)
-        views.setTextColor(R.id.widget_gregorian, mutedColor)
-        views.setTextViewText(R.id.widget_gregorian, data.gregorian)
-        views.setTextColor(R.id.widget_hijri, mutedColor)
-        views.setTextViewText(R.id.widget_hijri, data.hijri)
-
-        // Set city name
-        val cityName = if (isWorld) {
-            prefs.getString("flutter.city_name", "Unknown City") ?: "Unknown City"
-        } else {
-            when (language) {
-                "urdu", "sindhi", "arabic", "persian", "pashto" -> "سکھر"
-                "bengali" -> "সুক্কুর"
-                "hindi" -> "सुक्कुर"
-                else -> "Sukkur"
-            }
-        }
-        views.setTextViewText(R.id.widget_city_name, cityName)
-        views.setTextColor(R.id.widget_city_name, highlightColor)
-
-        val activeKey = data.mainKey.lowercase()
-
-        prayers.forEach { (key, timeStr) ->
-            val rowId = context.resources.getIdentifier("row_$key", "id", context.packageName)
-            val nameId = context.resources.getIdentifier("name_$key", "id", context.packageName)
-            val timeId = context.resources.getIdentifier("time_$key", "id", context.packageName)
-            val dotId = context.resources.getIdentifier("dot_$key", "id", context.packageName)
-
-            if (rowId != 0) {
-                // Determine if this prayer should be visible
-                val shouldShow = !isWorld || key in listOf("fajar", "tulu", "zuhar", "asr", "maghrib", "isha")
-                if (!shouldShow || timeStr == "--:--") {
-                    views.setViewVisibility(rowId, View.GONE)
+        entries.forEachIndexed { idx, (key, rawTime) ->
+            val show = !isWorld || key in listOf("Fajar", "Tulu", "Zuhar", "Asr", "Maghrib", "Isha")
+            if (!show || rawTime == "--:--" || rawTime.isEmpty()) {
+                views.setViewVisibility(rowIds[idx], View.GONE)
+            } else {
+                views.setViewVisibility(rowIds[idx], View.VISIBLE)
+                views.setTextViewText(nameIds[idx], getPrayerLabelText(key, language, false))
+                views.setTextViewText(timeIds[idx], rawTime)
+                val active = key.equals(data.mainKey, ignoreCase = true)
+                if (active) {
+                    views.setInt(rowIds[idx], "setBackgroundResource", R.drawable.widget_cell_active)
+                    views.setTextColor(nameIds[idx], pillCol)
+                    views.setTextColor(timeIds[idx], pillCol)
                 } else {
-                    views.setViewVisibility(rowId, View.VISIBLE)
-                    
-                    // Translate name
-                    val translatedName = translatePrayerName(getEnglishNameForKey(key), language)
-                    views.setTextViewText(nameId, translatedName)
-                    views.setTextViewText(timeId, timeStr)
-
-                    if (key == activeKey) {
-                        views.setTextColor(nameId, highlightColor)
-                        views.setTextColor(timeId, highlightColor)
-                        views.setInt(dotId, "setColorFilter", highlightColor)
-                    } else {
-                        views.setTextColor(nameId, mutedColor)
-                        views.setTextColor(timeId, mutedColor)
-                        views.setInt(dotId, "setColorFilter", mutedColor)
-                    }
+                    views.setInt(rowIds[idx], "setBackgroundResource", android.R.color.transparent)
+                    views.setTextColor(nameIds[idx], mutedText(isNight))
+                    views.setTextColor(timeIds[idx], primaryText(isNight))
                 }
             }
         }
 
-        // Countdown Line
-        val activeNameTrans = translatePrayerName(data.stateName, language)
-        val label = formatNextPrayerLabel(language, data.isElapsed, activeNameTrans)
-        views.setTextViewText(R.id.widget_next_prayer_line, label)
-        views.setTextColor(R.id.widget_next_prayer_line, textColor)
-        
-        bindChronometer(views, R.id.widget_countdown_line, data.activeMins, data.isElapsed, language)
-        views.setTextColor(R.id.widget_countdown_line, textColor)
-        
-        setupLaunchIntent(context, views, R.id.widget_root_vertical)
+        views.setInt(R.id.v2_pill, "setBackgroundResource", pillBg)
+        views.setTextViewText(R.id.v2_pill_name, translatePrayerName(data.stateName, language))
+        views.setTextColor(R.id.v2_pill_name, pillCol)
+        views.setTextColor(R.id.v2_pill_cd, pillCol)
+        bindChronometer(views, R.id.v2_pill_cd, data.activeMins, data.isElapsed, language)
 
+        setupLaunchIntent(context, views, R.id.widget_root_vertical_v2)
         return views
     }
 
@@ -2067,8 +2140,6 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
     }
 }
 
-class PrayerWidgetSmallProvider : PrayerWidgetProvider()
-
 class PrayerWidgetMediumProvider : PrayerWidgetProvider() {
     override fun buildViews(context: Context, data: PrayerData, isNight: Boolean, language: String): RemoteViews =
         buildMediumWidget(context, data, isNight, language)
@@ -2079,11 +2150,6 @@ class PrayerWidgetLargeProvider : PrayerWidgetProvider() {
         buildLargeWidget(context, data, isNight, language)
 }
 
-class PrayerWidgetTinyProvider : PrayerWidgetProvider() {
-    override fun buildViews(context: Context, data: PrayerData, isNight: Boolean, language: String): RemoteViews =
-        buildTinyWidget(context, data, isNight, language)
-}
-
 class PrayerWidgetSlimProvider : PrayerWidgetProvider() {
     override fun buildViews(context: Context, data: PrayerData, isNight: Boolean, language: String): RemoteViews =
         buildSlimWidget(context, data, isNight, language)
@@ -2092,6 +2158,26 @@ class PrayerWidgetSlimProvider : PrayerWidgetProvider() {
 class PrayerWidgetCircleProvider : PrayerWidgetProvider() {
     override fun buildViews(context: Context, data: PrayerData, isNight: Boolean, language: String): RemoteViews =
         buildCircleWidget(context, data, isNight, language)
+
+    override fun applyWidgetOptions(context: Context, views: RemoteViews, options: Bundle) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val widthDp = if (isLandscape) {
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+        } else {
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        }
+        val heightDp = if (isLandscape) {
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+        } else {
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        }
+        if (widthDp > 0 && heightDp > 0) {
+            val diameterDp = minOf(widthDp, heightDp).coerceIn(136, 320).toFloat()
+            views.setViewLayoutWidth(R.id.widget_circle_disc, diameterDp, TypedValue.COMPLEX_UNIT_DIP)
+            views.setViewLayoutHeight(R.id.widget_circle_disc, diameterDp, TypedValue.COMPLEX_UNIT_DIP)
+        }
+    }
 }
 
 class PrayerWidgetVerticalProvider : PrayerWidgetProvider() {

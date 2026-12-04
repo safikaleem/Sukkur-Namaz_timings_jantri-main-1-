@@ -71,12 +71,36 @@ class DrSloganFooter extends StatelessWidget {
             ? Colors.white.withValues(alpha: 0.10)
             : const Color(0xFF4A6FA5).withValues(alpha: 0.25);
         break;
+      case DisplayTheme.pearlEmerald:
+        footerBg = isDark ? const Color(0xFF0D1E18) : const Color(0xFFF0F9F5);
+        footerBorder = isDark
+            ? const Color(0xFF34D399).withValues(alpha: 0.18)
+            : const Color(0xFF0E6B4F).withValues(alpha: 0.20);
+        break;
+      case DisplayTheme.ivoryMarble:
+        footerBg = isDark ? const Color(0xFF1E1914) : const Color(0xFFFBF6EC);
+        footerBorder = isDark
+            ? const Color(0xFFD9AE6E).withValues(alpha: 0.18)
+            : const Color(0xFF9A6B2F).withValues(alpha: 0.22);
+        break;
+      case DisplayTheme.alabasterTeal:
+        footerBg = isDark ? const Color(0xFF0E1E21) : const Color(0xFFEDF7F7);
+        footerBorder = isDark
+            ? const Color(0xFF2DD4BF).withValues(alpha: 0.18)
+            : const Color(0xFF0F5C63).withValues(alpha: 0.20);
+        break;
+      case DisplayTheme.porcelainSapphire:
+        footerBg = isDark ? const Color(0xFF111C2D) : const Color(0xFFEFF5FC);
+        footerBorder = isDark
+            ? const Color(0xFF60A5FA).withValues(alpha: 0.18)
+            : const Color(0xFF1B4F8A).withValues(alpha: 0.20);
+        break;
       case DisplayTheme.emeraldMasjid:
       case DisplayTheme.emeraldMasjidWhite:
-        footerBg = isDark ? const Color(0xFF0C1B16) : const Color(0xFFEFF7F2);
+        footerBg = isDark ? const Color(0xFF0A1712) : const Color(0xFFEEF5F1);
         footerBorder = isDark
-            ? const Color(0xFF0F8A5F).withValues(alpha: 0.20)
-            : const Color(0xFF0F8A5F).withValues(alpha: 0.25);
+            ? const Color(0xFF0B4F36).withValues(alpha: 0.30)
+            : const Color(0xFF0B4F36).withValues(alpha: 0.25);
         break;
       case DisplayTheme.skyGlow:
       case DisplayTheme.slateTealWhite:
@@ -84,12 +108,6 @@ class DrSloganFooter extends StatelessWidget {
         footerBorder = isDark
             ? const Color(0xFF1F4D5B).withValues(alpha: 0.20)
             : const Color(0xFF1F4D5B).withValues(alpha: 0.25);
-        break;
-      case DisplayTheme.linenStone:
-        footerBg = isDark ? const Color(0xFF1E1A16) : const Color(0xFFF8F4EE);
-        footerBorder = isDark
-            ? const Color(0xFFD97706).withValues(alpha: 0.20)
-            : const Color(0xFFD97706).withValues(alpha: 0.25);
         break;
       case DisplayTheme.softOcean:
         footerBg = isDark ? const Color(0xFF101920) : const Color(0xFFEDF3F7);
