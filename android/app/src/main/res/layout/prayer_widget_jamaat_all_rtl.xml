@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root_jamaat_all"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_background"
+    android:padding="12dp">
+
+    <!-- RTL Header: Countdown Pill + Cycle Btn (Left) | Masjid Name + Dates (Right) -->
+    <LinearLayout
+        android:id="@+id/jamaat_all_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/jamaat_all_countdown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_pill_emerald"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:layout_marginEnd="5dp"
+            android:text="عصر −01h 32m"
+            android:textColor="#10B981"
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:includeFontPadding="false" />
+
+        <TextView
+            android:id="@+id/jamaat_all_cycle_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/widget_pill_emerald"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
+            android:text="‹"
+            android:textColor="#10B981"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            android:includeFontPadding="false" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="right">
+
+            <TextView
+                android:id="@+id/jamaat_all_masjid"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="right"
+                android:textAlignment="gravity"
+                android:text="🕌 مسجد باب الاسلام ▾"
+                android:textColor="#10B981"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false" />
+
+            <TextView
+                android:id="@+id/jamaat_all_dates"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="right"
+                android:textAlignment="gravity"
+                android:text="۶ دسمبر ۲۰۲۶ — ۲۵ جمادی الثانی ۱۴۴۸"
+                android:textColor="#666680"
+                android:textSize="10.5sp"
+                android:layout_marginTop="2dp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Row 1 (RTL Right-to-Left: Asr [Left], Zuhar [Center], Fajr [Right]) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="5dp">
+
+        <LinearLayout android:id="@+id/j6_cell_asr" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_active" android:padding="5dp" android:layout_marginEnd="5dp">
+            <TextView android:id="@+id/j6_name_asr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="عصر" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:includeFontPadding="false" />
+            <TextView android:id="@+id/j6_time_asr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="4:30 PM" android:textSize="13sp" android:textStyle="bold" android:layout_marginTop="3dp" android:maxLines="1" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/j6_cell_zuhar" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="5dp" android:layout_marginEnd="5dp">
+            <TextView android:id="@+id/j6_name_zuhar" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ظہر" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:includeFontPadding="false" />
+            <TextView android:id="@+id/j6_time_zuhar" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1:15 PM" android:textSize="13sp" android:textStyle="bold" android:layout_marginTop="3dp" android:maxLines="1" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/j6_cell_fajr" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="5dp">
+            <TextView android:id="@+id/j6_name_fajr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="فجر" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:includeFontPadding="false" />
+            <TextView android:id="@+id/j6_time_fajr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="6:15 AM" android:textSize="13sp" android:textStyle="bold" android:layout_marginTop="3dp" android:maxLines="1" android:includeFontPadding="false" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Row 2 (RTL Right-to-Left: Jummah [Left], Isha [Center], Maghrib [Right]) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+
+        <LinearLayout android:id="@+id/j6_cell_jummah" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_iftar_card" android:padding="5dp" android:layout_marginEnd="5dp">
+            <TextView android:id="@+id/j6_name_jummah" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="جمعہ" android:textColor="#D97706" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:includeFontPadding="false" />
+            <TextView android:id="@+id/j6_time_jummah" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1:15 PM" android:textSize="13sp" android:textStyle="bold" android:layout_marginTop="3dp" android:maxLines="1" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/j6_cell_isha" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="5dp" android:layout_marginEnd="5dp">
+            <TextView android:id="@+id/j6_name_isha" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="عشاء" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:includeFontPadding="false" />
+            <TextView android:id="@+id/j6_time_isha" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="7:15 PM" android:textSize="13sp" android:textStyle="bold" android:layout_marginTop="3dp" android:maxLines="1" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/j6_cell_maghrib" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="5dp">
+            <TextView android:id="@+id/j6_name_maghrib" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="مغرب" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:includeFontPadding="false" />
+            <TextView android:id="@+id/j6_time_maghrib" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5:34 PM" android:textSize="13sp" android:textStyle="bold" android:layout_marginTop="3dp" android:maxLines="1" android:includeFontPadding="false" />
+        </LinearLayout>
+    </LinearLayout>
+
+</LinearLayout>
+

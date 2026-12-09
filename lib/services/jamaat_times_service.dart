@@ -307,6 +307,7 @@ class JamaatMasjidInfo {
   final String? phone;
   final String? devNote;
   final List<MasjidContact> contacts;
+  final String? mapUrl;
 
   const JamaatMasjidInfo({
     required this.id,
@@ -321,6 +322,7 @@ class JamaatMasjidInfo {
     this.phone,
     this.devNote,
     this.contacts = const [],
+    this.mapUrl,
   });
 
   static String resolveCity({
@@ -405,6 +407,7 @@ class JamaatMasjidInfo {
     String? phone,
     String? devNote,
     List<MasjidContact>? contacts,
+    String? mapUrl,
   }) {
     return JamaatMasjidInfo(
       id: id ?? this.id,
@@ -419,6 +422,7 @@ class JamaatMasjidInfo {
       phone: phone ?? this.phone,
       devNote: devNote ?? this.devNote,
       contacts: contacts ?? this.contacts,
+      mapUrl: mapUrl ?? this.mapUrl,
     );
   }
 
@@ -3577,6 +3581,7 @@ class JamaatTimesService extends ChangeNotifier {
   final Map<String, String> _masjidPhones = {};
   final Map<String, List<MasjidContact>> _masjidContacts = {};
   final Map<String, String> _masjidDevNotes = {};
+  final Map<String, String> _masjidLocations = {};
   final Map<String, bool> _locallyHiddenMasjidOverrides = {};
 
   // ── Auto Notice & Imam Link Management ───────────────────
@@ -4011,6 +4016,50 @@ class JamaatTimesService extends ChangeNotifier {
     return null;
   }
 
+  /// Normalizes a pasted Google Maps link OR "lat, lng" pair into a launchable Maps URL.
+  static String normalizeMapUrl(String raw) {
+    final clean = raw.trim();
+    if (clean.isEmpty) return '';
+    if (clean.startsWith('http://') || clean.startsWith('https://')) {
+      return clean;
+    }
+    // Check for "lat, lng" format (e.g. "27.7052, 68.8574")
+    final coordMatch = RegExp(r'^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$').firstMatch(clean);
+    if (coordMatch != null) {
+      return 'https://www.google.com/maps/search/?api=1&query=${coordMatch.group(1)},${coordMatch.group(2)}';
+    }
+    return 'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(clean)}';
+  }
+
+  /// Returns the Google Maps URL / location for this masjid (if set).
+  String? getMasjidMapUrl(String masjidId) {
+    if (_masjidLocations.containsKey(masjidId)) {
+      final assigned = _masjidLocations[masjidId]!;
+      return assigned.isNotEmpty ? assigned : null;
+    }
+    final dyn = _dynamicMasjids.firstWhere(
+      (m) => m.id == masjidId,
+      orElse: () => const JamaatMasjidInfo(
+        id: '',
+        nameKey: '',
+        addressKey: '',
+        defaultTimings: JamaatTiming(fajr: '', zuhar: '', asar: '', maghrib: '', isha: '', jummah: ''),
+      ),
+    );
+    if (dyn.mapUrl != null && dyn.mapUrl!.isNotEmpty) {
+      return dyn.mapUrl;
+    }
+    final local = sukkurMasjids.firstWhere((m) => m.id == masjidId, orElse: () => dyn);
+    if (local.mapUrl != null && local.mapUrl!.isNotEmpty) {
+      return local.mapUrl;
+    }
+    final karachi = karachiMasjids.firstWhere((m) => m.id == masjidId, orElse: () => dyn);
+    if (karachi.mapUrl != null && karachi.mapUrl!.isNotEmpty) {
+      return karachi.mapUrl;
+    }
+    return null;
+  }
+
   static Future<SharedPreferences> _getPrefs() async => await SharedPreferences.getInstance();
 
   /// Optional Gist URL for live updates from GitHub Gist
@@ -4205,6 +4254,7 @@ class JamaatTimesService extends ChangeNotifier {
     _masjidPhones.remove(masjidId);
     _masjidContacts.remove(masjidId);
     _masjidDevNotes.remove(masjidId);
+    _masjidLocations.remove(masjidId);
     _locallyHiddenMasjidOverrides.remove(masjidId);
   }
 
@@ -4546,6 +4596,7 @@ class JamaatTimesService extends ChangeNotifier {
     final pin = rawMap['pin']?.toString().trim();
     final phone = (rawMap['phone'] ?? rawMap['mobile'] ?? rawMap['contact'])?.toString().trim();
     final devNote = (rawMap['dev_note'] ?? rawMap['note'] ?? rawMap['devNote'])?.toString().trim();
+    final mapUrl = (rawMap['map_url'] ?? rawMap['mapUrl'] ?? rawMap['location_url'])?.toString().trim();
     final List<MasjidContact> parsedContacts = [];
     if (rawMap['contacts'] is List) {
       for (final c in (rawMap['contacts'] as List)) {
@@ -4565,6 +4616,13 @@ class JamaatTimesService extends ChangeNotifier {
       }
       if (devNote != null && devNote.isNotEmpty) {
         _masjidDevNotes[id] = devNote;
+      }
+      if (mapUrl != null) {
+        if (mapUrl.isNotEmpty) {
+          _masjidLocations[id] = mapUrl;
+        } else {
+          _masjidLocations.remove(id);
+        }
       }
       if (parsedContacts.isNotEmpty) {
         _masjidContacts[id] = parsedContacts;
@@ -4640,6 +4698,7 @@ class JamaatTimesService extends ChangeNotifier {
             final pin = _masjidPins[id];
             final phone = _masjidPhones[id];
             final devNote = _masjidDevNotes[id];
+            final mapUrl = _masjidLocations[id];
             final name = item['name'] ?? item['nameKey'] ?? id;
             final address = item['address'] ?? item['addressKey'] ?? 'Sukkur';
             final bool isHidden = _resolveHiddenState(id, item, checkEnabledAndRemoved: true);
@@ -4678,6 +4737,7 @@ class JamaatTimesService extends ChangeNotifier {
               phone: phone,
               devNote: devNote,
               contacts: parsedContacts,
+              mapUrl: mapUrl,
             ));
           }
         }
@@ -4704,6 +4764,7 @@ class JamaatTimesService extends ChangeNotifier {
                 phone: local.phone ?? remote.phone,
                 devNote: local.devNote ?? remote.devNote,
                 contacts: local.contacts.isNotEmpty ? local.contacts : remote.contacts,
+                mapUrl: local.mapUrl ?? remote.mapUrl,
               );
             }
           }
@@ -5252,6 +5313,9 @@ class JamaatTimesService extends ChangeNotifier {
     if (newMasjid.devNote != null && newMasjid.devNote!.isNotEmpty) {
       _masjidDevNotes[newMasjid.id] = newMasjid.devNote!;
     }
+    if (newMasjid.mapUrl != null) {
+      _masjidLocations[newMasjid.id] = newMasjid.mapUrl!.trim();
+    }
     _locallyUpdatedMasjidIds.add(newMasjid.id);
     notifyListeners();
     _persistCacheAsync(newMasjid.id);
@@ -5299,6 +5363,10 @@ class JamaatTimesService extends ChangeNotifier {
         if (devNote != null && devNote.isNotEmpty) {
           jsonMap['dev_note'] = devNote;
         }
+        final mapUrl = _masjidLocations.containsKey(masjid.id) ? _masjidLocations[masjid.id] : masjid.mapUrl;
+        if (mapUrl != null && mapUrl.isNotEmpty) {
+          jsonMap['map_url'] = mapUrl;
+        }
         if (masjid.localizedNames.isNotEmpty) {
           jsonMap['names'] = masjid.localizedNames;
         }
@@ -5321,6 +5389,10 @@ class JamaatTimesService extends ChangeNotifier {
         final devNote = _masjidDevNotes[masjidId];
         if (devNote != null && devNote.isNotEmpty) {
           jsonMap['dev_note'] = devNote;
+        }
+        final mapUrl = _masjidLocations[masjidId];
+        if (mapUrl != null && mapUrl.isNotEmpty) {
+          jsonMap['map_url'] = mapUrl;
         }
       }
 
@@ -5400,6 +5472,10 @@ class JamaatTimesService extends ChangeNotifier {
       if (currentDevNote != null && currentDevNote.isNotEmpty) {
         jsonMap['dev_note'] = currentDevNote;
       }
+      final currentMapUrl = _masjidLocations.containsKey(masjidId) ? _masjidLocations[masjidId] : masjid?.mapUrl;
+      if (currentMapUrl != null && currentMapUrl.isNotEmpty) {
+        jsonMap['map_url'] = currentMapUrl;
+      }
 
       final gistFuture = DeveloperGistService.instance.saveMasjidToGist(jsonMap);
       final fsFuture = _syncTimingToFirestore(masjidId, activeTiming);
@@ -5477,6 +5553,10 @@ class JamaatTimesService extends ChangeNotifier {
       final currentDevNote = _masjidDevNotes[masjidId] ?? masjid?.devNote;
       if (currentDevNote != null && currentDevNote.isNotEmpty) {
         jsonMap['dev_note'] = currentDevNote;
+      }
+      final currentMapUrl = _masjidLocations.containsKey(masjidId) ? _masjidLocations[masjidId] : masjid?.mapUrl;
+      if (currentMapUrl != null && currentMapUrl.isNotEmpty) {
+        jsonMap['map_url'] = currentMapUrl;
       }
 
       final gistFuture = DeveloperGistService.instance.saveMasjidToGist(jsonMap);
@@ -5559,6 +5639,10 @@ class JamaatTimesService extends ChangeNotifier {
       } else {
         jsonMap['dev_note'] = '';
       }
+      final currentMapUrl = _masjidLocations.containsKey(masjidId) ? _masjidLocations[masjidId] : masjid?.mapUrl;
+      if (currentMapUrl != null && currentMapUrl.isNotEmpty) {
+        jsonMap['map_url'] = currentMapUrl;
+      }
 
       final gistFuture = DeveloperGistService.instance.saveMasjidToGist(jsonMap);
       final fsFuture = _syncTimingToFirestore(masjidId, activeTiming);
@@ -5573,6 +5657,78 @@ class JamaatTimesService extends ChangeNotifier {
       }
     } catch (e) {
       return (success: false, message: 'Failed to sync note to Gist: $e');
+    }
+  }
+
+  /// Updates a masjid's Google Maps location URL in memory, local persistent cache,
+  /// and syncs immediately to GitHub Gist & Firestore (jamaat_times.json).
+  Future<({bool success, String message})> updateMasjidLocation({
+    required String masjidId,
+    required String newMapUrl,
+  }) async {
+    final cleanUrl = normalizeMapUrl(newMapUrl);
+    _masjidLocations[masjidId] = cleanUrl;
+    final dynIdx = _dynamicMasjids.indexWhere((m) => m.id == masjidId);
+    if (dynIdx >= 0) {
+      _dynamicMasjids[dynIdx] = _dynamicMasjids[dynIdx].copyWith(mapUrl: cleanUrl);
+    }
+    _locallyUpdatedMasjidIds.add(masjidId);
+    notifyListeners();
+    _persistCacheAsync(masjidId);
+
+    final token = await DeveloperGistService.instance.getGistToken();
+    if (token == null || token.isEmpty) {
+      return (success: true, message: 'Location updated locally! (GitHub token not set for Gist sync).');
+    }
+
+    try {
+      final masjid = findMasjidById(masjidId);
+      final activeTiming = _remoteCache[masjidId] ?? masjid?.defaultTimings ?? const JamaatTiming(fajr: '', zuhar: '', asar: '', maghrib: 'Sunset', isha: '', jummah: '');
+      final jsonMap = activeTiming.toJson();
+      jsonMap['id'] = masjidId;
+      if (masjid != null) {
+        jsonMap['name'] = masjid.nameKey;
+        jsonMap['address'] = masjid.addressKey;
+        jsonMap['city'] = masjid.city;
+        if (masjid.localizedNames.isNotEmpty) jsonMap['names'] = masjid.localizedNames;
+        if (masjid.localizedAddresses.isNotEmpty) jsonMap['addresses'] = masjid.localizedAddresses;
+      } else {
+        jsonMap['name'] = masjidId;
+        jsonMap['address'] = '';
+        jsonMap['city'] = JamaatMasjidInfo.resolveCity(id: masjidId, address: '');
+      }
+      final currentPin = _masjidPins[masjidId] ?? masjid?.pin;
+      if (currentPin != null && currentPin.isNotEmpty) {
+        jsonMap['pin'] = currentPin;
+      }
+      final currentContacts = _masjidContacts[masjidId] ?? masjid?.contacts;
+      if (currentContacts != null && currentContacts.isNotEmpty) {
+        jsonMap['contacts'] = currentContacts.map((c) => c.toJson()).toList();
+        jsonMap['phone'] = currentContacts.first.phone;
+      }
+      final currentDevNote = _masjidDevNotes[masjidId] ?? masjid?.devNote;
+      if (currentDevNote != null && currentDevNote.isNotEmpty) {
+        jsonMap['dev_note'] = currentDevNote;
+      }
+      final currentMapUrl = _masjidLocations.containsKey(masjidId) ? _masjidLocations[masjidId] : masjid?.mapUrl;
+      if (currentMapUrl != null && currentMapUrl.isNotEmpty) {
+        jsonMap['map_url'] = currentMapUrl;
+      }
+      jsonMap['map_url'] = cleanUrl;
+
+      final gistFuture = DeveloperGistService.instance.saveMasjidToGist(jsonMap);
+      final fsFuture = _syncTimingToFirestore(masjidId, activeTiming);
+      final res = await gistFuture;
+      final fsOk = await fsFuture;
+      if (res.success && fsOk) {
+        return (success: true, message: 'Location updated and synced to GitHub Gist & Firestore!');
+      } else if (res.success) {
+        return (success: true, message: 'Location synced to Gist, but Firestore sync failed.');
+      } else {
+        return (success: true, message: 'Location updated locally. Gist notice: ${res.message}');
+      }
+    } catch (e) {
+      return (success: false, message: 'Failed to sync location to Gist: $e');
     }
   }
 
@@ -5652,6 +5808,10 @@ class JamaatTimesService extends ChangeNotifier {
     final devNote = _masjidDevNotes[masjidId] ?? masjidInfo?.devNote;
     if (devNote != null && devNote.isNotEmpty) {
       timingMap['dev_note'] = devNote;
+    }
+    final mapUrl = _masjidLocations.containsKey(masjidId) ? _masjidLocations[masjidId] : masjidInfo?.mapUrl;
+    if (mapUrl != null) {
+      timingMap['map_url'] = mapUrl;
     }
 
     final bundleBody = json.encode({
@@ -5942,6 +6102,10 @@ class JamaatTimesService extends ChangeNotifier {
           if (devNote != null && devNote.isNotEmpty) {
             jsonMap['dev_note'] = devNote;
           }
+          final mapUrl = _masjidLocations.containsKey(m.id) ? _masjidLocations[m.id] : m.mapUrl;
+          if (mapUrl != null && mapUrl.isNotEmpty) {
+            jsonMap['map_url'] = mapUrl;
+          }
           if (m.localizedNames.isNotEmpty) jsonMap['names'] = m.localizedNames;
           if (m.localizedAddresses.isNotEmpty) jsonMap['addresses'] = m.localizedAddresses;
           return jsonMap;
@@ -5974,6 +6138,10 @@ class JamaatTimesService extends ChangeNotifier {
             final devNote = _masjidDevNotes[m.id] ?? m.devNote;
             if (devNote != null && devNote.isNotEmpty) {
               jsonMap['dev_note'] = devNote;
+            }
+            final kMapUrl = _masjidLocations.containsKey(m.id) ? _masjidLocations[m.id] : m.mapUrl;
+            if (kMapUrl != null && kMapUrl.isNotEmpty) {
+              jsonMap['map_url'] = kMapUrl;
             }
             if (m.localizedNames.isNotEmpty) jsonMap['names'] = m.localizedNames;
             if (m.localizedAddresses.isNotEmpty) jsonMap['addresses'] = m.localizedAddresses;
@@ -6084,6 +6252,7 @@ class JamaatTimesService extends ChangeNotifier {
                           phone: _masjidPhones[masjidId] ?? _dynamicMasjids[dynIdx].phone,
                           devNote: _masjidDevNotes[masjidId] ?? _dynamicMasjids[dynIdx].devNote,
                           contacts: _masjidContacts[masjidId] ?? _dynamicMasjids[dynIdx].contacts,
+                          mapUrl: _masjidLocations.containsKey(masjidId) ? _masjidLocations[masjidId] : _dynamicMasjids[dynIdx].mapUrl,
                         );
                       }
                     } else if (!sukkurMasjids.any((m) => m.id == masjidId) && !karachiMasjids.any((m) => m.id == masjidId)) {
@@ -6100,6 +6269,7 @@ class JamaatTimesService extends ChangeNotifier {
                         phone: _masjidPhones[masjidId],
                         devNote: _masjidDevNotes[masjidId],
                         contacts: _masjidContacts[masjidId] ?? parsedContacts,
+                        mapUrl: _masjidLocations[masjidId],
                       ));
                     }
                   }
@@ -6171,6 +6341,12 @@ class JamaatTimesService extends ChangeNotifier {
                   final dn = fields['dev_note'];
                   if (dn is Map && dn['stringValue'] != null && dn['stringValue'].toString().trim().isNotEmpty) {
                     _masjidDevNotes[masjidId] = dn['stringValue'].toString().trim();
+                  }
+                }
+                if (fields.containsKey('map_url')) {
+                  final mu = fields['map_url'];
+                  if (mu is Map && mu['stringValue'] != null) {
+                    _masjidLocations[masjidId] = mu['stringValue'].toString().trim();
                   }
                 }
                 if (fields.containsKey('contacts')) {

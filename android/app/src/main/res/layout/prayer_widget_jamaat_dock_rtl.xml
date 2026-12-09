@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root_jamaat_dock"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center_vertical"
+    android:background="@drawable/widget_background"
+    android:padding="11dp">
+
+    <!-- RTL Header: Countdown Pill + Cycle Btn (Left) | Masjid + Next Jama'at + Dates (Right) -->
+    <LinearLayout
+        android:id="@+id/jamaat_header_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/jamaat_countdown_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_pill_emerald"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:layout_marginEnd="5dp"
+            android:text="−01:32"
+            android:textColor="#10B981"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:includeFontPadding="false" />
+
+        <TextView
+            android:id="@+id/jamaat_dock_cycle_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/widget_pill_emerald"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="1dp"
+            android:paddingBottom="1dp"
+            android:text="‹"
+            android:textColor="#10B981"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            android:includeFontPadding="false" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="right">
+
+            <TextView
+                android:id="@+id/jamaat_masjid_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="right"
+                android:textAlignment="gravity"
+                android:text="🕌 مسجد باب الاسلام ▾"
+                android:textColor="#10B981"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false" />
+
+            <TextView
+                android:id="@+id/jamaat_next_line"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="right"
+                android:textAlignment="gravity"
+                android:text="فجر جماعت — 6:35 AM"
+                android:textColor="#1A1A2E"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:layout_marginTop="2dp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false" />
+
+            <TextView
+                android:id="@+id/jamaat_dock_dates"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:text="۶ دسمبر ۲۰۲۶ — ۲۵ جمادی الثانی ۱۴۴۸"
+                android:textColor="#666680"
+                android:textSize="10sp"
+                android:layout_marginTop="2dp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Bottom Row (RTL Right-to-Left: Munajat, Tasbeeh, Quran, Qibla) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="8dp">
+
+        <LinearLayout android:id="@+id/dock_btn_munajat" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="3dp" android:layout_marginEnd="5dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🤲" android:textSize="14sp" android:includeFontPadding="false" />
+            <TextView android:id="@+id/dock_lbl_munajat" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="مناجات" android:textSize="9.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:maxLines="1" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/dock_btn_tasbeeh" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="3dp" android:layout_marginEnd="5dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="📿" android:textSize="14sp" android:includeFontPadding="false" />
+            <TextView android:id="@+id/dock_lbl_tasbeeh" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="تسبیح" android:textSize="9.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:maxLines="1" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/dock_btn_quran" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="3dp" android:layout_marginEnd="5dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="📖" android:textSize="14sp" android:includeFontPadding="false" />
+            <TextView android:id="@+id/dock_lbl_quran" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="قرآن" android:textSize="9.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:maxLines="1" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/dock_btn_qibla" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="3dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🧭" android:textSize="14sp" android:includeFontPadding="false" />
+            <TextView android:id="@+id/dock_lbl_qibla" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="قبلہ" android:textSize="9.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:maxLines="1" android:includeFontPadding="false" />
+        </LinearLayout>
+    </LinearLayout>
+
+</LinearLayout>
+

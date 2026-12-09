@@ -1,10 +1,21 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:adhan/adhan.dart';
 import '../models/namaz_timing.dart';
 import '../utils/world_location.dart';
+
+Map<int, MonthData> _parseMonthsIsolate(String raw) {
+  final json = jsonDecode(raw) as Map<String, dynamic>;
+  final monthsJson = json['months'] as Map<String, dynamic>;
+  final out = <int, MonthData>{};
+  for (final entry in monthsJson.entries) {
+    final num = int.parse(entry.key);
+    out[num] = MonthData.fromJson(num, entry.value as Map<String, dynamic>);
+  }
+  return out;
+}
 
 class TimingsData {
   static TimingsData? _instance;
@@ -27,12 +38,8 @@ class TimingsData {
     if (_loaded) return;
     _prefs = await SharedPreferences.getInstance();
     final raw = await rootBundle.loadString('assets/data/timings.json');
-    final json = jsonDecode(raw) as Map<String, dynamic>;
-    final monthsJson = json['months'] as Map<String, dynamic>;
-    for (final entry in monthsJson.entries) {
-      final num = int.parse(entry.key);
-      _months[num] = MonthData.fromJson(num, entry.value as Map<String, dynamic>);
-    }
+    final parsed = await compute(_parseMonthsIsolate, raw);
+    _months.addAll(parsed);
     _loaded = true;
   }
 
@@ -329,7 +336,8 @@ class TimingsData {
     // Calculated days are 24-hour instead, so say so: the Android widget reads
     // this file directly and would otherwise apply the Jantri's convention and
     // land 12 hours out on an after-midnight Isha.
-    final fullJson = { 'is_24h': true, 'months': monthsMap };
+    final fullJson = { 'is_24h': true, 'year': y, 'months': monthsMap };
     await _prefs!.setString('world_timings_cache', jsonEncode(fullJson));
+    await _prefs!.setInt('world_timings_cache_year', y);
   }
 }

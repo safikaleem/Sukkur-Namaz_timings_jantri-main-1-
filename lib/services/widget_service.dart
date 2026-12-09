@@ -6,6 +6,7 @@ import '../data/timings_data.dart';
 import '../providers/settings_provider.dart' show KarachiLocation, SukkurLocation;
 import '../utils/prayer_state.dart';
 import '../l10n/world_translations.dart';
+import '../l10n/world_translations_extra.dart';
 import 'developer_log_service.dart';
 import 'jamaat_times_service.dart';
 
@@ -26,6 +27,31 @@ class WidgetService {
     'pk.sukkur.salah.PrayerWidgetJamaatAllProvider',
     'pk.sukkur.salah.PrayerWidgetJamaatDockProvider',
   ];
+
+  static String localizedMasjidName(JamaatMasjidInfo masjid, String language) {
+    final lang = language.toLowerCase();
+    final dynamicName = masjid.getNameFor(lang);
+    if (dynamicName.isNotEmpty && dynamicName != masjid.nameKey) {
+      return dynamicName;
+    }
+    final extraMap = additionalTranslations[lang];
+    if (extraMap != null && (extraMap[masjid.nameKey]?.isNotEmpty ?? false)) {
+      return extraMap[masjid.nameKey]!;
+    }
+    final worldMap = worldTranslations[lang];
+    if (worldMap != null && (worldMap[masjid.nameKey]?.isNotEmpty ?? false)) {
+      return worldMap[masjid.nameKey]!;
+    }
+    if (lang == 'sindhi' || lang == 'arabic' || lang == 'persian') {
+      final urExtra = additionalTranslations['urdu']?[masjid.nameKey];
+      if (urExtra != null && urExtra.isNotEmpty) return urExtra;
+      final urWorld = worldTranslations['urdu']?[masjid.nameKey];
+      if (urWorld != null && urWorld.isNotEmpty) return urWorld;
+      final urDyn = masjid.getNameFor('urdu');
+      if (urDyn.isNotEmpty && urDyn != masjid.nameKey) return urDyn;
+    }
+    return dynamicName.isNotEmpty ? dynamicName : masjid.nameKey;
+  }
 
   static String? resolveActiveJamaatCity(SharedPreferences prefs) {
     final locMode = prefs.getString('location_mode');
@@ -187,7 +213,7 @@ class WidgetService {
               }
             }
             final timing = jamaatService.getTimingFor(selectedMasjid);
-            final masjidName = selectedMasjid.getNameFor(language);
+            final masjidName = localizedMasjidName(selectedMasjid, language);
             final widgetMaghrib = jamaatService.isDynamicSunsetMaghrib(selectedMasjid)
                 ? 'Sunset'
                 : timing.maghrib;
@@ -205,7 +231,7 @@ class WidgetService {
               final mag = jamaatService.isDynamicSunsetMaghrib(m) ? 'Sunset' : t.maghrib;
               return {
                 'id': m.id,
-                'name': m.getNameFor(language),
+                'name': localizedMasjidName(m, language),
                 'fajr': t.fajr,
                 'zuhar': t.zuhar,
                 'asar': t.asar,

@@ -3,16 +3,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../utils/url_helper.dart';
 import '../l10n/world_translations.dart';
 import '../l10n/world_translations_extra.dart';
 import '../providers/settings_provider.dart';
 import '../services/jamaat_times_service.dart';
+import '../services/masjid_photo_service.dart';
 import '../services/notification_service.dart';
 import '../services/imam_notice_service.dart';
 import '../services/app_activity_service.dart';
 import '../services/widget_service.dart';
 import '../utils/app_theme.dart';
+import '../widgets/masjid_photo_manager_box.dart';
 import '../widgets/timings_share_card.dart';
 import 'developer_add_masjid_screen.dart';
 import 'developer_dashboard_screen.dart';
@@ -65,9 +68,11 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     JamaatTimesService.instance.addListener(_onServiceUpdated);
+    MasjidPhotoService.instance.addListener(_onServiceUpdated);
     _mainScrollController.addListener(_onMainScroll);
     _loadPinnedMasajid();
     _loadRemoteTimings();
+    MasjidPhotoService.instance.fetchAllRemote();
     if (widget.isActive) {
       _startLiveSyncTimer();
     }
@@ -88,6 +93,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
     super.didUpdateWidget(oldWidget);
     if (widget.isActive && !oldWidget.isActive) {
       _loadRemoteTimings(force: true);
+      MasjidPhotoService.instance.fetchAllRemote();
       _startLiveSyncTimer();
       if (_mainScrollController.hasClients) {
         final shouldShow = _mainScrollController.offset > 340;
@@ -360,6 +366,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
     _searchDebounce?.cancel();
     _stopLiveSyncTimer();
     JamaatTimesService.instance.removeListener(_onServiceUpdated);
+    MasjidPhotoService.instance.removeListener(_onServiceUpdated);
     _mainScrollController.removeListener(_onMainScroll);
     _searchController.dispose();
     _mainScrollController.dispose();
@@ -436,6 +443,31 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
       masjid.getNameFor('sindhi'),
       masjid.getNameFor('arabic'),
     );
+  }
+
+  String _mapButtonLabel(String lang, {bool full = false}) {
+    switch (lang.toLowerCase()) {
+      case 'urdu':
+        return full ? 'میپس میں کھولیں' : 'لوکیشن';
+      case 'sindhi':
+        return full ? 'ميپس ۾ کوليو' : 'لوڪيشن';
+      case 'arabic':
+        return full ? 'فتح في الخرائط' : 'الموقع';
+      case 'persian':
+        return full ? 'باز کردن در نقشه' : 'مکان';
+      case 'turkish':
+        return full ? 'Haritada Aç' : 'Harita';
+      case 'french':
+        return full ? 'Ouvrir dans Maps' : 'Carte';
+      case 'hindi':
+        return full ? 'मैप्स में खोलें' : 'लोकेशन';
+      case 'bengali':
+        return full ? 'ম্যাপে খুলুন' : 'ম্যাপ';
+      case 'indonesian':
+        return full ? 'Buka di Maps' : 'Peta';
+      default:
+        return full ? 'Open in Maps' : 'Map';
+    }
   }
 
   String _getMasjidAddress(SettingsProvider settings, JamaatMasjidInfo masjid, [String? overrideLang]) {
@@ -910,19 +942,23 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
     // Trigger live background Firestore check whenever a user opens a Masjid card
     JamaatTimesService.instance.fetchFirestoreTimings(force: true);
 
+    bool isRefreshing = false;
+    bool isPopping = false;
+    String? actionFeedbackMsg;
+    IconData? actionFeedbackIcon;
+    Color actionFeedbackColor = Colors.white;
+    int actionFeedbackToken = 0;
+    final modalScrollController = ScrollController();
+    double dragStartX = 0.0;
+    double dragStartY = 0.0;
+    bool canDismissFromTop = false;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       enableDrag: false,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
-        bool isRefreshing = false;
-        bool isPopping = false;
-        final modalScrollController = ScrollController();
-        double dragStartX = 0.0;
-        double dragStartY = 0.0;
-        bool canDismissFromTop = false;
-
         void safePop() {
           if (!isPopping && ctx.mounted) {
             isPopping = true;
@@ -931,10 +967,29 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
         }
 
         return ListenableBuilder(
-          listenable: JamaatTimesService.instance,
+          listenable: Listenable.merge([JamaatTimesService.instance, settings]),
           builder: (listenCtx, _) => StatefulBuilder(
           builder: (modalCtx, setModalState) {
             final timing = JamaatTimesService.instance.getTimingFor(masjid);
+            void showInCardFeedback(
+              String msg,
+              IconData icon, {
+              Color color = Colors.white,
+            }) {
+              final token = ++actionFeedbackToken;
+              setModalState(() {
+                actionFeedbackMsg = msg;
+                actionFeedbackIcon = icon;
+                actionFeedbackColor = color;
+              });
+              Future.delayed(const Duration(seconds: 3), () {
+                if (modalCtx.mounted && actionFeedbackToken == token) {
+                  setModalState(() {
+                    actionFeedbackMsg = null;
+                  });
+                }
+              });
+            }
             return Listener(
               behavior: HitTestBehavior.translucent,
               onPointerDown: (event) {
@@ -1047,454 +1102,403 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                             mainAxisSize: MainAxisSize.min,
                             children: [
                                 // ── Header Card ──────────────────────────────────────
-                                Container(
-                                  margin: const EdgeInsets.symmetric(horizontal: 16),
-                                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: _getJamaatHeroGradient(settings, isDark),
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: (isDark ? Colors.black : _getJamaatAccent(settings))
-                          .withValues(alpha: 0.25),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.15),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.access_time_filled_rounded,
-                            size: 28,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _getMasjidName(settings, masjid),
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                  fontFamily:
-                                      AppTheme.getFontForLanguage(context, lang),
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                _getMasjidAddress(settings, masjid),
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: Colors.white70,
-                                  fontWeight: FontWeight.w400,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Divider(
-                      height: 1,
-                      thickness: 0.7,
-                      color: Colors.white.withValues(alpha: 0.16),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        // 1. Pin to Top
-                        Expanded(
-                          child: Tooltip(
-                            message: _pinnedMasjidIds.contains(masjid.id)
-                                ? _t(settings, 'Unpin', 'ان پن کریں', 'ان پن ڪريو', 'إلغاء التثبيت')
-                                : _t(settings, 'Pin to top (max 3)', 'سب سے اوپر پن کریں (زیادہ سے زیادہ ۳)', 'سڀ کان مٿي پن ڪريو (وڌ ۾ وڌ ۳)', 'تثبيت في الأعلى (بحد أقصى 3)'),
-                            child: Material(
-                              color: _pinnedMasjidIds.contains(masjid.id)
-                                  ? const Color(0xFFFFD54F).withValues(alpha: 0.22)
-                                  : Colors.white.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(18),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(18),
-                                onTap: () {
-                                  _togglePinMasjid(masjid, settings);
-                                  setModalState(() {});
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 7),
-                                  child: Center(
-                                    child: Icon(
-                                      _pinnedMasjidIds.contains(masjid.id)
-                                          ? Icons.push_pin_rounded
-                                          : Icons.push_pin_outlined,
-                                      color: _pinnedMasjidIds.contains(masjid.id)
-                                          ? const Color(0xFFFFD54F)
-                                          : Colors.white,
-                                      size: 21,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        // 2. Refresh Timings
-                        Expanded(
-                          child: Tooltip(
-                            message: _getRefreshTimingsTooltip(settings),
-                            child: Material(
-                              color: Colors.white.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(18),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(18),
-                                onTap: isRefreshing
-                                    ? null
-                                    : () async {
-                                        setModalState(() => isRefreshing = true);
-                                        final success = await JamaatTimesService.instance.fetchRemoteGistTimings(force: true);
-                                        if (context.mounted) {
-                                          setState(() {});
-                                        }
-                                        if (modalCtx.mounted) {
-                                          setModalState(() => isRefreshing = false);
-                                          ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(
-                                              behavior: SnackBarBehavior.floating,
-                                              backgroundColor: success
-                                                  ? const Color(0xFF1B4332)
-                                                  : const Color(0xFFB00020),
-                                              content: Text(
-                                                success
-                                                    ? _getJamaatTimesUpdatedMessage(settings)
-                                                    : _getJamaatTimesFailedMessage(settings),
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontFamily: AppTheme.getFontForLanguage(
-                                                    context,
-                                                    settings.language,
-                                                  ),
+                                Builder(
+                                  builder: (_) {
+                                    final photoBytes = MasjidPhotoService.instance.getPhotoBytes(masjid.id);
+                                    final hasPhoto = photoBytes != null;
+                                    final mapUrl = JamaatTimesService.instance.getMasjidMapUrl(masjid.id);
+                                    final hasMap = mapUrl != null && mapUrl.isNotEmpty;
+                                    final heroColors = _getJamaatHeroGradient(settings, isDark);
+                                    final isPinned = _pinnedMasjidIds.contains(masjid.id);
+                                    final isFav = settings.favoriteMasjidId == masjid.id;
+                                    final labelFont = AppTheme.getFontForLanguage(context, lang);
+
+                                    Widget buildActionBtn({
+                                      required String tooltip,
+                                      required IconData icon,
+                                      required String label,
+                                      required VoidCallback? onTap,
+                                      Color? activeBg,
+                                      Color iconColor = Colors.white,
+                                      bool loading = false,
+                                    }) {
+                                      return Expanded(
+                                        child: Tooltip(
+                                          message: tooltip,
+                                          child: Material(
+                                            color: activeBg ?? Colors.white.withValues(alpha: 0.13),
+                                            borderRadius: BorderRadius.circular(14),
+                                            child: InkWell(
+                                              borderRadius: BorderRadius.circular(14),
+                                              onTap: onTap,
+                                              child: Padding(
+                                                padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
+                                                child: Column(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    loading
+                                                        ? const SizedBox(
+                                                            width: 18,
+                                                            height: 18,
+                                                            child: CircularProgressIndicator(
+                                                              strokeWidth: 2,
+                                                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                                            ),
+                                                          )
+                                                        : Icon(icon, color: iconColor, size: 19),
+                                                    const SizedBox(height: 3),
+                                                    Text(
+                                                      label,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 10,
+                                                        fontWeight: FontWeight.w600,
+                                                        color: iconColor.withValues(alpha: 0.95),
+                                                        fontFamily: labelFont,
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
-                                              duration: const Duration(seconds: 2),
                                             ),
-                                          );
-                                        }
-                                      },
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 7),
-                                  child: Center(
-                                    child: isRefreshing
-                                        ? const SizedBox(
-                                            width: 19,
-                                            height: 19,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                                            ),
-                                          )
-                                        : const Icon(
-                                            Icons.refresh_rounded,
-                                            color: Colors.white,
-                                            size: 22,
                                           ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        // 3. Favorite Masjid for Alarms
-                        Expanded(
-                          child: Tooltip(
-                            message: _t(
-                              settings,
-                              'Set as Favorite Masjid for Jama\'at Alarms',
-                              'باجماعت الارم کے لیے پسندیدہ مسجد مقرر کریں',
-                              'باجماعت الارم لاءِ پسنديده مسجد مقرر ڪريو',
-                              'تعيين كمسجد مفضل لمنبهات صلاة الجماعة',
-                            ),
-                            child: Material(
-                              color: settings.favoriteMasjidId == masjid.id
-                                  ? const Color(0xFFE5C158).withValues(alpha: 0.22)
-                                  : Colors.white.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(18),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(18),
-                                onTap: () {
-                                  final isRemoving = settings.favoriteMasjidId == masjid.id;
-                                  settings.setFavoriteMasjidId(masjid.id);
-                                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        isRemoving
-                                            ? _t(
-                                                settings,
-                                                'Removed from Favorite Masjids',
-                                                'پسندیدہ مساجد سے ہٹا دیا گیا',
-                                                'پسنديده مساجد مان هٽايو ويو',
-                                                'تمت الإزالة من المساجد المفضلة',
-                                              )
-                                            : _t(
-                                                settings,
-                                                'Saved as Favorite Masjid for Jama\'at Alarms',
-                                                'باجماعت نماز الارم کے لیے پسندیدہ مسجد منتخب ہو گئی',
-                                                'باجماعت نماز الارم لاءِ پسنديده مسجد محفوظ ٿي وئي',
-                                                'تم الحفظ كمسجد مفضل لمنبهات صلاة الجماعة',
-                                              ),
+                                        ),
+                                      );
+                                    }
+
+                                    return Container(
+                                      margin: const EdgeInsets.symmetric(horizontal: 16),
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          colors: heroColors,
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        ),
+                                        borderRadius: BorderRadius.circular(20),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: (isDark ? Colors.black : _getJamaatAccent(settings))
+                                                .withValues(alpha: 0.25),
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 4),
+                                          ),
+                                        ],
                                       ),
-                                      duration: const Duration(seconds: 2),
-                                    ),
-                                  );
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 7),
-                                  child: Center(
-                                    child: Icon(
-                                      settings.favoriteMasjidId == masjid.id
-                                          ? Icons.star_rounded
-                                          : Icons.star_outline_rounded,
-                                      color: settings.favoriteMasjidId == masjid.id
-                                          ? const Color(0xFFE5C158)
-                                          : Colors.white,
-                                      size: 22,
-                                    ),
-                                  ),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(20),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (hasPhoto)
+                                              GestureDetector(
+                                                onTap: () => MasjidPhotoService.showFullPhotoDialog(
+                                                  context,
+                                                  photoBytes,
+                                                  _getMasjidName(settings, masjid),
+                                                ),
+                                                child: Stack(
+                                                  children: [
+                                                    Image.memory(
+                                                      photoBytes,
+                                                      height: 152,
+                                                      width: double.infinity,
+                                                      fit: BoxFit.cover,
+                                                      cacheWidth: 720,
+                                                      gaplessPlayback: true,
+                                                    ),
+                                                    Positioned(
+                                                      top: 10,
+                                                      right: 10,
+                                                      child: Container(
+                                                        padding: const EdgeInsets.all(6),
+                                                        decoration: BoxDecoration(
+                                                          color: Colors.black.withValues(alpha: 0.52),
+                                                          shape: BoxShape.circle,
+                                                        ),
+                                                        child: const Icon(
+                                                          Icons.open_in_full_rounded,
+                                                          size: 15,
+                                                          color: Colors.white,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            Padding(
+                                              padding: EdgeInsets.fromLTRB(
+                                                14,
+                                                hasPhoto ? 10 : 14,
+                                                14,
+                                                12,
+                                              ),
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  if (hasPhoto) ...[
+                                                    Text(
+                                                      _getMasjidName(settings, masjid),
+                                                      textAlign: TextAlign.center,
+                                                      style: TextStyle(
+                                                        fontSize: 18,
+                                                        fontWeight: FontWeight.bold,
+                                                        color: Colors.white,
+                                                        fontFamily: labelFont,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      _getMasjidAddress(settings, masjid),
+                                                      textAlign: TextAlign.center,
+                                                      style: TextStyle(
+                                                        fontSize: 12.5,
+                                                        color: Colors.white70,
+                                                        fontWeight: FontWeight.w400,
+                                                        fontFamily: labelFont,
+                                                      ),
+                                                    ),
+                                                  ] else
+                                                    Row(
+                                                      children: [
+                                                        Container(
+                                                          padding: const EdgeInsets.all(10),
+                                                          decoration: BoxDecoration(
+                                                            color: Colors.white.withValues(alpha: 0.15),
+                                                            shape: BoxShape.circle,
+                                                          ),
+                                                          child: const Icon(
+                                                            Icons.access_time_filled_rounded,
+                                                            size: 26,
+                                                            color: Colors.white,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(width: 12),
+                                                        Expanded(
+                                                          child: Column(
+                                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                                            children: [
+                                                              Text(
+                                                                _getMasjidName(settings, masjid),
+                                                                style: TextStyle(
+                                                                  fontSize: 17.5,
+                                                                  fontWeight: FontWeight.bold,
+                                                                  color: Colors.white,
+                                                                  fontFamily: labelFont,
+                                                                ),
+                                                              ),
+                                                              const SizedBox(height: 2),
+                                                              Text(
+                                                                _getMasjidAddress(settings, masjid),
+                                                                style: TextStyle(
+                                                                  fontSize: 12.5,
+                                                                  color: Colors.white70,
+                                                                  fontWeight: FontWeight.w400,
+                                                                  fontFamily: labelFont,
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  const SizedBox(height: 10),
+                                                  Divider(
+                                                    height: 1,
+                                                    thickness: 0.7,
+                                                    color: Colors.white.withValues(alpha: 0.16),
+                                                  ),
+                                                  const SizedBox(height: 9),
+                                                  Row(
+                                                    children: [
+                                                      // 1. Pin to Top
+                                                      buildActionBtn(
+                                                        tooltip: isPinned
+                                                            ? _t(settings, 'Unpin', 'ان پن کریں', 'ان پن ڪريو', 'إلغاء التثبيت')
+                                                            : _t(settings, 'Pin to top (max 3)', 'سب سے اوپر پن کریں (زیادہ سے زیادہ ۳)', 'سڀ کان مٿي پن ڪريو (وڌ ۾ وڌ ۳)', 'تثبيت في الأعلى (بحد أقصى 3)'),
+                                                        icon: isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                                                        label: _detailActionLabel(lang, isPinned ? 'pinned' : 'pin'),
+                                                        activeBg: isPinned ? const Color(0xFFFFD54F).withValues(alpha: 0.22) : null,
+                                                        iconColor: isPinned ? const Color(0xFFFFD54F) : Colors.white,
+                                                        onTap: () {
+                                                          final wasPinned = _pinnedMasjidIds.contains(masjid.id);
+                                                          final wasFull = !wasPinned && _pinnedMasjidIds.length >= 3;
+                                                          _togglePinMasjid(masjid, settings);
+                                                          if (wasFull) {
+                                                            showInCardFeedback(
+                                                              _detailActionFeedback(lang, 'pin_max'),
+                                                              Icons.info_outline_rounded,
+                                                              color: const Color(0xFFFFD54F),
+                                                            );
+                                                          } else if (wasPinned) {
+                                                            showInCardFeedback(
+                                                              _detailActionFeedback(lang, 'unpinned'),
+                                                              Icons.push_pin_outlined,
+                                                            );
+                                                          } else {
+                                                            showInCardFeedback(
+                                                              _detailActionFeedback(lang, 'pinned'),
+                                                              Icons.push_pin_rounded,
+                                                              color: const Color(0xFFFFD54F),
+                                                            );
+                                                          }
+                                                        },
+                                                      ),
+                                                      const SizedBox(width: 7),
+                                                      // 2. Refresh Timings
+                                                      buildActionBtn(
+                                                        tooltip: _getRefreshTimingsTooltip(settings),
+                                                        icon: Icons.refresh_rounded,
+                                                        label: _detailActionLabel(lang, 'sync'),
+                                                        loading: isRefreshing,
+                                                        onTap: isRefreshing
+                                                            ? null
+                                                            : () async {
+                                                                setModalState(() => isRefreshing = true);
+                                                                final success = await JamaatTimesService.instance.fetchRemoteGistTimings(force: true);
+                                                                if (context.mounted) {
+                                                                  setState(() {});
+                                                                }
+                                                                if (modalCtx.mounted) {
+                                                                  setModalState(() => isRefreshing = false);
+                                                                  showInCardFeedback(
+                                                                    _detailActionFeedback(lang, success ? 'sync_ok' : 'sync_fail'),
+                                                                    success ? Icons.check_circle_rounded : Icons.cloud_off_rounded,
+                                                                    color: success ? const Color(0xFF86EFAC) : const Color(0xFFFCA5A5),
+                                                                  );
+                                                                }
+                                                              },
+                                                      ),
+                                                      const SizedBox(width: 7),
+                                                      // 3. Favorite Masjid for Alarms
+                                                      buildActionBtn(
+                                                        tooltip: _t(
+                                                          settings,
+                                                          'Set as Favorite Masjid for Jama\'at Alarms',
+                                                          'باجماعت الارم کے لیے پسندیدہ مسجد مقرر کریں',
+                                                          'باجماعت الارم لاءِ پسنديده مسجد مقرر ڪريو',
+                                                          'تعيين كمسجد مفضل لمنبهات صلاة الجماعة',
+                                                        ),
+                                                        icon: isFav ? Icons.star_rounded : Icons.star_outline_rounded,
+                                                        label: _detailActionLabel(lang, 'fav'),
+                                                        activeBg: isFav ? const Color(0xFFE5C158).withValues(alpha: 0.22) : null,
+                                                        iconColor: isFav ? const Color(0xFFE5C158) : Colors.white,
+                                                        onTap: () {
+                                                          final isRemoving = settings.favoriteMasjidId == masjid.id;
+                                                          settings.setFavoriteMasjidId(masjid.id);
+                                                          showInCardFeedback(
+                                                            _detailActionFeedback(lang, isRemoving ? 'fav_removed' : 'fav_added'),
+                                                            isRemoving ? Icons.star_outline_rounded : Icons.star_rounded,
+                                                            color: isRemoving ? Colors.white : const Color(0xFFE5C158),
+                                                          );
+                                                        },
+                                                      ),
+                                                      const SizedBox(width: 7),
+                                                      // 4. Share Masjid Card
+                                                      buildActionBtn(
+                                                        tooltip: _t(
+                                                          settings,
+                                                          'Share Masjid Jama\'at Times Card',
+                                                          'مسجد باجماعت کارڈ شیئر کریں',
+                                                          'مسجد باجماعت ڪارڊ شيئر ڪريو',
+                                                          'مشاركة بطاقة صلاة الجماعة للمسجد',
+                                                        ),
+                                                        icon: Icons.share_rounded,
+                                                        label: _detailActionLabel(lang, 'share'),
+                                                        onTap: () {
+                                                          showInCardFeedback(
+                                                            _detailActionFeedback(lang, 'share'),
+                                                            Icons.share_rounded,
+                                                          );
+                                                          TimingsShareService.showMasjidShareModal(
+                                                            context: context,
+                                                            masjid: masjid,
+                                                            timing: timing,
+                                                            date: DateTime.now(),
+                                                            settings: settings,
+                                                          );
+                                                        },
+                                                      ),
+                                                      if (hasMap) ...[
+                                                        const SizedBox(width: 7),
+                                                        // 5. Open in Google Maps
+                                                        buildActionBtn(
+                                                          tooltip: _mapButtonLabel(lang, full: true),
+                                                          icon: Icons.location_on_rounded,
+                                                          label: _mapButtonLabel(lang),
+                                                          activeBg: const Color(0xFF38BDF8).withValues(alpha: 0.24),
+                                                          iconColor: const Color(0xFFE0F2FE),
+                                                          onTap: () async {
+                                                            showInCardFeedback(
+                                                              _detailActionFeedback(lang, 'map'),
+                                                              Icons.location_on_rounded,
+                                                              color: const Color(0xFF7DD3FC),
+                                                            );
+                                                            final uri = Uri.tryParse(JamaatTimesService.normalizeMapUrl(mapUrl));
+                                                            if (uri != null) {
+                                                              await launchUrl(uri, mode: LaunchMode.externalApplication);
+                                                            }
+                                                          },
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                  AnimatedSize(
+                                                    duration: const Duration(milliseconds: 220),
+                                                    curve: Curves.easeOut,
+                                                    child: AnimatedSwitcher(
+                                                      duration: const Duration(milliseconds: 220),
+                                                      child: actionFeedbackMsg == null
+                                                          ? const SizedBox.shrink()
+                                                          : Container(
+                                                              key: ValueKey(actionFeedbackToken),
+                                                              width: double.infinity,
+                                                              margin: const EdgeInsets.only(top: 9),
+                                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                                              decoration: BoxDecoration(
+                                                                color: Colors.black.withValues(alpha: 0.28),
+                                                                borderRadius: BorderRadius.circular(12),
+                                                                border: Border.all(
+                                                                  color: actionFeedbackColor.withValues(alpha: 0.35),
+                                                                ),
+                                                              ),
+                                                              child: Row(
+                                                                mainAxisAlignment: MainAxisAlignment.center,
+                                                                children: [
+                                                                  Icon(
+                                                                    actionFeedbackIcon ?? Icons.info_outline_rounded,
+                                                                    size: 15,
+                                                                    color: actionFeedbackColor,
+                                                                  ),
+                                                                  const SizedBox(width: 6),
+                                                                  Flexible(
+                                                                    child: Text(
+                                                                      actionFeedbackMsg!,
+                                                                      textAlign: TextAlign.center,
+                                                                      style: TextStyle(
+                                                                        fontSize: 11.5,
+                                                                        fontWeight: FontWeight.w600,
+                                                                        color: Colors.white,
+                                                                        fontFamily: labelFont,
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        // 4. Share Masjid Card
-                        Expanded(
-                          child: Tooltip(
-                            message: _t(
-                              settings,
-                              'Share Masjid Jama\'at Times Card',
-                              'مسجد باجماعت کارڈ شیئر کریں',
-                              'مسجد باجماعت ڪارڊ شيئر ڪريو',
-                              'مشاركة بطاقة صلاة الجماعة للمسجد',
-                            ),
-                            child: Material(
-                              color: Colors.white.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(18),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(18),
-                                onTap: () {
-                                  TimingsShareService.showMasjidShareModal(
-                                    context: context,
-                                    masjid: masjid,
-                                    timing: timing,
-                                    date: DateTime.now(),
-                                    settings: settings,
-                                  );
-                                },
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 7),
-                                  child: Center(
-                                    child: Icon(
-                                      Icons.share_rounded,
-                                      color: Colors.white,
-                                      size: 21,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
 
-              const SizedBox(height: 14),
-
-              // ── Report Timing Difference Bar ──────────────────────
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: () => _reportTimingUpdate(context, settings, masjid, timing),
-                    borderRadius: BorderRadius.circular(18),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF1E282A)
-                            : const Color(0xFFF0FDF4),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: isDark
-                              ? _getJamaatAccent(settings).withValues(alpha: 0.4)
-                              : _getJamaatAccent(settings).withValues(alpha: 0.25),
-                          width: 1.2,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(7),
-                            decoration: BoxDecoration(
-                              color: _getJamaatAccent(settings).withValues(alpha: isDark ? 0.4 : 0.12),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.camera_alt_outlined,
-                              size: 18,
-                              color: _getJamaatAccent(settings),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _t(
-                                    settings,
-                                    'Timing difference? Report to developer',
-                                    'اوقات میں فرق ہے؟ تصویر/اطلاع بھیجیں',
-                                    'وقتن ۾ فرق آهي؟ تصوير/اطلاع موڪليو',
-                                    'اختلاف في المواقيت؟ أبلغ المطور',
-                                  ),
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                    fontFamily: AppTheme.getFontForLanguage(context, lang),
-                                    color: _getJamaatLightAccent(settings, isDark),
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _t(
-                                    settings,
-                                    'Tap to WhatsApp clock photo or updated time',
-                                    'گھڑی کی تصویر یا نیا وقت واٹس ایپ کرنے کے لیے ٹیپ کریں',
-                                    'ڪلاڪ جي تصوير يا نئون وقت واٽس ايپ ڪرڻ لاءِ ٽيپ ڪريو',
-                                    'انقر لإرسال صورة الساعة أو الوقت عبر واتساب',
-                                  ),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontFamily: AppTheme.getFontForLanguage(context, lang),
-                                    color: isDark ? Colors.white60 : Colors.black54,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Icon(
-                            Icons.chat_rounded,
-                            size: 18,
-                            color: isDark ? const Color(0xFF81C784) : const Color(0xFF25D366),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              // ── Jama'at Timing Notice ─────────────────────────────
-              Builder(
-                builder: (context) {
-                  final notice = _getJamaatNoticeNote(lang);
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF1E282A).withValues(alpha: 0.7)
-                            : const Color(0xFFF4F8F5),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: isDark
-                              ? const Color(0xFF81C784).withValues(alpha: 0.25)
-                              : const Color(0xFF1B4332).withValues(alpha: 0.18),
-                          width: 1,
-                        ),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Icon(
-                              Icons.info_outline_rounded,
-                              size: 16,
-                              color: isDark
-                                  ? const Color(0xFF81C784)
-                                  : const Color(0xFF1B4332),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: '${notice['prefix']} ',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: isDark
-                                          ? const Color(0xFF81C784)
-                                          : const Color(0xFF1B4332),
-                                    ),
-                                  ),
-                                  TextSpan(
-                                    text: notice['body'],
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w400,
-                                      color: isDark
-                                          ? Colors.white70
-                                          : Colors.black87,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                height: 1.45,
-                                fontFamily: AppTheme.getFontForLanguage(context, lang),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
 
               // ── Imam Overdue Notice Banner (if linked and overdue) ──
               if (JamaatTimesService.instance.linkedImamMasjidId == masjid.id) ...[
@@ -1694,153 +1698,328 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
               ],
 
               // ── Prayer Timings Table ──────────────────────────────
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF222C2E)
-                        : const Color(0xFFF7F9FA),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.08)
-                          : Colors.black.withValues(alpha: 0.06),
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      // Table Header
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 14),
-                        decoration: BoxDecoration(
-                          color: _getJamaatAccent(settings).withValues(alpha: 0.12),
-                          borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(17)),
+              Builder(
+                builder: (_) {
+                  final nextPrayerKey = _getNextJamaatKey(timing);
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF222C2E)
+                            : const Color(0xFFF7F9FA),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.08)
+                              : Colors.black.withValues(alpha: 0.06),
                         ),
-                        child: Row(
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(17),
+                        child: Column(
                           children: [
-                            Expanded(
-                              child: Text(
-                                _t(settings, 'Prayer Name', 'نماز کا نام',
-                                    'نماز جو نالو', 'اسم الصلاة'),
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: _getJamaatLightAccent(settings, isDark),
-                                  fontFamily: AppTheme.getFontForLanguage(
-                                      context, lang),
-                                ),
+                            // Table Header
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 11),
+                              decoration: BoxDecoration(
+                                color: _getJamaatAccent(settings).withValues(alpha: 0.12),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      _t(settings, 'Prayer Name', 'نماز کا نام',
+                                          'نماز جو نالو', 'اسم الصلاة'),
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: _getJamaatLightAccent(settings, isDark),
+                                        fontFamily: AppTheme.getFontForLanguage(
+                                            context, lang),
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    _t(settings, 'Jama\'at Time', 'جماعت کا وقت',
+                                        'جماعت جو وقت', 'وقت الجماعة'),
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: _getJamaatLightAccent(settings, isDark),
+                                      fontFamily:
+                                          AppTheme.getFontForLanguage(context, lang),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            Text(
-                              _t(settings, 'Jama\'at Time', 'جماعت کا وقت',
-                                  'جماعت جو وقت', 'وقت الجماعة'),
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: _getJamaatLightAccent(settings, isDark),
-                                fontFamily:
-                                    AppTheme.getFontForLanguage(context, lang),
-                              ),
+                            const Divider(height: 1),
+
+                            // Prayer Rows (Fajr, Zuhar, Asar, Maghrib, Isha, Jummah)
+                            _buildPrayerTableRow(
+                              context,
+                              settings,
+                              nameKey: 'Fajr',
+                              subNoteKey: timing.fajrUpdated.trim().isEmpty ? 'Fixed' : null,
+                              customNote: timing.getNoteFor('Fajr', lang).isNotEmpty
+                                  ? timing.getNoteFor('Fajr', lang)
+                                  : null,
+                              time: timing.fajr,
+                              lastUpdated: timing.fajrUpdated,
+                              icon: Icons.wb_twilight_rounded,
+                              isDark: isDark,
+                              isNext: nextPrayerKey == 'Fajr',
+                            ),
+                            const Divider(height: 1),
+                            _buildPrayerTableRow(
+                              context,
+                              settings,
+                              nameKey: 'Zuhar',
+                              subNoteKey: timing.zuharUpdated.trim().isEmpty ? 'Fixed' : null,
+                              customNote: timing.getNoteFor('Zuhar', lang).isNotEmpty
+                                  ? timing.getNoteFor('Zuhar', lang)
+                                  : null,
+                              time: timing.zuhar,
+                              lastUpdated: timing.zuharUpdated,
+                              icon: Icons.wb_sunny_rounded,
+                              isDark: isDark,
+                              isNext: nextPrayerKey == 'Zuhar',
+                            ),
+                            const Divider(height: 1),
+                            _buildPrayerTableRow(
+                              context,
+                              settings,
+                              nameKey: 'Asar',
+                              subNoteKey: timing.asarUpdated.trim().isEmpty ? 'Fixed' : null,
+                              customNote: timing.getNoteFor('Asar', lang).isNotEmpty
+                                  ? timing.getNoteFor('Asar', lang)
+                                  : null,
+                              time: timing.asar,
+                              lastUpdated: timing.asarUpdated,
+                              icon: Icons.wb_cloudy_rounded,
+                              isDark: isDark,
+                              isNext: nextPrayerKey == 'Asar',
+                            ),
+                            const Divider(height: 1),
+                            _buildPrayerTableRow(
+                              context,
+                              settings,
+                              nameKey: 'Maghrib',
+                              subNoteKey: 'According to daily Maghrib time',
+                              customNote: timing.getNoteFor('Maghrib', lang).isNotEmpty
+                                  ? timing.getNoteFor('Maghrib', lang)
+                                  : null,
+                              time: timing.maghrib,
+                              lastUpdated: '',
+                              icon: Icons.nights_stay_rounded,
+                              isDark: isDark,
+                              isNext: nextPrayerKey == 'Maghrib',
+                            ),
+                            const Divider(height: 1),
+                            _buildPrayerTableRow(
+                              context,
+                              settings,
+                              nameKey: 'Isha',
+                              subNoteKey: timing.ishaUpdated.trim().isEmpty ? 'Fixed' : null,
+                              customNote: timing.getNoteFor('Isha', lang).isNotEmpty
+                                  ? timing.getNoteFor('Isha', lang)
+                                  : null,
+                              time: timing.isha,
+                              lastUpdated: timing.ishaUpdated,
+                              icon: Icons.bedtime_rounded,
+                              isDark: isDark,
+                              isNext: nextPrayerKey == 'Isha',
+                            ),
+                            const Divider(height: 1),
+                            _buildPrayerTableRow(
+                              context,
+                              settings,
+                              nameKey: 'Jummah',
+                              subNoteKey: timing.jummahUpdated.trim().isEmpty ? 'Fixed' : null,
+                              customNote: timing.getNoteFor('Jummah', lang).isNotEmpty
+                                  ? timing.getNoteFor('Jummah', lang)
+                                  : null,
+                              time: timing.jummah,
+                              lastUpdated: timing.jummahUpdated,
+                              icon: Icons.star_rounded,
+                              isDark: isDark,
+                              isLast: true,
+                              isNext: nextPrayerKey == 'Jummah',
                             ),
                           ],
                         ),
                       ),
-                      const Divider(height: 1),
+                    ),
+                  );
+                },
+              ),
 
-                      // Prayer Rows (Fajr, Zuhar, Asar, Maghrib, Isha, Jummah)
-                      _buildPrayerTableRow(
-                        context,
-                        settings,
-                        nameKey: 'Fajr',
-                        subNoteKey: timing.fajrUpdated.trim().isEmpty ? 'Fixed' : null,
-                        customNote: timing.getNoteFor('Fajr', lang).isNotEmpty
-                            ? timing.getNoteFor('Fajr', lang)
-                            : null,
-                        time: timing.fajr,
-                        lastUpdated: timing.fajrUpdated,
-                        icon: Icons.wb_twilight_rounded,
-                        isDark: isDark,
+              const SizedBox(height: 12),
+
+              // ── Report Timing Difference Bar ──────────────────────
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => _reportTimingUpdate(context, settings, masjid, timing),
+                    borderRadius: BorderRadius.circular(18),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF1E282A)
+                            : const Color(0xFFF0FDF4),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: isDark
+                              ? _getJamaatAccent(settings).withValues(alpha: 0.4)
+                              : _getJamaatAccent(settings).withValues(alpha: 0.25),
+                          width: 1.2,
+                        ),
                       ),
-                      const Divider(height: 1),
-                      _buildPrayerTableRow(
-                        context,
-                        settings,
-                        nameKey: 'Zuhar',
-                        subNoteKey: timing.zuharUpdated.trim().isEmpty ? 'Fixed' : null,
-                        customNote: timing.getNoteFor('Zuhar', lang).isNotEmpty
-                            ? timing.getNoteFor('Zuhar', lang)
-                            : null,
-                        time: timing.zuhar,
-                        lastUpdated: timing.zuharUpdated,
-                        icon: Icons.wb_sunny_rounded,
-                        isDark: isDark,
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: _getJamaatAccent(settings).withValues(alpha: isDark ? 0.4 : 0.12),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.camera_alt_outlined,
+                              size: 18,
+                              color: _getJamaatAccent(settings),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _t(
+                                    settings,
+                                    'Timing difference? Report to developer',
+                                    'اوقات میں فرق ہے؟ تصویر/اطلاع بھیجیں',
+                                    'وقتن ۾ فرق آهي؟ تصوير/اطلاع موڪليو',
+                                    'اختلاف في المواقيت؟ أبلغ المطور',
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    fontFamily: AppTheme.getFontForLanguage(context, lang),
+                                    color: _getJamaatLightAccent(settings, isDark),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _t(
+                                    settings,
+                                    'Tap to WhatsApp clock photo or updated time',
+                                    'گھڑی کی تصویر یا نیا وقت واٹس ایپ کرنے کے لیے ٹیپ کریں',
+                                    'ڪلاڪ جي تصوير يا نئون وقت واٽس ايپ ڪرڻ لاءِ ٽيپ ڪريو',
+                                    'انقر لإرسال صورة الساعة أو الوقت عبر واتساب',
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontFamily: AppTheme.getFontForLanguage(context, lang),
+                                    color: isDark ? Colors.white60 : Colors.black54,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            Icons.chat_rounded,
+                            size: 18,
+                            color: isDark ? const Color(0xFF81C784) : const Color(0xFF25D366),
+                          ),
+                        ],
                       ),
-                      const Divider(height: 1),
-                      _buildPrayerTableRow(
-                        context,
-                        settings,
-                        nameKey: 'Asar',
-                        subNoteKey: timing.asarUpdated.trim().isEmpty ? 'Fixed' : null,
-                        customNote: timing.getNoteFor('Asar', lang).isNotEmpty
-                            ? timing.getNoteFor('Asar', lang)
-                            : null,
-                        time: timing.asar,
-                        lastUpdated: timing.asarUpdated,
-                        icon: Icons.wb_cloudy_rounded,
-                        isDark: isDark,
-                      ),
-                      const Divider(height: 1),
-                      _buildPrayerTableRow(
-                        context,
-                        settings,
-                        nameKey: 'Maghrib',
-                        subNoteKey: 'According to daily Maghrib time',
-                        customNote: timing.getNoteFor('Maghrib', lang).isNotEmpty
-                            ? timing.getNoteFor('Maghrib', lang)
-                            : null,
-                        time: timing.maghrib,
-                        lastUpdated: '',
-                        icon: Icons.nights_stay_rounded,
-                        isDark: isDark,
-                      ),
-                      const Divider(height: 1),
-                      _buildPrayerTableRow(
-                        context,
-                        settings,
-                        nameKey: 'Isha',
-                        subNoteKey: timing.ishaUpdated.trim().isEmpty ? 'Fixed' : null,
-                        customNote: timing.getNoteFor('Isha', lang).isNotEmpty
-                            ? timing.getNoteFor('Isha', lang)
-                            : null,
-                        time: timing.isha,
-                        lastUpdated: timing.ishaUpdated,
-                        icon: Icons.bedtime_rounded,
-                        isDark: isDark,
-                      ),
-                      const Divider(height: 1),
-                      _buildPrayerTableRow(
-                        context,
-                        settings,
-                        nameKey: 'Jummah',
-                        subNoteKey: timing.jummahUpdated.trim().isEmpty ? 'Fixed' : null,
-                        customNote: timing.getNoteFor('Jummah', lang).isNotEmpty
-                            ? timing.getNoteFor('Jummah', lang)
-                            : null,
-                        time: timing.jummah,
-                        lastUpdated: timing.jummahUpdated,
-                        icon: Icons.star_rounded,
-                        isDark: isDark,
-                        isLast: true,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
 
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
+
+              // ── Jama'at Timing Notice ─────────────────────────────
+              Builder(
+                builder: (context) {
+                  final notice = _getJamaatNoticeNote(lang);
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF1E282A).withValues(alpha: 0.7)
+                            : const Color(0xFFF4F8F5),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: isDark
+                              ? const Color(0xFF81C784).withValues(alpha: 0.25)
+                              : const Color(0xFF1B4332).withValues(alpha: 0.18),
+                          width: 1,
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Icon(
+                              Icons.info_outline_rounded,
+                              size: 16,
+                              color: isDark
+                                  ? const Color(0xFF81C784)
+                                  : const Color(0xFF1B4332),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: '${notice['prefix']} ',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: isDark
+                                          ? const Color(0xFF81C784)
+                                          : const Color(0xFF1B4332),
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: notice['body'],
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w400,
+                                      color: isDark
+                                          ? Colors.white70
+                                          : Colors.black87,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                height: 1.45,
+                                fontFamily: AppTheme.getFontForLanguage(context, lang),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+
+              const SizedBox(height: 12),
 
               // ── Masjid Committee Login / Edit Timings Button ─────────────
               Padding(
@@ -1939,7 +2118,7 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
 ),
 );
 },
-);
+).whenComplete(modalScrollController.dispose);
 }
 
   TimeOfDay _parseTimeOfDay(String timeStr, {TimeOfDay fallback = const TimeOfDay(hour: 12, minute: 0)}) {
@@ -2734,7 +2913,17 @@ class _JamaatTimesScreenState extends State<JamaatTimesScreen> with WidgetsBindi
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
+                    MasjidPhotoManagerBox(
+                      masjidId: masjid.id,
+                      masjidName: _getMasjidName(settings, masjid),
+                      language: lang,
+                      isDeveloper: false,
+                      onChanged: () {
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                    const SizedBox(height: 14),
 
                     // Fajr
                     _buildEditPrayerRow(
@@ -3275,6 +3464,255 @@ JazakAllah Khair''';
       }
     }
 
+  String _detailActionLabel(String lang, String key) {
+    final l = lang.toLowerCase();
+    switch (key) {
+      case 'pin':
+        switch (l) {
+          case 'urdu': return 'پن';
+          case 'sindhi': return 'پن';
+          case 'arabic': return 'تثبيت';
+          case 'persian': return 'سنجاق';
+          case 'turkish': return 'Sabitle';
+          case 'french': return 'Épingler';
+          case 'hindi': return 'पिन';
+          case 'bengali': return 'পিন';
+          case 'indonesian': return 'Semat';
+          default: return 'Pin';
+        }
+      case 'pinned':
+        switch (l) {
+          case 'urdu': return 'پن شدہ';
+          case 'sindhi': return 'پن ٿيل';
+          case 'arabic': return 'مثبت';
+          case 'persian': return 'سنجاق';
+          case 'turkish': return 'Sabit';
+          case 'french': return 'Épinglé';
+          case 'hindi': return 'पिन';
+          case 'bengali': return 'পিনড';
+          case 'indonesian': return 'Disemat';
+          default: return 'Pinned';
+        }
+      case 'sync':
+        switch (l) {
+          case 'urdu': return 'ریفریش';
+          case 'sindhi': return 'تازو';
+          case 'arabic': return 'تحديث';
+          case 'persian': return 'بروز';
+          case 'turkish': return 'Yenile';
+          case 'french': return 'Actual.';
+          case 'hindi': return 'रिफ्रेश';
+          case 'bengali': return 'রিফ্রেশ';
+          case 'indonesian': return 'Segar';
+          default: return 'Sync';
+        }
+      case 'fav':
+        switch (l) {
+          case 'urdu': return 'پسندیدہ';
+          case 'sindhi': return 'پسنديده';
+          case 'arabic': return 'مفضل';
+          case 'persian': return 'برگزیده';
+          case 'turkish': return 'Favori';
+          case 'french': return 'Favori';
+          case 'hindi': return 'पसंद';
+          case 'bengali': return 'প্রিয়';
+          case 'indonesian': return 'Favorit';
+          default: return 'Fav';
+        }
+      case 'share':
+      default:
+        switch (l) {
+          case 'urdu': return 'شیئر';
+          case 'sindhi': return 'شيئر';
+          case 'arabic': return 'مشاركة';
+          case 'persian': return 'اشتراک';
+          case 'turkish': return 'Paylaş';
+          case 'french': return 'Partager';
+          case 'hindi': return 'शेयर';
+          case 'bengali': return 'শেয়ার';
+          case 'indonesian': return 'Bagikan';
+          default: return 'Share';
+        }
+    }
+  }
+
+  String _detailActionFeedback(String lang, String key) {
+    final l = lang.toLowerCase();
+    switch (key) {
+      case 'pinned':
+        switch (l) {
+          case 'urdu': return 'یہ مسجد فہرست میں سب سے اوپر پن ہو گئی';
+          case 'sindhi': return 'هي مسجد فهرست ۾ سڀ کان مٿي پن ٿي وئي';
+          case 'arabic': return 'تم تثبيت المسجد في أعلى القائمة';
+          case 'persian': return 'این مسجد در بالای فهرست سنجاق شد';
+          case 'turkish': return 'Cami listenin en üstüne sabitlendi';
+          case 'french': return 'Mosquée épinglée en haut de la liste';
+          case 'hindi': return 'यह मस्जिद सूची में सबसे ऊपर पिन हो गई';
+          case 'bengali': return 'মসজিদটি তালিকার শীর্ষে পিন করা হয়েছে';
+          case 'indonesian': return 'Masjid disematkan di bagian atas daftar';
+          default: return 'Pinned to top of masjid list';
+        }
+      case 'unpinned':
+        switch (l) {
+          case 'urdu': return 'یہ مسجد پن فہرست سے ہٹا دی گئی';
+          case 'sindhi': return 'هي مسجد پن فهرست مان هٽائي وئي';
+          case 'arabic': return 'تم إلغاء تثبيت المسجد من الأعلى';
+          case 'persian': return 'سنجاق این مسجد برداشته شد';
+          case 'turkish': return 'Cami sabitlenenlerden kaldırıldı';
+          case 'french': return 'Mosquée retirée des favoris épinglés';
+          case 'hindi': return 'यह मस्जिद पिन सूची से हटा दी गई';
+          case 'bengali': return 'মসজিদটি পিন তালিকা থেকে সরানো হয়েছে';
+          case 'indonesian': return 'Sematkan masjid dihapus dari daftar atas';
+          default: return 'Unpinned from top of list';
+        }
+      case 'pin_max':
+        switch (l) {
+          case 'urdu': return 'زیادہ سے زیادہ 3 مساجد پن ہو سکتی ہیں';
+          case 'sindhi': return 'وڌ ۾ وڌ 3 مسجدون پن ڪري سگهجن ٿيون';
+          case 'arabic': return 'يمكن تثبيت 3 مساجد كحد أقصى';
+          case 'persian': return 'حداکثر ۳ مسجد می‌توان سنجاق کرد';
+          case 'turkish': return 'En fazla 3 cami sabitlenebilir';
+          case 'french': return 'Maximum 3 mosquées peuvent être épinglées';
+          case 'hindi': return 'अधिकतम 3 मस्जिदें ही पिन की जा सकती हैं';
+          case 'bengali': return 'সর্বোচ্চ ৩টি মসজিদ পিন করা যাবে';
+          case 'indonesian': return 'Maksimal 3 masjid dapat disematkan';
+          default: return 'Maximum 3 masajid can be pinned';
+        }
+      case 'sync_ok':
+        switch (l) {
+          case 'urdu': return 'تازہ ترین باجماعت اوقات سنک ہو گئے!';
+          case 'sindhi': return 'تازو ترين جماعت جا وقت سنڪ ٿي ويا!';
+          case 'arabic': return 'تم تحديث أحدث مواقيت الجماعة!';
+          case 'persian': return 'جدیدترین اوقات جماعت همگام‌سازی شد!';
+          case 'turkish': return 'En güncel cemaat vakitleri eşitlendi!';
+          case 'french': return 'Derniers horaires de Jama\'at synchronisés !';
+          case 'hindi': return 'नवीनतम जमाअत समय सिंक हो गए!';
+          case 'bengali': return 'সর্বশেষ জামাতের সময় আপডেট হয়েছে!';
+          case 'indonesian': return 'Waktu jama\'ah terbaru berhasil disinkronkan!';
+          default: return 'Latest Jama\'at timings synced!';
+        }
+      case 'sync_fail':
+        switch (l) {
+          case 'urdu': return 'انٹرنیٹ نہیں — محفوظ اوقات دکھائے جا رہے ہیں';
+          case 'sindhi': return 'انٽرنيٽ ناهي — محفوظ وقت ڏيکاريا پيا وڃن';
+          case 'arabic': return 'تعذر التحديث — يتم عرض المواقيت المحفوظة';
+          case 'persian': return 'آفلاین — اوقات ذخیره‌شده نمایش داده می‌شود';
+          case 'turkish': return 'Eşitlenemedi — kayıtlı vakitler gösteriliyor';
+          case 'french': return 'Hors ligne — horaires enregistrés affichés';
+          case 'hindi': return 'सिंक नहीं हो सका — सहेजे गए समय दिखाए जा रहे हैं';
+          case 'bengali': return 'সিঙ্ক করা যায়নি — সংরক্ষিত সময় দেখানো হচ্ছে';
+          case 'indonesian': return 'Gagal sinkron — menampilkan jadwal tersimpan';
+          default: return 'Could not sync — showing saved timings';
+        }
+      case 'fav_added':
+        switch (l) {
+          case 'urdu': return 'باجماعت الارم کے لیے پسندیدہ مسجد منتخب ہو گئی';
+          case 'sindhi': return 'باجماعت الارم لاءِ پسنديده مسجد محفوظ ٿي وئي';
+          case 'arabic': return 'تم الحفظ كمسجد مفضل لمنبهات الجماعة';
+          case 'persian': return 'به عنوان مسجد برگزیده برای هشدار جماعت ذخیره شد';
+          case 'turkish': return 'Cemaat alarmları için favori cami olarak kaydedildi';
+          case 'french': return 'Enregistrée comme mosquée favorite pour les alarmes';
+          case 'hindi': return 'जमाअत अलार्म के लिए पसंदीदा मस्जिद चुनी गई';
+          case 'bengali': return 'জামাত অ্যালার্মের জন্য প্রিয় মসজিদ হিসেবে সংরক্ষিত';
+          case 'indonesian': return 'Disimpan sebagai Masjid Favorit untuk Alarm Jama\'ah';
+          default: return 'Saved as Favorite Masjid for Jama\'at Alarms';
+        }
+      case 'fav_removed':
+        switch (l) {
+          case 'urdu': return 'پسندیدہ مسجد سے ہٹا دیا گیا';
+          case 'sindhi': return 'پسنديده مسجد مان هٽايو ويو';
+          case 'arabic': return 'تمت الإزالة من المسجد المفضل';
+          case 'persian': return 'از مسجد برگزیده حذف شد';
+          case 'turkish': return 'Favori camilerden kaldırıldı';
+          case 'french': return 'Retirée des mosquées favorites';
+          case 'hindi': return 'पसंदीदा मस्जिद से हटाया गया';
+          case 'bengali': return 'প্রিয় মসজিদ থেকে সরানো হয়েছে';
+          case 'indonesian': return 'Dihapus dari Masjid Favorit';
+          default: return 'Removed from Favorite Masjid';
+        }
+      case 'share':
+        switch (l) {
+          case 'urdu': return 'مسجد اوقات کا شیئر کارڈ کھولا جا رہا ہے...';
+          case 'sindhi': return 'مسجد وقتن جو شيئر ڪارڊ کوليو پيو وڃي...';
+          case 'arabic': return 'جارٍ فتح بطاقة مشاركة مواقيت المسجد...';
+          case 'persian': return 'در حال باز کردن کارت اشتراک اوقات مسجد...';
+          case 'turkish': return 'Cami vakitleri paylaşım kartı açılıyor...';
+          case 'french': return 'Ouverture de la carte de partage des horaires...';
+          case 'hindi': return 'मस्जिद समय का शेयर कार्ड खोला जा रहा है...';
+          case 'bengali': return 'মসজিদের সময় শেয়ার কার্ড খোলা হচ্ছে...';
+          case 'indonesian': return 'Membuka kartu berbagi jadwal masjid...';
+          default: return 'Opening masjid timings share card...';
+        }
+      case 'map':
+      default:
+        switch (l) {
+          case 'urdu': return 'مسجد کی لوکیشن گوگل میپس میں کھولی جا رہی ہے...';
+          case 'sindhi': return 'مسجد جي لوڪيشن گوگل ميپس ۾ کولي پئي وڃي...';
+          case 'arabic': return 'جارٍ فتح موقع المسجد في خرائط جوجل...';
+          case 'persian': return 'در حال باز کردن موقعیت مسجد در گوگل مپس...';
+          case 'turkish': return 'Cami konumu Google Haritalar\'da açılıyor...';
+          case 'french': return 'Ouverture de la localisation sur Google Maps...';
+          case 'hindi': return 'मस्जिद की लोकेशन गूगल मैप्स में खोली जा रही है...';
+          case 'bengali': return 'গুগল ম্যাপে মসজিদের লোকেশন খোলা হচ্ছে...';
+          case 'indonesian': return 'Membuka lokasi masjid di Google Maps...';
+          default: return 'Opening masjid location in Google Maps...';
+        }
+    }
+  }
+
+  String _nextBadgeLabel(String lang) {
+    switch (lang.toLowerCase()) {
+      case 'urdu': return 'اگلی';
+      case 'sindhi': return 'ايندڙ';
+      case 'arabic': return 'التالية';
+      case 'persian': return 'بعدی';
+      case 'turkish': return 'SIRADAKİ';
+      case 'french': return 'SUIV.';
+      case 'hindi': return 'अगली';
+      case 'bengali': return 'পরবর্তী';
+      case 'indonesian': return 'BERIKUT';
+      default: return 'NEXT';
+    }
+  }
+
+  int? _parseJamaatMinutes(String raw) {
+    final s = raw.trim().toUpperCase();
+    final match = RegExp(r'^(\d{1,2}):(\d{2})\s*(AM|PM)$').firstMatch(s);
+    if (match == null) return null;
+    int hour = int.tryParse(match.group(1)!) ?? 0;
+    final minute = int.tryParse(match.group(2)!) ?? 0;
+    final period = match.group(3)!;
+    if (period == 'AM') {
+      if (hour == 12) hour = 0;
+    } else {
+      if (hour != 12) hour += 12;
+    }
+    return hour * 60 + minute;
+  }
+
+  String? _getNextJamaatKey(JamaatTiming timing) {
+    final now = DateTime.now();
+    final nowMinutes = now.hour * 60 + now.minute;
+    final isFriday = now.weekday == DateTime.friday;
+    final entries = <(String, int?)>[
+      ('Fajr', _parseJamaatMinutes(timing.fajr)),
+      if (isFriday && _parseJamaatMinutes(timing.jummah) != null)
+        ('Jummah', _parseJamaatMinutes(timing.jummah))
+      else
+        ('Zuhar', _parseJamaatMinutes(timing.zuhar)),
+      ('Asar', _parseJamaatMinutes(timing.asar)),
+      ('Maghrib', _parseJamaatMinutes(timing.maghrib)),
+      ('Isha', _parseJamaatMinutes(timing.isha)),
+    ];
+    for (final (key, mins) in entries) {
+      if (mins != null && mins >= nowMinutes) {
+        return key;
+      }
+    }
+    // After Isha, next prayer is Fajr
+    return _parseJamaatMinutes(timing.fajr) != null ? 'Fajr' : null;
+  }
+
   Widget _buildPrayerTableRow(
     BuildContext context,
     SettingsProvider settings, {
@@ -3286,6 +3724,7 @@ JazakAllah Khair''';
     required IconData icon,
     required bool isDark,
     bool isLast = false,
+    bool isNext = false,
   }) {
     final lang = settings.language;
     String getPrayerDisplayName() {
@@ -3302,9 +3741,14 @@ JazakAllah Khair''';
     final bool hasCustomNote = customNote != null && customNote.isNotEmpty;
     final String displayTime = isTimeSet ? cleanTime : '--:--';
     final bool showLastUpdated = isTimeSet && !hasCustomNote && (subNoteKey != null || lastUpdated.trim().isNotEmpty);
+    final bool highlight = isNext && isTimeSet;
+    final Color accent = _getJamaatAccent(settings);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+    return Container(
+      color: highlight
+          ? accent.withValues(alpha: isDark ? 0.2 : 0.09)
+          : Colors.transparent,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9.5),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -3315,18 +3759,46 @@ JazakAllah Khair''';
               Icon(
                 icon,
                 size: 20,
-                color: isTimeSet ? const Color(0xFF2D6A4F) : (isDark ? Colors.white38 : Colors.grey),
+                color: highlight
+                    ? (isDark ? const Color(0xFF81C784) : accent)
+                    : (isTimeSet ? const Color(0xFF2D6A4F) : (isDark ? Colors.white38 : Colors.grey)),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  getPrayerDisplayName(),
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white : Colors.black87,
-                    fontFamily: AppTheme.getFontForLanguage(context, lang),
-                  ),
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 2,
+                  children: [
+                    Text(
+                      getPrayerDisplayName(),
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: highlight ? FontWeight.bold : FontWeight.w600,
+                        color: highlight
+                            ? (isDark ? const Color(0xFFA5D6A7) : accent)
+                            : (isDark ? Colors.white : Colors.black87),
+                        fontFamily: AppTheme.getFontForLanguage(context, lang),
+                      ),
+                    ),
+                    if (highlight)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: accent,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          _nextBadgeLabel(lang),
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                            fontFamily: AppTheme.getFontForLanguage(context, lang),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(width: 8),
@@ -3337,16 +3809,20 @@ JazakAllah Khair''';
                   Container(
                     width: 95,
                     alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    padding: const EdgeInsets.symmetric(vertical: 5.5),
                     decoration: BoxDecoration(
-                      color: isTimeSet
-                          ? const Color(0xFF1B4332).withValues(alpha: isDark ? 0.25 : 0.08)
-                          : (isDark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.04)),
+                      color: highlight
+                          ? accent
+                          : (isTimeSet
+                              ? const Color(0xFF1B4332).withValues(alpha: isDark ? 0.25 : 0.08)
+                              : (isDark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.04))),
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
-                        color: isTimeSet
-                            ? const Color(0xFF1B4332).withValues(alpha: 0.2)
-                            : (isDark ? Colors.white10 : Colors.black12),
+                        color: highlight
+                            ? accent
+                            : (isTimeSet
+                                ? const Color(0xFF1B4332).withValues(alpha: 0.2)
+                                : (isDark ? Colors.white10 : Colors.black12)),
                       ),
                     ),
                     child: Directionality(
@@ -3356,9 +3832,11 @@ JazakAllah Khair''';
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
-                          color: isTimeSet
-                              ? (isDark ? const Color(0xFF81C784) : const Color(0xFF1B4332))
-                              : (isDark ? Colors.white38 : Colors.black38),
+                          color: highlight
+                              ? Colors.white
+                              : (isTimeSet
+                                  ? (isDark ? const Color(0xFF81C784) : const Color(0xFF1B4332))
+                                  : (isDark ? Colors.white38 : Colors.black38)),
                         ),
                       ),
                     ),
@@ -4663,23 +5141,41 @@ JazakAllah Khair''';
         ),
         child: Row(
           children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                color: const Color(0xFF1B4332).withValues(alpha: 0.15),
-                border: Border.all(
-                  color: isPinned
-                      ? (isDark ? const Color(0xFFFFD54F) : const Color(0xFFD97706))
-                      : const Color(0xFF1B4332).withValues(alpha: 0.3),
-                  width: 1,
-                ),
-                image: const DecorationImage(
-                  image: AssetImage('assets/images/masjid_2.jpg'),
-                  fit: BoxFit.cover,
-                ),
-              ),
+            Builder(
+              builder: (_) {
+                final photoBytes = MasjidPhotoService.instance.getPhotoBytes(masjid.id);
+                final avatar = Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    color: const Color(0xFF1B4332).withValues(alpha: 0.15),
+                    border: Border.all(
+                      color: isPinned
+                          ? (isDark ? const Color(0xFFFFD54F) : const Color(0xFFD97706))
+                          : (photoBytes != null
+                              ? const Color(0xFF10B981)
+                              : const Color(0xFF1B4332).withValues(alpha: 0.3)),
+                      width: photoBytes != null ? 1.5 : 1,
+                    ),
+                    image: DecorationImage(
+                      image: photoBytes != null
+                          ? ResizeImage(MemoryImage(photoBytes), width: 144) as ImageProvider
+                          : const AssetImage('assets/images/masjid_2.jpg'),
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                );
+                if (photoBytes == null) return avatar;
+                return GestureDetector(
+                  onTap: () => MasjidPhotoService.showFullPhotoDialog(
+                    context,
+                    photoBytes,
+                    _getMasjidName(settings, masjid),
+                  ),
+                  child: avatar,
+                );
+              },
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -4737,6 +5233,58 @@ JazakAllah Khair''';
                       color: isDark ? Colors.white54 : Colors.grey[600],
                       fontWeight: FontWeight.w400,
                     ),
+                  ),
+                  Builder(
+                    builder: (_) {
+                      final mapUrl = JamaatTimesService.instance.getMasjidMapUrl(masjid.id);
+                      if (mapUrl == null || mapUrl.isEmpty) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: GestureDetector(
+                          onTap: () async {
+                            final uri = Uri.tryParse(JamaatTimesService.normalizeMapUrl(mapUrl));
+                            if (uri != null) {
+                              await launchUrl(uri, mode: LaunchMode.externalApplication);
+                            }
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF0284C7).withValues(alpha: 0.22)
+                                  : const Color(0xFFE0F2FE),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isDark
+                                    ? const Color(0xFF38BDF8).withValues(alpha: 0.45)
+                                    : const Color(0xFF7DD3FC),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.location_on_rounded,
+                                  size: 13,
+                                  color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1),
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  _mapButtonLabel(lang),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0369A1),
+                                    fontFamily: AppTheme.getFontForLanguage(context, lang),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),

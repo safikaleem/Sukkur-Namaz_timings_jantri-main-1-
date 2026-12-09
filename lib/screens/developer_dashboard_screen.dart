@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_qiblah/flutter_qiblah.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../data/timings_data.dart';
 import '../providers/settings_provider.dart';
 import '../services/developer_gist_service.dart';
 import '../services/jamaat_times_service.dart';
+import '../services/masjid_photo_service.dart';
 import '../services/notification_health.dart';
 import '../services/notification_service.dart';
 import '../utils/app_theme.dart';
@@ -307,6 +311,61 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
+
+            // ── Quick-Action Toolbar ──────────────────────────────
+            Row(
+              children: [
+                _buildQuickActionChip(
+                  icon: Icons.sync_rounded,
+                  label: t('Sync', 'سنک'),
+                  color: const Color(0xFF00796B),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: _isSyncing ? null : _triggerCloudSync,
+                ),
+                const SizedBox(width: 8),
+                _buildQuickActionChip(
+                  icon: Icons.widgets_rounded,
+                  label: t('Widgets', 'وجیٹس'),
+                  color: const Color(0xFF0288D1),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const DeveloperSimulatorScreen()),
+                    );
+                    if (mounted) setState(() {});
+                  },
+                ),
+                const SizedBox(width: 8),
+                _buildQuickActionChip(
+                  icon: Icons.receipt_long_rounded,
+                  label: t('Logs', 'لاگز'),
+                  color: const Color(0xFFE65100),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const DeveloperLogsScreen()),
+                    );
+                    if (mounted) setState(() {});
+                  },
+                ),
+                const SizedBox(width: 8),
+                _buildQuickActionChip(
+                  icon: Icons.assignment_turned_in_rounded,
+                  label: t('Report', 'رپورٹ'),
+                  color: const Color(0xFF6A1B9A),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: _exportDiagnosticsReport,
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 18),
                     TextField(
                       controller: pinController,
                       keyboardType: TextInputType.number,
@@ -437,7 +496,12 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
 
     final text = buffer.toString();
     try {
-      await Share.share(text, subject: 'Sukkur Salah - Masajid Timings Report ($dateFormatted)');
+      await SharePlus.instance.share(
+        ShareParams(
+          text: text,
+          subject: 'Sukkur Salah - Masajid Timings Report ($dateFormatted)',
+        ),
+      );
     } catch (_) {
       await Clipboard.setData(ClipboardData(text: text));
       if (mounted) {
@@ -480,13 +544,132 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
             label: useUrdu ? 'شیئر' : 'Share',
             textColor: Colors.white,
             onPressed: () {
-              Share.share(jsonStr, subject: 'masajid_timings.json');
+              SharePlus.instance.share(
+                ShareParams(text: jsonStr, subject: 'masajid_timings.json'),
+              );
             },
           ),
           duration: const Duration(seconds: 4),
         ),
       );
     }
+  }
+
+  Future<void> _exportDiagnosticsReport() async {
+    final settings = Provider.of<SettingsProvider>(context, listen: false);
+    final bool useUrdu = ['urdu', 'sindhi', 'arabic', 'persian'].contains(settings.language);
+    String t(String en, String ur) => useUrdu ? ur : en;
+    final prefs = await SharedPreferences.getInstance();
+    String ver = '1.6.1';
+    try {
+      final info = await PackageInfo.fromPlatform();
+      ver = '${info.version}+${info.buildNumber}';
+    } catch (_) {}
+
+    final nowPhone = DateTime.now();
+    final nowCity = TimingsData.instance.nowForTimings();
+    final queued = await NotificationService.instance.pendingNotifications();
+    final errors = DeveloperLogService.instance.errorCount;
+    final totalEvents = DeveloperLogService.instance.totalCount;
+    final imamPhotos = MasjidPhotoService.instance.imamUploadedPhotos;
+
+    final report = StringBuffer()
+      ..writeln('══ SUKKUR SALAH DIAGNOSTICS ══')
+      ..writeln('App Version : $ver')
+      ..writeln('Location    : ${settings.locationMode.name} (${settings.cityName ?? "Sukkur"})')
+      ..writeln('Timezone    : ${settings.cityTimezone ?? "Device Local"}')
+      ..writeln('Alert Clock : ${TimingsData.instance.followsDeviceClock ? "device" : "city"}')
+      ..writeln('Cache Year  : ${prefs.getInt("world_timings_cache_year") ?? "N/A"}')
+      ..writeln('Phone Time  : $nowPhone')
+      ..writeln('City Time   : $nowCity')
+      ..writeln('Language    : ${settings.language}')
+      ..writeln('Exact Alarm : ${_healthStatus?.exactAlarmsAllowed}')
+      ..writeln('Battery Unr : ${_healthStatus?.batteryUnrestricted}')
+      ..writeln('Notifs OK   : ${_healthStatus?.notificationsAllowed}')
+      ..writeln('Compass     : $_hasCompassSensor | GPS: $_isGpsEnabled | Perm: $_locationPermission')
+      ..writeln('Pending Notifs: ${queued.length}')
+      ..writeln('Imam Photos : ${imamPhotos.length}')
+      ..writeln('Logs        : $errors errors / $totalEvents total')
+      ..writeln('══════════════════════════════');
+
+    final text = report.toString();
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(t('Diagnostics copied to clipboard!', 'تشخیصی رپورٹ کلپ بورڈ پر کاپی ہو گئی!')),
+        backgroundColor: const Color(0xFF00796B),
+        action: SnackBarAction(
+          label: t('Share', 'شیئر'),
+          textColor: Colors.white,
+          onPressed: () {
+            SharePlus.instance.share(ShareParams(text: text, subject: 'Sukkur Salah Diagnostics'));
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showImamPhotosSheet() async {
+    final settings = Provider.of<SettingsProvider>(context, listen: false);
+    final bool useUrdu = ['urdu', 'sindhi', 'arabic', 'persian'].contains(settings.language);
+    String t(String en, String ur) => useUrdu ? ur : en;
+    await MasjidPhotoService.instance.fetchAllRemote(force: true);
+    if (!mounted) return;
+    final photos = MasjidPhotoService.instance.imamUploadedPhotos;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                t('Imam Uploaded Masjid Photos (${photos.length})', 'امام کی اپلوڈ کردہ تصاویر (${photos.length})'),
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 10),
+              if (photos.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Center(
+                    child: Text(t('No imam-uploaded photos cached yet.', 'ابھی کوئی امام تصویر کیش میں نہیں ہے۔')),
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 360),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: photos.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (_, i) {
+                      final p = photos[i];
+                      return ListTile(
+                        leading: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.memory(p.bytes, width: 44, height: 44, fit: BoxFit.cover),
+                        ),
+                        title: Text(p.masjidName.isNotEmpty ? p.masjidName : p.masjidId),
+                        subtitle: Text('Updated: ${p.updatedAt}', style: const TextStyle(fontSize: 11)),
+                        onTap: () => MasjidPhotoService.showFullPhotoDialog(
+                          ctx,
+                          p.bytes,
+                          p.masjidName.isNotEmpty ? p.masjidName : p.masjidId,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _confirmClearCache() async {
@@ -804,8 +987,8 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.shield_rounded, size: 13, color: Color(0xFF81C784)),
-                            const SizedBox(width: 4),
+                            const Icon(Icons.circle, size: 7, color: Color(0xFF81C784)),
+                            const SizedBox(width: 5),
                             Text(
                               t('DEVELOPER ACTIVE', 'ڈویلپر موڈ فعال'),
                               style: TextStyle(
@@ -821,7 +1004,7 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                       ),
                       const Spacer(),
                       Text(
-                        t('v1.5.8 • Production', 'v1.5.8 • پروڈکشن'),
+                        t('v1.6.1 • Production', 'v1.6.1 • پروڈکشن'),
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 11.5,
@@ -891,6 +1074,61 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
 
             const SizedBox(height: 16),
 
+            // ── Quick-Action Toolbar ──────────────────────────────
+            Row(
+              children: [
+                _buildQuickActionChip(
+                  icon: Icons.sync_rounded,
+                  label: t('Sync', 'سنک'),
+                  color: const Color(0xFF00796B),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: _isSyncing ? null : _triggerCloudSync,
+                ),
+                const SizedBox(width: 8),
+                _buildQuickActionChip(
+                  icon: Icons.widgets_rounded,
+                  label: t('Widgets', 'وجیٹس'),
+                  color: const Color(0xFF0288D1),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const DeveloperSimulatorScreen()),
+                    );
+                    if (mounted) setState(() {});
+                  },
+                ),
+                const SizedBox(width: 8),
+                _buildQuickActionChip(
+                  icon: Icons.receipt_long_rounded,
+                  label: t('Logs', 'لاگز'),
+                  color: const Color(0xFFE65100),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const DeveloperLogsScreen()),
+                    );
+                    if (mounted) setState(() {});
+                  },
+                ),
+                const SizedBox(width: 8),
+                _buildQuickActionChip(
+                  icon: Icons.assignment_turned_in_rounded,
+                  label: t('Report', 'رپورٹ'),
+                  color: const Color(0xFF6A1B9A),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: _exportDiagnosticsReport,
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 18),
+
             // ── Live Network Overview Grid ────────────────────────
             Row(
               children: [
@@ -941,6 +1179,25 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                   fontFamily: urduFont,
                 ),
               ],
+            ),
+
+            const SizedBox(height: 10),
+
+            // Module 9: Imam Masjid Photos Audit
+            _buildActionCard(
+              context: context,
+              icon: Icons.photo_library_rounded,
+              iconBgColor: const Color(0xFF6A1B9A),
+              title: t('Imam Masjid Photos Audit', 'امام مساجد تصاویر کا معائنہ'),
+              subtitle: t(
+                'View & sync exterior masjid photos uploaded by Imams and Muazzins',
+                'امام اور مؤذن صاحبان کی اپلوڈ کردہ مساجد کی تصاویر دیکھیں اور سنک کریں',
+              ),
+              badgeText: t('${MasjidPhotoService.instance.imamUploadedPhotos.length} Photos', '${MasjidPhotoService.instance.imamUploadedPhotos.length} تصاویر'),
+              badgeColor: const Color(0xFF6A1B9A),
+              isDark: isDark,
+              fontFamily: urduFont,
+              onTap: _showImamPhotosSheet,
             ),
 
             const SizedBox(height: 20),
@@ -1050,210 +1307,162 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
               ),
             ],
 
-            // Module 1: Masjid Timings & Change Log
-            _buildActionCard(
-              context: context,
-              icon: Icons.calendar_month_rounded,
-              iconBgColor: const Color(0xFF2E7D32),
-              title: t('Masjid Timings & Change Log', 'مساجد لاگ و اوقاتِ باجماعت'),
-              subtitle: t(
-                'Live audit of all masajid, edit prayer times, toggle visibility & manage committee PINs',
-                'تمام مساجد کی لائیو نگرانی، اوقات میں ترمیم، پوشیدہ کرنے اور کمیٹی پن کوڈ کا انتظام',
-              ),
-              badgeText: t('$updatedThisWeek updated recently', '$updatedThisWeek حالیہ اپڈیٹس'),
-              badgeColor: const Color(0xFF2E7D32),
-              isDark: isDark,
-              fontFamily: urduFont,
-              onTap: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const DeveloperTimingsLogScreen()),
-                );
-                if (mounted) setState(() {});
-              },
-            ),
-
-            const SizedBox(height: 10),
-
-            // Module 2: Add New Masjid
-            _buildActionCard(
-              context: context,
-              icon: Icons.add_business_rounded,
-              iconBgColor: const Color(0xFF00796B),
-              title: t('Register New Masjid', 'نئی مسجد رجسٹر کریں'),
-              subtitle: t(
-                'Add new mosque across all 10 languages with GPS coordinates, sector & committee PIN',
-                '10 زبانوں، جی پی ایس لوکیشن، سیکٹر اور کمیٹی پن کے ساتھ نئی مسجد شامل کریں',
-              ),
-              badgeText: t('10 Languages', '10 زبانیں'),
-              badgeColor: const Color(0xFF00796B),
-              isDark: isDark,
-              fontFamily: urduFont,
-              onTap: () async {
-                final added = await Navigator.push<bool>(
-                  context,
-                  MaterialPageRoute(builder: (_) => const DeveloperAddMasjidScreen()),
-                );
-                if (added == true && mounted) {
-                  _triggerCloudSync();
-                }
-              },
-            ),
-
-            const SizedBox(height: 10),
-
-            // Module 3: Hijri Calendar & Moon Sighting
-            _buildActionCard(
-              context: context,
-              icon: Icons.nightlight_round,
-              iconBgColor: const Color(0xFF3949AB),
-              title: t('Hijri Calendar & Moon Sighting', 'ہجری کیلنڈر اور رویتِ ہلال'),
-              subtitle: t(
-                'Adjust Islamic month start dates dynamically on GitHub Gist without releasing an app store update',
-                'ایپ اپڈیٹ کے بغیر گٹ ہب گسٹ کے ذریعے اسلامی مہینوں کی تاریخیں تبدیل کریں',
-              ),
-              badgeText: t('Live Gist', 'لائیو گسٹ'),
-              badgeColor: const Color(0xFF3949AB),
-              isDark: isDark,
-              fontFamily: urduFont,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const DeveloperGistManagerScreen(initialTabIndex: 0),
-                  ),
-                );
-              },
-            ),
-
-            const SizedBox(height: 10),
-
-            // Module 4: In-App Announcements & Popups
-            _buildActionCard(
-              context: context,
-              icon: Icons.campaign_rounded,
-              iconBgColor: const Color(0xFFD81B60),
-              title: t('Announcements & Popups', 'اعلانات اور پاپ اپ الرٹس'),
-              subtitle: t(
-                'Configure Ramadan/Eid alert popups, persistent banners & urgent notices for all users',
-                'رمضان/عید الرٹس، بینرز اور تمام صارفین کے لیے اہم اعلانات کا انتظام',
-              ),
-              badgeText: t('In-App Alerts', 'ایپ الرٹس'),
-              badgeColor: const Color(0xFFD81B60),
-              isDark: isDark,
-              fontFamily: urduFont,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const DeveloperGistManagerScreen(initialTabIndex: 1),
-                  ),
-                );
-              },
-            ),
-
-            const SizedBox(height: 10),
-
-            // Module 5: System & Error Logs
-            _buildActionCard(
-              context: context,
-              icon: Icons.receipt_long_rounded,
-              iconBgColor: const Color(0xFF455A64),
-              title: t('System & Error Logs', 'سسٹم اور ایرر لاگز'),
-              subtitle: t(
-                'Live runtime diagnostics, background sync logs, alarms, and exceptions',
-                'لائیو رن ٹائم ایونٹس، پس منظر کے کام، الارمز اور ایرر لاگز کی نگرانی',
-              ),
-              badgeText: DeveloperLogService.instance.errorCount > 0
-                  ? t('${DeveloperLogService.instance.errorCount} Errors', '${DeveloperLogService.instance.errorCount} ایررز')
-                  : t('${DeveloperLogService.instance.totalCount} Events', '${DeveloperLogService.instance.totalCount} ایونٹس'),
-              badgeColor: DeveloperLogService.instance.errorCount > 0
-                  ? const Color(0xFFE53935)
-                  : const Color(0xFF455A64),
-              isDark: isDark,
-              fontFamily: urduFont,
-              onTap: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const DeveloperLogsScreen()),
-                );
-                if (mounted) setState(() {});
-              },
-            ),
-
-            const SizedBox(height: 10),
-
-            // Module 6: Android Widgets Lab
-            _buildActionCard(
-              context: context,
-              icon: Icons.widgets_rounded,
-              iconBgColor: const Color(0xFF00796B),
-              title: t('Android Widgets Lab', 'اینڈرائیڈ وجیٹس لیب'),
-              subtitle: t(
-                'Inspect all 7 Android home-screen widget providers & force-refresh live widgets',
-                'تمام 7 اینڈرائیڈ ہوم اسکرین وجیٹس کی جانچ اور فورس ریفریش',
-              ),
-              badgeText: t('7 Widgets', '7 وجیٹس'),
-              badgeColor: const Color(0xFF00796B),
-              isDark: isDark,
-              fontFamily: urduFont,
-              onTap: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const DeveloperSimulatorScreen()),
-                );
-                if (mounted) setState(() {});
-              },
-            ),
-
-            const SizedBox(height: 10),
-
-            // Module 7: Data Integrity & Timing Validator
-            _buildActionCard(
-              context: context,
-              icon: Icons.fact_check_rounded,
-              iconBgColor: const Color(0xFF2E7D32),
-              title: t('Data Integrity & Timing Validator', 'ڈیٹا اور اوقات کی درستگی کی جانچ'),
-              subtitle: t(
-                'Scan all 365 days of Jantri & masajid directory for chronological errors and invalid data',
-                'سال کے 365 دنوں کے اوقات اور مساجد ڈائریکٹری کی درستگی اور ترتیب کی خودکار جانچ',
-              ),
-              badgeText: t('365 Days', '365 دن'),
-              badgeColor: const Color(0xFF2E7D32),
-              isDark: isDark,
-              fontFamily: urduFont,
-              onTap: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const DeveloperValidatorScreen()),
-                );
-                if (mounted) setState(() {});
-              },
-            ),
-
-            const SizedBox(height: 10),
-
-            // Module 8: Cloud & Network Health Ping
-            _buildActionCard(
-              context: context,
-              icon: Icons.cloud_sync_rounded,
-              iconBgColor: const Color(0xFF0288D1),
-              title: t('Cloud & Network Health Ping', 'کلاؤڈ اور نیٹ ورک ہیلتھ پنگ'),
-              subtitle: t(
-                'Live ping & latency check for GitHub Gist API, Raw CDN, Firebase, and rate limits',
-                'گٹ ہب جسٹ، فائر بیس اور نیٹ ورک کے لائیو رسپانس ٹائم اور ریٹ لمٹ کا معائنہ',
-              ),
-              badgeText: t('Live Ping', 'لائیو پنگ'),
-              badgeColor: const Color(0xFF0288D1),
-              isDark: isDark,
-              fontFamily: urduFont,
-              onTap: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const CloudHealthScreen()),
-                );
-                if (mounted) setState(() {});
-              },
+            // ── Modules 2-Column Grid ─────────────────────────────
+            GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 1.12,
+              children: [
+                _buildModuleGridCard(
+                  icon: Icons.calendar_month_rounded,
+                  color: const Color(0xFF2E7D32),
+                  title: t('Masjid Timings', 'مساجد اوقات'),
+                  subtitle: t('Edit times, map links & PINs', 'اوقات، لوکیشن اور پن'),
+                  badgeText: t('$updatedThisWeek recent', '$updatedThisWeek حالیہ'),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const DeveloperTimingsLogScreen()),
+                    );
+                    if (mounted) setState(() {});
+                  },
+                ),
+                _buildModuleGridCard(
+                  icon: Icons.add_business_rounded,
+                  color: const Color(0xFF00796B),
+                  title: t('Add Masjid', 'نئی مسجد'),
+                  subtitle: t('Register mosque in 10 langs', '10 زبانوں میں نئی مسجد'),
+                  badgeText: t('10 Langs', '10 زبانیں'),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: () async {
+                    final added = await Navigator.push<bool>(
+                      context,
+                      MaterialPageRoute(builder: (_) => const DeveloperAddMasjidScreen()),
+                    );
+                    if (added == true && mounted) {
+                      _triggerCloudSync();
+                    }
+                  },
+                ),
+                _buildModuleGridCard(
+                  icon: Icons.nightlight_round,
+                  color: const Color(0xFF3949AB),
+                  title: t('Hijri & Moon', 'ہجری اور چاند'),
+                  subtitle: t('Month start dates via Gist', 'گسٹ سے ہجری تاریخیں'),
+                  badgeText: t('Live Gist', 'لائیو'),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const DeveloperGistManagerScreen(initialTabIndex: 0),
+                      ),
+                    );
+                  },
+                ),
+                _buildModuleGridCard(
+                  icon: Icons.campaign_rounded,
+                  color: const Color(0xFFD81B60),
+                  title: t('Announcements', 'اعلانات'),
+                  subtitle: t('Popups & banners for users', 'پاپ اپ اور اہم الرٹس'),
+                  badgeText: t('Alerts', 'الرٹس'),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const DeveloperGistManagerScreen(initialTabIndex: 1),
+                      ),
+                    );
+                  },
+                ),
+                _buildModuleGridCard(
+                  icon: Icons.receipt_long_rounded,
+                  color: DeveloperLogService.instance.errorCount > 0
+                      ? const Color(0xFFE53935)
+                      : const Color(0xFF455A64),
+                  title: t('System Logs', 'سسٹم لاگز'),
+                  subtitle: t('Alarms, sync & exceptions', 'الارمز اور ایرر لاگز'),
+                  badgeText: DeveloperLogService.instance.errorCount > 0
+                      ? t('${DeveloperLogService.instance.errorCount} Errors', '${DeveloperLogService.instance.errorCount} ایررز')
+                      : t('${DeveloperLogService.instance.totalCount} Events', '${DeveloperLogService.instance.totalCount} ایونٹس'),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const DeveloperLogsScreen()),
+                    );
+                    if (mounted) setState(() {});
+                  },
+                ),
+                _buildModuleGridCard(
+                  icon: Icons.widgets_rounded,
+                  color: const Color(0xFF00796B),
+                  title: t('Widgets Lab', 'وجیٹس لیب'),
+                  subtitle: t('Timezones, simulator & refresh', 'ٹائم زون اور سمیولیٹر'),
+                  badgeText: t('11 Widgets', '11 وجیٹس'),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const DeveloperSimulatorScreen()),
+                    );
+                    if (mounted) setState(() {});
+                  },
+                ),
+                _buildModuleGridCard(
+                  icon: Icons.fact_check_rounded,
+                  color: const Color(0xFF2E7D32),
+                  title: t('Data Validator', 'ڈیٹا جانچ'),
+                  subtitle: t('Scan 365 days & masajid', '365 دن اور مساجد چیک'),
+                  badgeText: t('365 Days', '365 دن'),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const DeveloperValidatorScreen()),
+                    );
+                    if (mounted) setState(() {});
+                  },
+                ),
+                _buildModuleGridCard(
+                  icon: Icons.cloud_sync_rounded,
+                  color: const Color(0xFF0288D1),
+                  title: t('Cloud Health', 'کلاؤڈ ہیلتھ'),
+                  subtitle: t('Gist, Firebase & CDN ping', 'گسٹ اور فائر بیس پنگ'),
+                  badgeText: t('Live Ping', 'لائیو'),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const CloudHealthScreen()),
+                    );
+                    if (mounted) setState(() {});
+                  },
+                ),
+                _buildModuleGridCard(
+                  icon: Icons.photo_library_rounded,
+                  color: const Color(0xFF6A1B9A),
+                  title: t('Imam Photos', 'امام تصاویر'),
+                  subtitle: t('View & sync masjid photos', 'مساجد کی تصاویر دیکھیں'),
+                  badgeText: t('${MasjidPhotoService.instance.imamUploadedPhotos.length} Photos', '${MasjidPhotoService.instance.imamUploadedPhotos.length} تصاویر'),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: _showImamPhotosSheet,
+                ),
+              ],
             ),
 
             const SizedBox(height: 20),
@@ -1399,8 +1608,40 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                      icon: const Icon(Icons.assignment_turned_in_rounded, size: 16),
+                      label: Text(t('Copy / Share Diagnostics Report', 'تشخیصی رپورٹ کاپی / شیئر کریں'), style: TextStyle(fontSize: 12, fontFamily: urduFont)),
+                      onPressed: _exportDiagnosticsReport,
+                    ),
+                  ),
                 ],
               ),
+            ),
+
+            const SizedBox(height: 10),
+
+            // Module 9: Imam Masjid Photos Audit
+            _buildActionCard(
+              context: context,
+              icon: Icons.photo_library_rounded,
+              iconBgColor: const Color(0xFF6A1B9A),
+              title: t('Imam Masjid Photos Audit', 'امام مساجد تصاویر کا معائنہ'),
+              subtitle: t(
+                'View & sync exterior masjid photos uploaded by Imams and Muazzins',
+                'امام اور مؤذن صاحبان کی اپلوڈ کردہ مساجد کی تصاویر دیکھیں اور سنک کریں',
+              ),
+              badgeText: t('${MasjidPhotoService.instance.imamUploadedPhotos.length} Photos', '${MasjidPhotoService.instance.imamUploadedPhotos.length} تصاویر'),
+              badgeColor: const Color(0xFF6A1B9A),
+              isDark: isDark,
+              fontFamily: urduFont,
+              onTap: _showImamPhotosSheet,
             ),
 
             const SizedBox(height: 20),
@@ -1630,6 +1871,25 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                   ),
                 ],
               ),
+            ),
+
+            const SizedBox(height: 10),
+
+            // Module 9: Imam Masjid Photos Audit
+            _buildActionCard(
+              context: context,
+              icon: Icons.photo_library_rounded,
+              iconBgColor: const Color(0xFF6A1B9A),
+              title: t('Imam Masjid Photos Audit', 'امام مساجد تصاویر کا معائنہ'),
+              subtitle: t(
+                'View & sync exterior masjid photos uploaded by Imams and Muazzins',
+                'امام اور مؤذن صاحبان کی اپلوڈ کردہ مساجد کی تصاویر دیکھیں اور سنک کریں',
+              ),
+              badgeText: t('${MasjidPhotoService.instance.imamUploadedPhotos.length} Photos', '${MasjidPhotoService.instance.imamUploadedPhotos.length} تصاویر'),
+              badgeColor: const Color(0xFF6A1B9A),
+              isDark: isDark,
+              fontFamily: urduFont,
+              onTap: _showImamPhotosSheet,
             ),
 
             const SizedBox(height: 20),
@@ -1948,6 +2208,149 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
               overflow: TextOverflow.ellipsis,
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickActionChip({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required bool isDark,
+    required VoidCallback? onTap,
+    String? fontFamily,
+  }) {
+    return Expanded(
+      child: Material(
+        color: isDark ? const Color(0xFF182325) : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: color.withValues(alpha: 0.3)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18, color: color),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: fontFamily,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModuleGridCard({
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    required String badgeText,
+    required bool isDark,
+    required VoidCallback onTap,
+    String? fontFamily,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF182325) : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: isDark ? 0.28 : 0.16)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [color.withValues(alpha: 0.22), color.withValues(alpha: 0.08)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(icon, color: color, size: 20),
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        badgeText,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
+                          fontFamily: fontFamily,
+                          color: color,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const Spacer(),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: fontFamily,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.25,
+                    fontFamily: fontFamily,
+                    color: isDark ? Colors.white60 : Colors.black54,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

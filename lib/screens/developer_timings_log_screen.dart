@@ -2,14 +2,18 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../providers/settings_provider.dart';
 import '../services/jamaat_times_service.dart';
+import '../services/masjid_photo_service.dart';
 import '../services/developer_gist_service.dart';
 import '../services/app_activity_service.dart';
 import '../utils/app_theme.dart';
 import '../utils/url_helper.dart';
+import '../widgets/masjid_photo_manager_box.dart';
 import 'developer_gist_manager_screen.dart';
 import 'developer_add_masjid_screen.dart';
 import '../services/imam_notice_service.dart';
@@ -40,12 +44,18 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
   @override
   void initState() {
     super.initState();
+    MasjidPhotoService.instance.addListener(_onPhotosChanged);
     _fetchActivityStats();
     _scrollController.addListener(_onScroll);
   }
 
+  void _onPhotosChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    MasjidPhotoService.instance.removeListener(_onPhotosChanged);
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
@@ -67,6 +77,7 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
 
   Future<void> _fetchActivityStats() async {
     setState(() => _isLoadingActivity = true);
+    MasjidPhotoService.instance.fetchAllRemote();
     final stats = await AppActivityService.fetchDailyStats();
     final lifetime = await AppActivityService.fetchLifetimeStats();
     final heartbeats = await AppActivityService.fetchImamHeartbeats();
@@ -251,6 +262,7 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
       'stale' => isUrdu ? '> ${ImamNoticeService.settings.overdueDays} دن سے زائد' : '> ${ImamNoticeService.settings.overdueDays} Days Overdue',
       'default' => isUrdu ? 'غیر تبدیل شدہ (طے شدہ)' : 'Unchanged (Default)',
       'hidden' => isUrdu ? 'پوشیدہ مساجد' : 'Hidden Masajid',
+      'imam_photos' => isUrdu ? 'امام کی تصاویر' : 'Imam Photos',
       _ => isUrdu ? 'تمام مساجد' : 'All Masajid',
     };
 
@@ -351,6 +363,9 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
         .length;
     final totalDefault = records.where((r) => r.latestDate == null).length;
     final totalHidden = records.where((r) => r.masjid.isHidden).length;
+    final totalImamPhotos = records
+        .where((r) => MasjidPhotoService.instance.isUploadedByImam(r.masjid.id))
+        .length;
 
     // Filtering
     final filtered = records.where((r) {
@@ -377,6 +392,8 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
         if (r.latestDate != null) return false;
       } else if (_filter == 'hidden') {
         if (!r.masjid.isHidden) return false;
+      } else if (_filter == 'imam_photos') {
+        if (!MasjidPhotoService.instance.isUploadedByImam(r.masjid.id)) return false;
       }
       return true;
     }).toList();
@@ -1022,6 +1039,15 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                           children: [
                             _buildFilterChip('all', t('All (${allMasajid.length})', 'تمام (${allMasajid.length})'), isDark, urduFont: urduFont),
                             const SizedBox(width: 8),
+                            _buildFilterChip(
+                              'imam_photos',
+                              t('📷 Imam Photos ($totalImamPhotos)', '📷 امام تصاویر ($totalImamPhotos)'),
+                              isDark,
+                              accentColor: const Color(0xFF7C3AED),
+                              highlightWhenInactive: totalImamPhotos > 0,
+                              urduFont: urduFont,
+                            ),
+                            const SizedBox(width: 8),
                             _buildFilterChip('today', t('Today ($updatedToday)', 'آج ($updatedToday)'), isDark, urduFont: urduFont),
                             const SizedBox(width: 8),
                             _buildFilterChip('week', t('This Week ($updatedThisWeek)', 'اس ہفتے ($updatedThisWeek)'), isDark, urduFont: urduFont),
@@ -1447,26 +1473,41 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
     );
   }
 
-  Widget _buildFilterChip(String key, String label, bool isDark, {bool isAlert = false, String? urduFont}) {
+  Widget _buildFilterChip(
+    String key,
+    String label,
+    bool isDark, {
+    bool isAlert = false,
+    Color? accentColor,
+    bool highlightWhenInactive = false,
+    String? urduFont,
+  }) {
     final selected = _filter == key;
-    final activeBg = isAlert
-        ? const Color(0xFFC62828)
-        : (isDark ? const Color(0xFF2E7D32) : const Color(0xFF1B4332));
-    final inactiveBorder = isAlert
-        ? const Color(0xFFEF4444).withValues(alpha: 0.5)
-        : (isDark ? Colors.white12 : Colors.black12);
-    final inactiveText = isAlert
-        ? const Color(0xFFEF4444)
-        : (isDark ? Colors.white70 : Colors.black87);
+    final activeBg = accentColor ??
+        (isAlert
+            ? const Color(0xFFC62828)
+            : (isDark ? const Color(0xFF2E7D32) : const Color(0xFF1B4332)));
+    final inactiveBorder = accentColor != null && highlightWhenInactive
+        ? accentColor.withValues(alpha: 0.65)
+        : (isAlert
+            ? const Color(0xFFEF4444).withValues(alpha: 0.5)
+            : (isDark ? Colors.white12 : Colors.black12));
+    final inactiveText = accentColor != null && highlightWhenInactive
+        ? (isDark ? const Color(0xFFC4B5FD) : accentColor)
+        : (isAlert
+            ? const Color(0xFFEF4444)
+            : (isDark ? Colors.white70 : Colors.black87));
 
     return GestureDetector(
-      onTap: () => setState(() => _filter = key),
+      onTap: () => setState(() => _filter = (selected && key != 'all') ? 'all' : key),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: selected
               ? activeBg
-              : (isDark ? const Color(0xFF1E282A) : Colors.white),
+              : (accentColor != null && highlightWhenInactive
+                  ? accentColor.withValues(alpha: isDark ? 0.16 : 0.08)
+                  : (isDark ? const Color(0xFF1E282A) : Colors.white)),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: selected ? Colors.transparent : inactiveBorder,
@@ -1476,7 +1517,9 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
           label,
           style: TextStyle(
             fontSize: 11.5,
-            fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+            fontWeight: (selected || (accentColor != null && highlightWhenInactive))
+                ? FontWeight.bold
+                : FontWeight.normal,
             fontFamily: urduFont,
             color: selected ? Colors.white : inactiveText,
           ),
@@ -1880,10 +1923,9 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                                     color: isDark ? const Color(0xFFFCD34D) : const Color(0xFFB45309),
                                   ),
                                   const SizedBox(width: 4),
-                                  GestureDetector(
-                                    onTap: () => _showChangeMasjidDevNoteDialog(masjid, devNote ?? ''),
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(maxWidth: 130),
+                                  Flexible(
+                                    child: GestureDetector(
+                                      onTap: () => _showChangeMasjidDevNoteDialog(masjid, devNote ?? ''),
                                       child: Text(
                                         hasNote ? devNote : t('+ Note', '+ نوٹ'),
                                         maxLines: 1,
@@ -1907,6 +1949,129 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                                     ),
                                   ),
                                 ],
+                              ),
+                            );
+                          },
+                        ),
+                        // Quick Masjid Location (Google Maps Link / GPS) badge
+                        Builder(
+                          builder: (context) {
+                            final mapUrl = JamaatTimesService.instance.getMasjidMapUrl(masjid.id);
+                            final hasMap = mapUrl != null && mapUrl.isNotEmpty;
+                            return Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () => _showChangeMasjidLocationDialog(masjid, mapUrl ?? ''),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: hasMap
+                                        ? (isDark ? const Color(0xFF0284C7).withValues(alpha: 0.25) : const Color(0xFFE0F2FE))
+                                        : (isDark ? Colors.white.withValues(alpha: 0.07) : Colors.black.withValues(alpha: 0.04)),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: hasMap
+                                          ? const Color(0xFF0284C7).withValues(alpha: 0.45)
+                                          : (isDark ? Colors.white24 : Colors.black12),
+                                      width: 0.9,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.location_on_rounded,
+                                        size: 13,
+                                        color: hasMap
+                                            ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1))
+                                            : (isDark ? Colors.white60 : Colors.black54),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        hasMap ? t('Map ✓', 'لوکیشن ✓') : t('+ Location', '+ لوکیشن'),
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.bold,
+                                          fontFamily: urduFont,
+                                          color: hasMap
+                                              ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1))
+                                              : (isDark ? Colors.white60 : Colors.black54),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        Icons.edit_rounded,
+                                        size: 11.5,
+                                        color: hasMap
+                                            ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1))
+                                            : (isDark ? Colors.white54 : Colors.black45),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        // Quick Masjid Exterior Photo badge (highlights when Imam uploaded a photo)
+                        Builder(
+                          builder: (context) {
+                            final photoRec = MasjidPhotoService.instance.getPhoto(masjid.id);
+                            final hasPhoto = photoRec != null;
+                            final byImam = photoRec?.uploadedBy == 'imam';
+                            return Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: byImam
+                                    ? (isDark ? const Color(0xFF7C3AED).withValues(alpha: 0.28) : const Color(0xFFF3E8FF))
+                                    : hasPhoto
+                                        ? (isDark ? const Color(0xFF10B981).withValues(alpha: 0.22) : const Color(0xFFECFDF5))
+                                        : (isDark ? Colors.white.withValues(alpha: 0.07) : Colors.black.withValues(alpha: 0.04)),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: byImam
+                                      ? const Color(0xFF8B5CF6).withValues(alpha: 0.55)
+                                      : hasPhoto
+                                          ? const Color(0xFF10B981).withValues(alpha: 0.45)
+                                          : (isDark ? Colors.white24 : Colors.black12),
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: GestureDetector(
+                                onTap: () => _showManageMasjidPhotoDialog(masjid),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.photo_camera_rounded,
+                                      size: 12,
+                                      color: byImam
+                                          ? (isDark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9))
+                                          : hasPhoto
+                                              ? (isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857))
+                                              : (isDark ? Colors.white60 : Colors.black54),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      byImam
+                                          ? t('Imam Photo', 'امام تصویر')
+                                          : hasPhoto
+                                              ? t('Photo ✓', 'تصویر ✓')
+                                              : t('+ Photo', '+ تصویر'),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: urduFont,
+                                        color: byImam
+                                            ? (isDark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9))
+                                            : hasPhoto
+                                                ? (isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857))
+                                                : (isDark ? Colors.white60 : Colors.black54),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             );
                           },
@@ -2153,6 +2318,7 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                             final isInstantOn = ImamNoticeService.settings.forceInstantMasjids.contains(masjid.id);
                             return GestureDetector(
                               onTap: () async {
+                                final messenger = ScaffoldMessenger.of(context);
                                 final s = ImamNoticeService.settings;
                                 if (isInstantOn) {
                                   s.forceInstantMasjids.remove(masjid.id);
@@ -2162,7 +2328,7 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                                 await ImamNoticeService.syncSettingsToFirestore(s);
                                 if (mounted) {
                                   setState(() {});
-                                  ScaffoldMessenger.of(context).showSnackBar(
+                                  messenger.showSnackBar(
                                     SnackBar(
                                       content: Text(
                                         !isInstantOn
@@ -3197,6 +3363,219 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
     phone2Controller.dispose();
     name3Controller.dispose();
     phone3Controller.dispose();
+  }
+
+  /// Dialog for Developer to preview, upload, replace, or remove any Masjid's photo
+  Future<void> _showManageMasjidPhotoDialog(JamaatMasjidInfo masjid) async {
+    final settings = Provider.of<SettingsProvider>(context, listen: false);
+    final masjidName = _isUrdu ? masjid.getNameFor('urdu') : masjid.nameKey;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Theme.of(ctx).brightness == Brightness.dark ? const Color(0xFF1E282A) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        contentPadding: const EdgeInsets.fromLTRB(14, 16, 14, 8),
+        content: SizedBox(
+          width: 360,
+          child: SingleChildScrollView(
+            child: MasjidPhotoManagerBox(
+              masjidId: masjid.id,
+              masjidName: masjidName,
+              language: settings.language,
+              isDeveloper: true,
+              onChanged: () {
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(_t('Close', 'بند کریں')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Dialog to add, edit, or clear Google Maps Location for a specific Mosque
+  Future<void> _showChangeMasjidLocationDialog(JamaatMasjidInfo masjid, String currentMapUrl) async {
+    final isUrdu = _isUrdu;
+    final urduFont = _urduFont;
+    final masjidName = isUrdu ? masjid.getNameFor('urdu') : masjid.nameKey;
+    final urlController = TextEditingController(text: currentMapUrl);
+    bool isSaving = false;
+    bool isFetchingGps = false;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            return AlertDialog(
+              backgroundColor: isDark ? const Color(0xFF1E282A) : Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0EA5E9).withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.location_on_rounded, color: Color(0xFF0EA5E9), size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _t('Masjid Location (Maps)', 'مسجد لوکیشن (گوگل میپس)'),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                        ),
+                        Text(
+                          masjidName,
+                          style: TextStyle(fontSize: 12, fontFamily: urduFont, color: isDark ? Colors.white60 : Colors.black54),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _t(
+                      'Paste a Google Maps link or coordinates (lat, lng). Leave empty to hide the Map button.',
+                      'گوگل میپس لنک یا GPS کوآرڈینیٹس پیسٹ کریں۔ خالی چھوڑنے پر میپ بٹن غائب ہو جائے گا۔',
+                    ),
+                    style: TextStyle(fontSize: 12, fontFamily: urduFont, color: isDark ? Colors.white70 : Colors.black87),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: urlController,
+                    maxLines: 2,
+                    autofocus: true,
+                    keyboardType: TextInputType.url,
+                    style: TextStyle(fontSize: 13, color: isDark ? Colors.white : Colors.black87),
+                    decoration: InputDecoration(
+                      labelText: _t('Google Maps Link / GPS', 'گوگل میپس لنک / GPS'),
+                      hintText: 'https://maps.app.goo.gl/...',
+                      prefixIcon: const Icon(Icons.map_rounded, size: 20, color: Color(0xFF0EA5E9)),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      suffixIcon: urlController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear_rounded),
+                              onPressed: () => setDialogState(() => urlController.clear()),
+                            )
+                          : null,
+                    ),
+                    onChanged: (_) => setDialogState(() {}),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final data = await Clipboard.getData(Clipboard.kTextPlain);
+                          final pasted = data?.text?.trim() ?? '';
+                          if (pasted.isNotEmpty) {
+                            setDialogState(() => urlController.text = pasted);
+                          }
+                        },
+                        icon: const Icon(Icons.content_paste_rounded, size: 15),
+                        label: Text(_t('Paste', 'پیسٹ'), style: TextStyle(fontSize: 12, fontFamily: urduFont)),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: isFetchingGps ? null : () async {
+                          setDialogState(() => isFetchingGps = true);
+                          try {
+                            LocationPermission perm = await Geolocator.checkPermission();
+                            if (perm == LocationPermission.denied) {
+                              perm = await Geolocator.requestPermission();
+                            }
+                            if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+                              return;
+                            }
+                            final pos = await Geolocator.getCurrentPosition(
+                              locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+                            );
+                            final url = 'https://www.google.com/maps/search/?api=1&query=${pos.latitude.toStringAsFixed(6)},${pos.longitude.toStringAsFixed(6)}';
+                            setDialogState(() => urlController.text = url);
+                          } catch (_) {
+                          } finally {
+                            setDialogState(() => isFetchingGps = false);
+                          }
+                        },
+                        icon: isFetchingGps
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.my_location_rounded, size: 15),
+                        label: Text(_t('Current GPS', 'موجودہ GPS'), style: TextStyle(fontSize: 12, fontFamily: urduFont)),
+                      ),
+                      if (urlController.text.trim().isNotEmpty)
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final normalized = JamaatTimesService.normalizeMapUrl(urlController.text);
+                            final uri = Uri.tryParse(normalized);
+                            if (uri != null) {
+                              await launchUrl(uri, mode: LaunchMode.externalApplication);
+                            }
+                          },
+                          icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                          label: Text(_t('Test Map', 'چیک کریں'), style: TextStyle(fontSize: 12, fontFamily: urduFont)),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                  child: Text(_t('Cancel', 'منسوخ')),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0EA5E9),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          setDialogState(() => isSaving = true);
+                          final res = await JamaatTimesService.instance.updateMasjidLocation(
+                            masjidId: masjid.id,
+                            newMapUrl: urlController.text.trim(),
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              SnackBar(
+                                content: Text(res.message),
+                                backgroundColor: res.success ? const Color(0xFF1B4332) : Colors.red.shade700,
+                              ),
+                            );
+                            setState(() {});
+                          }
+                        },
+                  child: isSaving
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : Text(_t('Save & Sync', 'محفوظ کریں')),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    urlController.dispose();
   }
 
   /// Dialog to view, assign, or edit Developer Private Note for a specific Mosque

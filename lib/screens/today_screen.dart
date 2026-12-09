@@ -27,11 +27,11 @@ class TodayScreen extends StatefulWidget {
 }
 
 class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
-  DateTime _selectedDate = DateTime.now();
+  DateTime _selectedDate = TimingsData.instance.nowForTimings();
   DayTiming? _today;
   PrayerStateResult? _state;
   Timer? _ticker;
-  DateTime _now = DateTime.now();
+  DateTime _now = TimingsData.instance.nowForTimings();
   int _widgetTick = 0;
   bool _isSuhoorIftarDismissed = false;
 
@@ -49,7 +49,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
     _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) {
       if (mounted && widget.isActive) {
-        final newNow = DateTime.now();
+        final newNow = TimingsData.instance.nowForTimings();
         if (newNow.second != _now.second) {
           setState(() {
             _now = newNow;
@@ -74,7 +74,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
   void didUpdateWidget(covariant TodayScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive && !oldWidget.isActive) {
-      _now = DateTime.now();
+      _now = TimingsData.instance.nowForTimings();
       _computeNextPrayer();
       _startTicker();
     } else if (!widget.isActive && oldWidget.isActive) {
@@ -87,7 +87,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       if (widget.isActive && mounted) {
         setState(() {
-          _now = DateTime.now();
+          _now = TimingsData.instance.nowForTimings();
           _computeNextPrayer();
         });
         _startTicker();
@@ -170,7 +170,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
 
   void _resetToToday() {
     setState(() {
-      _selectedDate = DateTime.now();
+      _selectedDate = TimingsData.instance.nowForTimings();
       _loadTimings();
     });
   }
@@ -178,18 +178,20 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
-    
+    final effectiveNow = TimingsData.instance.nowForTimings();
+    _now = effectiveNow;
+
     // Refresh timings in case location settings changed
     _today = TimingsData.instance.timingFor(_selectedDate);
-    if (_today != null && DateUtils.isSameDay(_selectedDate, _now)) {
-      _state = computePrayerState(_now, _today!);
+    if (_today != null && DateUtils.isSameDay(_selectedDate, effectiveNow)) {
+      _state = computePrayerState(effectiveNow, _today!);
     } else {
       _state = null;
     }
 
     final hijriAdj = settings.hijriAdjustment;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isTodaySelected = DateUtils.isSameDay(_selectedDate, DateTime.now());
+    final isTodaySelected = DateUtils.isSameDay(_selectedDate, effectiveNow);
     final isSmall = MediaQuery.of(context).size.height < 680;
     final appFont = AppTheme.getFontForLanguage(context, settings.language);
 
@@ -243,7 +245,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          DateUtils.isSameDay(_selectedDate, DateTime.now())
+                          isTodaySelected
                               ? HijriConverter.todayHijri(
                                   adjustment: hijriAdj,
                                   language: settings.language,

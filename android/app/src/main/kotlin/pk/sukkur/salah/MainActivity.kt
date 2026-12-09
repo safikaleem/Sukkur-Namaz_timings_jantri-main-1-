@@ -18,6 +18,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import androidx.activity.enableEdgeToEdge
+import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -67,6 +68,13 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Ensure FlutterLoader (and flutterApplicationInfo) is initialized before
+        // super.onCreate() so FragmentManager restoring a FlutterFragment after
+        // process death never hits a null flutterAssetsDir in findAppBundlePath().
+        val loader = FlutterInjector.instance().flutterLoader()
+        if (!loader.initialized()) {
+            loader.startInitialization(applicationContext)
+        }
         // Mark app open immediately before super.onCreate so any concurrent
         // PrayerAlarmReceiver broadcast suppresses overdue (>60s) alarms.
         // Heavy guardian disk/IPC sweep is debounced past the first frame draw.

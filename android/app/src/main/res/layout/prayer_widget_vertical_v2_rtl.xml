@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root_vertical_v2"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_background"
+    android:padding="10dp">
+
+    <!-- Header: Live Clock + City/Date + Hijri -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:layoutDirection="ltr" android:baselineAligned="true">
+            <TextClock android:id="@+id/v2_clock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="22sp" android:textStyle="bold" android:format12Hour="h:mm" android:format24Hour="HH:mm" android:includeFontPadding="false" />
+            <TextClock android:id="@+id/v2_ampm" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="10sp" android:textStyle="bold" android:layout_marginStart="2dp" android:format12Hour="a" android:format24Hour="" android:includeFontPadding="false" />
+        </LinearLayout>
+        <TextView android:id="@+id/v2_city_date" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="سکھر، ۵ دسمبر ۲۰۲۶" android:textColor="#10B981" android:textSize="10.5sp" android:textStyle="bold" android:layout_marginTop="2dp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        <TextView android:id="@+id/v2_hijri" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="۲۴ جمادی الثانی ۱۴۴۸" android:textSize="9.5sp" android:layout_marginTop="1dp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+    </LinearLayout>
+
+    <!-- 10 Vertical Rows (RTL: Time Left, Prayer Name Right) -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:layout_marginTop="6dp" android:layout_marginBottom="6dp">
+        <LinearLayout android:id="@+id/v2_row_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="7dp" android:paddingEnd="7dp">
+            <TextView android:id="@+id/v2_time_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5:31" android:textSize="10.5sp" android:textStyle="bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/v2_name_0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="right" android:textAlignment="gravity" android:text="سحر" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/v2_row_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="7dp" android:paddingEnd="7dp">
+            <TextView android:id="@+id/v2_time_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5:37" android:textSize="10.5sp" android:textStyle="bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/v2_name_1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="right" android:textAlignment="gravity" android:text="فجر" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/v2_row_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="7dp" android:paddingEnd="7dp">
+            <TextView android:id="@+id/v2_time_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="6:58" android:textSize="10.5sp" android:textStyle="bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/v2_name_2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="right" android:textAlignment="gravity" android:text="طلوع" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/v2_row_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="7dp" android:paddingEnd="7dp">
+            <TextView android:id="@+id/v2_time_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="7:18" android:textSize="10.5sp" android:textStyle="bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/v2_name_3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="right" android:textAlignment="gravity" android:text="اشراق" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/v2_row_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="7dp" android:paddingEnd="7dp">
+            <TextView android:id="@+id/v2_time_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="12:16" android:textSize="10.5sp" android:textStyle="bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/v2_name_4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="right" android:textAlignment="gravity" android:text="زوال" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/v2_row_5" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="7dp" android:paddingEnd="7dp">
+            <TextView android:id="@+id/v2_time_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="12:21" android:textSize="10.5sp" android:textStyle="bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/v2_name_5" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="right" android:textAlignment="gravity" android:text="ظہر" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/v2_row_6" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="7dp" android:paddingEnd="7dp">
+            <TextView android:id="@+id/v2_time_6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="3:28" android:textSize="10.5sp" android:textStyle="bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/v2_name_6" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="right" android:textAlignment="gravity" android:text="مثل اول" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/v2_row_7" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_cell_active" android:paddingStart="7dp" android:paddingEnd="7dp">
+            <TextView android:id="@+id/v2_time_7" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="4:16" android:textSize="10.5sp" android:textStyle="bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/v2_name_7" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="right" android:textAlignment="gravity" android:text="عصر" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/v2_row_8" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="7dp" android:paddingEnd="7dp">
+            <TextView android:id="@+id/v2_time_8" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5:34" android:textSize="10.5sp" android:textStyle="bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/v2_name_8" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="right" android:textAlignment="gravity" android:text="مغرب" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/v2_row_9" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="7dp" android:paddingEnd="7dp">
+            <TextView android:id="@+id/v2_time_9" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="6:56" android:textSize="10.5sp" android:textStyle="bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/v2_name_9" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="right" android:textAlignment="gravity" android:text="عشاء" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Bottom Glowing Running +/- Countdown Pill (RTL: +/- Left, Prayer Name Right) -->
+    <LinearLayout
+        android:id="@+id/v2_pill"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/widget_pill_emerald"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp">
+        <Chronometer android:id="@+id/v2_pill_cd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#10B981" android:textSize="10.5sp" android:textStyle="bold" android:layout_marginEnd="6dp" android:includeFontPadding="false" />
+        <TextView android:id="@+id/v2_pill_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="right" android:textAlignment="gravity" android:text="عصر" android:textColor="#10B981" android:textSize="10.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+    </LinearLayout>
+
+</LinearLayout>

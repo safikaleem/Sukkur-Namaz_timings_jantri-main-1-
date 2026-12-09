@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent">
+
+    <!-- Perfect circular disc (resized cleanly on Android 12+ via applyWidgetOptions) -->
+    <FrameLayout
+        android:id="@+id/widget_circle_disc"
+        android:layout_width="210dp"
+        android:layout_height="210dp"
+        android:layout_gravity="center">
+
+        <!-- Canvas-rendered luxury disc + watch bezel + bidirectional running progress edge -->
+        <ImageView
+            android:id="@+id/widget_circle_edge_canvas"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitXY"
+            android:contentDescription="Circle Progress Edge" />
+
+        <!-- Content centered inside the circular disc -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:padding="20dp">
+
+            <!-- City Pill -->
+            <TextView
+                android:id="@+id/widget_circle_location"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_pill_emerald"
+                android:paddingStart="13dp"
+                android:paddingEnd="13dp"
+                android:paddingTop="1dp"
+                android:paddingBottom="1dp"
+                android:text="سکھر"
+                android:textColor="#10B981"
+                android:textSize="14sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:fontFamily="@font/jameel_noori_nastaleeq_kasheeda" />
+
+            <!-- Day Name + Gregorian Date -->
+            <TextView
+                android:id="@+id/widget_circle_gregorian"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ہفتہ، ۵ دسمبر ۲۰۲۶"
+                android:textSize="15sp"
+                android:layout_marginTop="2dp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:fontFamily="@font/jameel_noori_nastaleeq_kasheeda" />
+
+            <!-- Hijri Date -->
+            <TextView
+                android:id="@+id/widget_circle_hijri"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="۲۴ جمادی الثانی ۱۴۴۸"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:fontFamily="@font/jameel_noori_nastaleeq_kasheeda" />
+
+            <!-- Hero Digital Clock Box -->
+            <LinearLayout
+                android:id="@+id/widget_circle_digital_box"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layoutDirection="ltr"
+                android:baselineAligned="true"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="3dp">
+
+                <TextClock
+                    android:id="@+id/widget_circle_clock_digital"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="40sp"
+                    android:textStyle="bold"
+                    android:format12Hour="h:mm"
+                    android:format24Hour="HH:mm"
+                    android:includeFontPadding="false" />
+
+                <TextClock
+                    android:id="@+id/widget_circle_clock_ampm"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#F59E0B"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:layout_marginStart="3dp"
+                    android:format12Hour="a"
+                    android:format24Hour=""
+                    android:includeFontPadding="false" />
+            </LinearLayout>
+
+            <!-- Analog Clock Box (toggled in Prayer Widgets) -->
+            <FrameLayout
+                android:id="@+id/widget_circle_analog_box"
+                android:layout_width="80dp"
+                android:layout_height="80dp"
+                android:layout_marginTop="3dp"
+                android:layout_marginBottom="3dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/widget_circle_clock_dial_dynamic"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="Analog Dial" />
+
+                <AnalogClock
+                    android:id="@+id/widget_circle_clock_analog"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+            </FrameLayout>
+
+            <!-- Next Prayer Name & Time -->
+            <TextView
+                android:id="@+id/widget_circle_prayer_info"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="طلوع آفتاب — 7:00 AM"
+                android:textSize="15.5sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:fontFamily="@font/jameel_noori_nastaleeq_kasheeda" />
+
+            <!-- Glowing Running +/- Countdown Pill -->
+            <LinearLayout
+                android:id="@+id/widget_circle_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:background="@drawable/widget_pill_emerald"
+                android:paddingStart="13dp"
+                android:paddingEnd="13dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:layout_marginTop="4dp">
+
+                <Chronometer
+                    android:id="@+id/widget_circle_countdown"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#10B981"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    android:includeFontPadding="false" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

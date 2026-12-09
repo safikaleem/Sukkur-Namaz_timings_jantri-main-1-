@@ -111,7 +111,7 @@ class QuranDownloadService {
       final tempFile = File('${targetFile.path}.part');
       try {
         final request = await client.getUrl(url).timeout(const Duration(seconds: 25));
-        request.headers.set('User-Agent', 'SukkurSalah-Android/1.5.8');
+        request.headers.set('User-Agent', 'SukkurSalah-Android/1.6.1');
         final response = await request.close().timeout(const Duration(seconds: 25));
 
         if (response.statusCode != 200) {

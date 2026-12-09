@@ -76,6 +76,9 @@ class HijriConverter {
   // Active month starts map (defaults merged with any online synced updates).
   static final Map<String, DateTime> _activeMonthStarts =
       Map.from(_defaultMonthStarts);
+  static List<MapEntry<String, DateTime>>? _sortedCache;
+  static int? _lastConvertKey;
+  static HijriDateResult? _lastConvertResult;
 
   /// Applies updated month starts (e.g. from online Ruet-e-Hilal sync).
   static void applyMonthStarts(Map<String, String> newStarts) {
@@ -87,13 +90,20 @@ class HijriConverter {
         }
       } catch (_) {}
     });
+    _sortedCache = null;
+    _lastConvertKey = null;
+    _lastConvertResult = null;
   }
 
   /// Converts a Gregorian date into a Hijri date with exact month lengths.
   static HijriDateResult convertDate(DateTime date) {
+    final key = date.year * 10000 + date.month * 100 + date.day;
+    if (_lastConvertKey == key && _lastConvertResult != null) {
+      return _lastConvertResult!;
+    }
     final target = DateTime(date.year, date.month, date.day);
-    final sorted = _activeMonthStarts.entries.toList()
-      ..sort((a, b) => a.value.compareTo(b.value));
+    final sorted = _sortedCache ??= (_activeMonthStarts.entries.toList()
+      ..sort((a, b) => a.value.compareTo(b.value)));
 
     // Check if target is within our table range
     if (sorted.isNotEmpty &&
@@ -121,23 +131,29 @@ class HijriConverter {
         }
 
         final d = target.difference(start).inDays + 1;
-        return HijriDateResult(
+        final res = HijriDateResult(
           hDay: d,
           hMonth: m,
           hYear: y,
           lengthOfMonth: len,
         );
+        _lastConvertKey = key;
+        _lastConvertResult = res;
+        return res;
       }
     }
 
     // Fallback to standard HijriCalendar if outside defined table range
     final h = HijriCalendar.fromDate(target);
-    return HijriDateResult(
+    final res = HijriDateResult(
       hDay: h.hDay,
       hMonth: h.hMonth,
       hYear: h.hYear,
       lengthOfMonth: h.lengthOfMonth,
     );
+    _lastConvertKey = key;
+    _lastConvertResult = res;
+    return res;
   }
 
   /// Returns today's Hijri date result.

@@ -1179,7 +1179,9 @@ class SettingsProvider extends ChangeNotifier {
     });
 
     if (_locationMode == LocationMode.world && _latitude != null && _longitude != null) {
-      if (prefs.getString('world_timings_cache') == null) {
+      final cachedYear = prefs.getInt('world_timings_cache_year');
+      final currentYear = TimingsData.instance.nowForTimings().year;
+      if (prefs.getString('world_timings_cache') == null || cachedYear != currentYear) {
         TimingsData.instance.syncWorldTimingsToCache().then((_) {
           WidgetService.updateWidget();
         });

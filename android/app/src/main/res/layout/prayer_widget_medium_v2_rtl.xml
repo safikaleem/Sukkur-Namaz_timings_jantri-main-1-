@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root_medium_v2"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_background"
+    android:padding="10dp">
+
+    <!-- RTL Header: Live Clock + Running +/- Pill (Left) | City/Dates + Emerald Day Badge (Right) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="start"
+            android:layout_marginEnd="6dp">
+
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:layoutDirection="ltr" android:baselineAligned="true">
+                <TextClock android:id="@+id/m2_clock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="16sp" android:textStyle="bold" android:format12Hour="h:mm" android:format24Hour="HH:mm" android:includeFontPadding="false" />
+                <TextClock android:id="@+id/m2_ampm" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="8.5sp" android:textStyle="bold" android:layout_marginStart="2dp" android:format12Hour="a" android:format24Hour="" android:includeFontPadding="false" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/m2_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/widget_pill_emerald"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:layout_marginTop="2dp">
+                <Chronometer android:id="@+id/m2_pill_cd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#10B981" android:textSize="9sp" android:textStyle="bold" android:layout_marginEnd="4dp" android:includeFontPadding="false" />
+                <TextView android:id="@+id/m2_pill_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="عصر" android:textColor="#10B981" android:textSize="9sp" android:textStyle="bold" android:includeFontPadding="false" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="end"
+            android:layout_marginEnd="8dp">
+            <TextView android:id="@+id/m2_city_date" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end" android:text="سکھر، ۵ دسمبر ۲۰۲۶" android:textSize="11.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/m2_hijri" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end" android:text="۲۴ جمادی الثانی ۱۴۴۸" android:textSize="10sp" android:layout_marginTop="2dp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="42dp"
+            android:layout_height="44dp"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/widget_day_badge">
+            <TextView android:id="@+id/m2_day_num" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="۵" android:textColor="#FFFFFFFF" android:textSize="16sp" android:textStyle="bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/m2_day_short" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ہفتہ" android:textColor="#E6FFFFFF" android:textSize="8.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:includeFontPadding="false" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Row 1 RTL (Right-to-Left: Cells 4..0) -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:layout_marginTop="7dp" android:layout_marginBottom="4dp">
+        <LinearLayout android:id="@+id/m2_cell_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="2dp" android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/m2_name_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="زوال" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/m2_time_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="12:16" android:textSize="8.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:maxLines="1" android:includeFontPadding="false" />
+            <Chronometer android:id="@+id/m2_cd_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="8sp" android:textStyle="bold" android:visibility="gone" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/m2_cell_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="2dp" android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/m2_name_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="اشراق" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/m2_time_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="7:18" android:textSize="8.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:maxLines="1" android:includeFontPadding="false" />
+            <Chronometer android:id="@+id/m2_cd_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="8sp" android:textStyle="bold" android:visibility="gone" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/m2_cell_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="2dp" android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/m2_name_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="طلوع" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/m2_time_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="6:58" android:textSize="8.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:maxLines="1" android:includeFontPadding="false" />
+            <Chronometer android:id="@+id/m2_cd_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="8sp" android:textStyle="bold" android:visibility="gone" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/m2_cell_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="2dp" android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/m2_name_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="فجر" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/m2_time_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5:37" android:textSize="8.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:maxLines="1" android:includeFontPadding="false" />
+            <Chronometer android:id="@+id/m2_cd_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="8sp" android:textStyle="bold" android:visibility="gone" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/m2_cell_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="2dp">
+            <TextView android:id="@+id/m2_name_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="سحر" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/m2_time_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5:31" android:textSize="8.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:maxLines="1" android:includeFontPadding="false" />
+            <Chronometer android:id="@+id/m2_cd_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="8sp" android:textStyle="bold" android:visibility="gone" android:includeFontPadding="false" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Row 2 RTL (Right-to-Left: Cells 9..5) -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/m2_cell_9" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="2dp" android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/m2_name_9" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="عشاء" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/m2_time_9" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="6:56" android:textSize="8.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:maxLines="1" android:includeFontPadding="false" />
+            <Chronometer android:id="@+id/m2_cd_9" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="8sp" android:textStyle="bold" android:visibility="gone" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/m2_cell_8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="2dp" android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/m2_name_8" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="مغرب" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/m2_time_8" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5:34" android:textSize="8.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:maxLines="1" android:includeFontPadding="false" />
+            <Chronometer android:id="@+id/m2_cd_8" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="8sp" android:textStyle="bold" android:visibility="gone" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/m2_cell_7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_active" android:padding="2dp" android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/m2_name_7" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="عصر" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/m2_time_7" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="4:16" android:textSize="8.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:maxLines="1" android:includeFontPadding="false" />
+            <Chronometer android:id="@+id/m2_cd_7" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="8sp" android:textStyle="bold" android:visibility="gone" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/m2_cell_6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="2dp" android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/m2_name_6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="مثل اول" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/m2_time_6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="3:28" android:textSize="8.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:maxLines="1" android:includeFontPadding="false" />
+            <Chronometer android:id="@+id/m2_cd_6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="8sp" android:textStyle="bold" android:visibility="gone" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/m2_cell_5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_cell_bg" android:padding="2dp">
+            <TextView android:id="@+id/m2_name_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ظہر" android:textSize="8.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+            <TextView android:id="@+id/m2_time_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="12:21" android:textSize="8.5sp" android:textStyle="bold" android:layout_marginTop="1dp" android:maxLines="1" android:includeFontPadding="false" />
+            <Chronometer android:id="@+id/m2_cd_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="8sp" android:textStyle="bold" android:visibility="gone" android:includeFontPadding="false" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

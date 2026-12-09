@@ -1,13 +1,16 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../providers/settings_provider.dart';
 import '../services/developer_gist_service.dart';
 import '../services/jamaat_times_service.dart';
 import '../services/masjid_translation_service.dart';
 import '../utils/app_theme.dart';
+import '../widgets/masjid_photo_manager_box.dart';
 import '../l10n/world_translations.dart';
 
 /// Screen for adding a new Masjid dynamically across all 10 languages,
@@ -68,6 +71,8 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
   final _contact3NameController = TextEditingController(text: 'Committee Admin');
   final _contact3PhoneController = TextEditingController();
   final _devNoteController = TextEditingController();
+  final _mapUrlController = TextEditingController();
+  bool _isFetchingGps = false;
   String _selectedCity = 'sukkur';
   bool _idManuallyEdited = false;
   bool _isSaving = false;
@@ -159,6 +164,8 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
 
       final currentDevNote = m.devNote ?? JamaatTimesService.instance.getMasjidDevNote(m.id);
       _devNoteController.text = currentDevNote ?? '';
+      final currentMapUrl = m.mapUrl ?? JamaatTimesService.instance.getMasjidMapUrl(m.id);
+      _mapUrlController.text = currentMapUrl ?? '';
 
       final timing = JamaatTimesService.instance.getTimingFor(m);
       _initialTiming = timing;
@@ -200,6 +207,7 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
     _contact3NameController.dispose();
     _contact3PhoneController.dispose();
     _devNoteController.dispose();
+    _mapUrlController.dispose();
     for (final c in _langNameControllers.values) {
       c.dispose();
     }
@@ -640,6 +648,7 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
     }
     final primaryPhone = contactsList.isNotEmpty ? contactsList.first.phone : '';
     final devNote = _devNoteController.text.trim();
+    final mapUrl = JamaatTimesService.normalizeMapUrl(_mapUrlController.text);
 
     if (id.isEmpty || (nameEn.isEmpty && nameUr.isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -761,6 +770,7 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
         if (contactsList.isNotEmpty) 'contacts': contactsList.map((c) => c.toJson()).toList(),
         if (primaryPhone.isNotEmpty) 'phone': primaryPhone,
         if (devNote.isNotEmpty) 'dev_note': devNote,
+        'map_url': mapUrl,
         'names': namesMap,
         'addresses': addressesMap,
         ...timing.toJson(),
@@ -791,6 +801,7 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
         contacts: contactsList,
         phone: primaryPhone.isNotEmpty ? primaryPhone : null,
         devNote: devNote.isNotEmpty ? devNote : null,
+        mapUrl: mapUrl,
       );
 
       await JamaatTimesService.instance.registerDynamicMasjid(newMasjidInfo);
@@ -1530,6 +1541,110 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   prefixIcon: const Icon(Icons.sticky_note_2_rounded, color: Color(0xFFF59E0B)),
                 ),
+              ),
+
+              const SizedBox(height: 14),
+
+              // Masjid Location (Google Maps Link / GPS Coordinates)
+              TextFormField(
+                controller: _mapUrlController,
+                keyboardType: TextInputType.url,
+                decoration: InputDecoration(
+                  labelText: _t(
+                    settings,
+                    'Masjid Location / Google Maps Link (Optional)',
+                    'مسجد لوکیشن / گوگل میپس لنک (اختیاری)',
+                    'مسجد لوڪيشن / گوگل ميپس لنڪ (اختياري)',
+                    'موقع المسجد / رابط خرائط جوجل (اختياري)',
+                  ),
+                  hintText: 'https://maps.app.goo.gl/...  or  27.7052, 68.8574',
+                  helperText: _t(
+                    settings,
+                    'Leave empty to hide Map button. Paste link or tap Current GPS.',
+                    'خالی چھوڑیں تو میپ بٹن نہیں دکھے گا۔ لنک پیسٹ کریں یا کرنٹ GPS دبائیں۔',
+                    'خالي ڇڏڻ سان ميپ بٽڻ نه ڏيکاريندو.',
+                    'اتركه فارغاً لإخفاء زر الخريطة. الصق الرابط أو استخدم GPS.',
+                  ),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  prefixIcon: const Icon(Icons.location_on_rounded, color: Color(0xFF0EA5E9)),
+                  suffixIcon: _mapUrlController.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear_rounded, size: 18),
+                          onPressed: () => setState(() => _mapUrlController.clear()),
+                        )
+                      : null,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _isFetchingGps ? null : () async {
+                      setState(() => _isFetchingGps = true);
+                      try {
+                        LocationPermission perm = await Geolocator.checkPermission();
+                        if (perm == LocationPermission.denied) {
+                          perm = await Geolocator.requestPermission();
+                        }
+                        if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Location permission denied')),
+                            );
+                          }
+                          return;
+                        }
+                        final pos = await Geolocator.getCurrentPosition(
+                          locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+                        );
+                        final url = 'https://www.google.com/maps/search/?api=1&query=${pos.latitude.toStringAsFixed(6)},${pos.longitude.toStringAsFixed(6)}';
+                        if (mounted) {
+                          setState(() => _mapUrlController.text = url);
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('GPS error: $e')),
+                          );
+                        }
+                      } finally {
+                        if (mounted) setState(() => _isFetchingGps = false);
+                      }
+                    },
+                    icon: _isFetchingGps
+                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.my_location_rounded, size: 16),
+                    label: Text(_t(settings, 'Use Current GPS', 'موجودہ GPS لوکیشن', 'موجوده GPS', 'الموقع الحالي')),
+                  ),
+                  if (_mapUrlController.text.trim().isNotEmpty)
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final normalized = JamaatTimesService.normalizeMapUrl(_mapUrlController.text);
+                        final uri = Uri.tryParse(normalized);
+                        if (uri != null) {
+                          await launchUrl(uri, mode: LaunchMode.externalApplication);
+                        }
+                      },
+                      icon: const Icon(Icons.map_rounded, size: 16),
+                      label: Text(_t(settings, 'Test in Maps', 'میپس میں چیک کریں', 'ميپس ۾ چيڪ ڪريو', 'اختبار في الخرائط')),
+                    ),
+                ],
+              ),
+
+              const SizedBox(height: 14),
+
+              // Masjid Exterior Photo (Developer Upload / Replace / Remove)
+              MasjidPhotoManagerBox(
+                masjidId: _idController.text.trim(),
+                masjidName: _nameEnController.text.trim().isNotEmpty
+                    ? _nameEnController.text.trim()
+                    : _nameUrController.text.trim(),
+                language: settings.language,
+                isDeveloper: true,
+                onChanged: () => setState(() {}),
               ),
 
               const SizedBox(height: 18),

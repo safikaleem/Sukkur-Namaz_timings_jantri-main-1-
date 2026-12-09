@@ -33,6 +33,8 @@ class WidgetSelectionSheet extends StatefulWidget {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final lang = settings.language;
+    final isRtl = lang == 'urdu' || lang == 'sindhi' || lang == 'arabic' || lang == 'persian';
+    final urduFont = lang == 'urdu' ? 'JameelNooriNastaleeqKasheeda' : null;
     final currentId = prefs.getString('widget_selected_masjid_$city') ?? masjids.first.id;
     const titleMap = <String, String>{
       'english': 'Select Masjid for Widget',
@@ -57,96 +59,104 @@ class WidgetSelectionSheet extends StatefulWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final filtered = query.trim().isEmpty
-                ? masjids
-                : masjids.where((m) {
-                    final q = query.trim().toLowerCase();
-                    final disp = m.getNameFor(lang).toLowerCase();
-                    return disp.contains(q) ||
-                        m.nameKey.toLowerCase().contains(q) ||
-                        m.addressKey.toLowerCase().contains(q);
-                  }).toList();
-            return DraggableScrollableSheet(
-              initialChildSize: 0.72,
-              minChildSize: 0.45,
-              maxChildSize: 0.9,
-              expand: false,
-              builder: (_, scrollCtrl) => Column(
-                children: [
-                  const SizedBox(height: 10),
-                  Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.white24 : Colors.black26,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.white : Colors.black87,
+        return Directionality(
+          textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+          child: StatefulBuilder(
+            builder: (ctx, setSheetState) {
+              final filtered = query.trim().isEmpty
+                  ? masjids
+                  : masjids.where((m) {
+                      final q = query.trim().toLowerCase();
+                      final disp = WidgetService.localizedMasjidName(m, lang).toLowerCase();
+                      return disp.contains(q) ||
+                          m.nameKey.toLowerCase().contains(q) ||
+                          m.addressKey.toLowerCase().contains(q);
+                    }).toList();
+              return DraggableScrollableSheet(
+                initialChildSize: 0.72,
+                minChildSize: 0.45,
+                maxChildSize: 0.9,
+                expand: false,
+                builder: (_, scrollCtrl) => Column(
+                  children: [
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.white24 : Colors.black26,
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    child: TextField(
-                      onChanged: (v) => setSheetState(() => query = v),
-                      decoration: InputDecoration(
-                        hintText: settings.translate('Search masjid...', 'مسجد تلاش کریں...', 'مسجد ڳولهيو...', 'ابحث عن مسجد...'),
-                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                        isDense: true,
-                        filled: true,
-                        fillColor: isDark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.04),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: lang == 'urdu' ? 21 : 17,
+                          fontWeight: FontWeight.bold,
+                          fontFamily: urduFont,
+                          color: isDark ? Colors.white : Colors.black87,
                         ),
                       ),
                     ),
-                  ),
-                  Expanded(
-                    child: ListView.builder(
-                      controller: scrollCtrl,
-                      itemCount: filtered.length,
-                      itemBuilder: (_, i) {
-                        final m = filtered[i];
-                        final dispName = m.getNameFor(lang);
-                        final isSelected = m.id == currentId;
-                        return ListTile(
-                          leading: Icon(
-                            Icons.mosque_rounded,
-                            color: isSelected ? AppTheme.accent : (isDark ? Colors.white54 : Colors.black45),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      child: TextField(
+                        onChanged: (v) => setSheetState(() => query = v),
+                        style: TextStyle(fontFamily: urduFont),
+                        decoration: InputDecoration(
+                          hintText: settings.translate('Search masjid...', 'مسجد تلاش کریں...', 'مسجد ڳولهيو...', 'ابحث عن مسجد...'),
+                          hintStyle: TextStyle(fontFamily: urduFont),
+                          prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                          isDense: true,
+                          filled: true,
+                          fillColor: isDark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.04),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide.none,
                           ),
-                          title: Text(
-                            dispName,
-                            style: TextStyle(
-                              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                              color: isSelected ? AppTheme.accent : (isDark ? Colors.white : Colors.black87),
-                            ),
-                          ),
-                          trailing: isSelected
-                              ? Icon(Icons.check_circle_rounded, color: AppTheme.accent)
-                              : null,
-                          onTap: () async {
-                            Navigator.pop(sheetCtx);
-                            await WidgetService.setSelectedWidgetMasjid(city, m.id);
-                          },
-                        );
-                      },
+                        ),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            );
-          },
+                    Expanded(
+                      child: ListView.builder(
+                        controller: scrollCtrl,
+                        itemCount: filtered.length,
+                        itemBuilder: (_, i) {
+                          final m = filtered[i];
+                          final dispName = WidgetService.localizedMasjidName(m, lang);
+                          final isSelected = m.id == currentId;
+                          return ListTile(
+                            leading: Icon(
+                              Icons.mosque_rounded,
+                              color: isSelected ? AppTheme.accent : (isDark ? Colors.white54 : Colors.black45),
+                            ),
+                            title: Text(
+                              dispName,
+                              style: TextStyle(
+                                fontSize: lang == 'urdu' ? 19 : 15,
+                                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                fontFamily: urduFont,
+                                color: isSelected ? AppTheme.accent : (isDark ? Colors.white : Colors.black87),
+                              ),
+                            ),
+                            trailing: isSelected
+                                ? Icon(Icons.check_circle_rounded, color: AppTheme.accent)
+                                : null,
+                            onTap: () async {
+                              Navigator.pop(sheetCtx);
+                              await WidgetService.setSelectedWidgetMasjid(city, m.id);
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
         );
       },
     );

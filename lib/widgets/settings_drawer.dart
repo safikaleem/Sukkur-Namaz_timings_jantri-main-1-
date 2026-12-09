@@ -254,7 +254,7 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
                   // ── Current Version ───────────────────────────
                   _DrawerItem(
                     icon: Icons.new_releases_rounded,
-                    label: '${settings.translate('Current version', 'موجودہ ورژن', 'موجوده ورجن', 'الإصدار الحالي')} ${_version.isNotEmpty ? _version : '1.5.8'}',
+                    label: '${settings.translate('Current version', 'موجودہ ورژن', 'موجوده ورجن', 'الإصدار الحالي')} ${_version.isNotEmpty ? _version : '1.6.1'}',
                     onTap: () => _handleVersionTap(context),
                     onLongPress: () => _showDeveloperLoginDialog(context),
                   ),
@@ -495,7 +495,7 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
   void _showWhatsNewDialog(BuildContext context) {
     final settings = Provider.of<SettingsProvider>(context, listen: false);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final versionStr = _version.isNotEmpty ? _version : '1.5.8';
+    final versionStr = _version.isNotEmpty ? _version : '1.6.1';
 
     showDialog(
       context: context,
@@ -601,26 +601,6 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ── Addition & Improvements of Widgets (All 10 Languages) ─
-                  _buildNewFeatureItem(
-                    context,
-                    settings,
-                    _getLocalizedText(settings, {
-                      'english': '✨ Addition & Improvements of Widgets',
-                      'urdu': '✨ ویجیٹس کا اضافہ اور بہتریاں',
-                      'sindhi': '✨ ويجيٽس جو اضافو ۽ بهتريون',
-                      'arabic': '✨ إضافة وتحسينات الودجات',
-                      'bengali': '✨ উইজেট সংযোজন ও উন্নতি',
-                      'hindi': '✨ विजेट्स का जोड़ और सुधार',
-                      'turkish': '✨ Widget Ekleme ve İyileştirmeleri',
-                      'indonesian': '✨ Penambahan & Peningkatan Widget',
-                      'french': '✨ Ajout et améliorations des widgets',
-                      'persian': '✨ افزودن و بهبود ویجت‌ها',
-                    }),
-                    '',
-                    icon: Icons.widgets_rounded,
-                    iconColor: AppTheme.accent,
-                  ),
                   // ── Bug Fixes & Improvements (All 10 Languages) ───────────
                   _buildNewFeatureItem(
                     context,
@@ -637,7 +617,18 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
                       'french': '⚡ Corrections et améliorations',
                       'persian': '⚡ رفع اشکالات و بهبودها',
                     }),
-                    '',
+                    _getLocalizedText(settings, {
+                      'english': 'Improved stability, smoother performance, and UI layout refinements across the app.',
+                      'urdu': 'ایپ کی رفتار، استحکام اور ڈیزائن میں مزید بہتریاں اور بگ فکسز شامل کیے گئے ہیں۔',
+                      'sindhi': 'ايپ جي رفتار، استحڪام ۽ ڊيزائن ۾ وڌيڪ بهتريون ۽ بگ فڪسز شامل ڪيا ويا آهن.',
+                      'arabic': 'تحسين الاستقرار وسلاسة الأداء وتنقيح واجهة المستخدم في جميع أنحاء التطبيق.',
+                      'bengali': 'অ্যাপজুড়ে স্থিতিশীলতা, দ্রুত পারফরম্যান্স এবং ডিজাইনের আরও উন্নতি করা হয়েছে।',
+                      'hindi': 'ऐप की स्थिरता, तेज़ प्रदर्शन और डिज़ाइन में और सुधार व बग समाधान किए गए हैं।',
+                      'turkish': 'Uygulama genelinde daha iyi kararlılık, akıcı performans ve arayüz iyileştirmeleri yapıldı.',
+                      'indonesian': 'Peningkatan stabilitas, performa lebih lancar, dan penyempurnaan tampilan di seluruh aplikasi.',
+                      'french': 'Stabilité améliorée, performances plus fluides et améliorations de l\'interface dans toute l\'application.',
+                      'persian': 'بهبود پایداری، عملکرد روان‌تر و اصلاحات رابط کاربری در سراسر برنامه.',
+                    }),
                     icon: Icons.bolt_rounded,
                     iconColor: AppTheme.accent,
                   ),

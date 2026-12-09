@@ -6,6 +6,8 @@ import '../utils/app_theme.dart';
 import '../l10n/world_translations.dart';
 import '../data/timings_data.dart';
 import '../models/namaz_timing.dart';
+import '../utils/hijri_converter.dart';
+import 'timings_share_card.dart';
 
 class SuhoorIftarCard extends StatefulWidget {
   final VoidCallback onDismiss;
@@ -186,6 +188,53 @@ class _SuhoorIftarCardState extends State<SuhoorIftarCard> with WidgetsBindingOb
                         ),
                       ),
                     ),
+
+                    // Ramzan-only Share Sehri & Iftar Card button
+                    if (todayTiming != null &&
+                        HijriConverter.convertDate(
+                          now.add(Duration(days: settings.hijriAdjustment)),
+                        ).hMonth == 9) ...[
+                      InkWell(
+                        onTap: () => TimingsShareService.showRamzanSehriIftarShareModal(
+                          context: context,
+                          dayTiming: todayTiming,
+                          date: now,
+                          settings: settings,
+                        ),
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1C40F).withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: const Color(0xFFF1C40F).withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.share_rounded,
+                                color: Color(0xFFF1C40F),
+                                size: 13,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _loc(lang, 'Share', 'شیئر', 'شيئر', 'مشاركة', 'শেয়ার', 'शेयर', 'Bagikan', 'Paylaş', 'Partager', 'اشتراک'),
+                                style: TextStyle(
+                                  fontFamily: font,
+                                  fontSize: 11,
+                                  color: const Color(0xFFF1C40F),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
 
                     // Mute / Sound Toggle
                     InkWell(

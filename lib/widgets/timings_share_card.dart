@@ -24,6 +24,7 @@ class TimingsShareService {
     required DayTiming dayTiming,
     required DateTime date,
     required SettingsProvider settings,
+    bool initialRamzanSehriIftar = false,
   }) {
     showModalBottomSheet(
       context: context,
@@ -34,7 +35,23 @@ class TimingsShareService {
         date: date,
         settings: settings,
         isMasjid: false,
+        initialRamzanSehriIftar: initialRamzanSehriIftar,
       ),
+    );
+  }
+
+  static void showRamzanSehriIftarShareModal({
+    required BuildContext context,
+    required DayTiming dayTiming,
+    required DateTime date,
+    required SettingsProvider settings,
+  }) {
+    showNamazShareModal(
+      context: context,
+      dayTiming: dayTiming,
+      date: date,
+      settings: settings,
+      initialRamzanSehriIftar: true,
     );
   }
 
@@ -67,6 +84,7 @@ class _TimingsShareModal extends StatefulWidget {
   final DateTime date;
   final SettingsProvider settings;
   final bool isMasjid;
+  final bool initialRamzanSehriIftar;
 
   const _TimingsShareModal({
     this.dayTiming,
@@ -75,6 +93,7 @@ class _TimingsShareModal extends StatefulWidget {
     required this.date,
     required this.settings,
     required this.isMasjid,
+    this.initialRamzanSehriIftar = false,
   });
 
   @override
@@ -86,12 +105,21 @@ class _TimingsShareModalState extends State<_TimingsShareModal> {
   bool _isProcessing = false;
   late DateTime _selectedDate;
   late DayTiming? _currentDayTiming;
+  late bool _isRamzanCardMode;
+
+  bool _isDateInRamzan(DateTime d) {
+    final adjusted = d.add(Duration(days: widget.settings.hijriAdjustment));
+    return HijriConverter.convertDate(adjusted).hMonth == 9;
+  }
 
   @override
   void initState() {
     super.initState();
     _selectedDate = widget.date;
     _currentDayTiming = widget.dayTiming;
+    _isRamzanCardMode = !widget.isMasjid &&
+        widget.initialRamzanSehriIftar &&
+        _isDateInRamzan(widget.date);
   }
 
   void _selectDate(DateTime newDate) {
@@ -99,6 +127,9 @@ class _TimingsShareModalState extends State<_TimingsShareModal> {
     setState(() {
       _selectedDate = newDate;
       _currentDayTiming = TimingsData.instance.timingFor(newDate);
+      if (!_isDateInRamzan(newDate)) {
+        _isRamzanCardMode = false;
+      }
     });
   }
 
@@ -253,19 +284,34 @@ class _TimingsShareModalState extends State<_TimingsShareModal> {
       final cityUrdu = cityPair.urdu;
       final cityEnglish = cityPair.english;
 
-      if (isSukkur) {
-        buffer.writeln('🕌 مستند اوقاتِ نماز برائے سکھر • Sukkur');
+      if (_isRamzanCardMode) {
+        if (isSukkur) {
+          buffer.writeln('🌙 مستند اوقاتِ سحر و افطار برائے سکھر • Sukkur');
+        } else {
+          buffer.writeln('🌙 اوقاتِ سحر و افطار برائے $cityUrdu • $cityEnglish');
+        }
+        buffer.writeln('📅 ${_formatDate(_selectedDate)}');
+        buffer.writeln('━━━━━━━━━━━━━━━━━━━━');
+        if (d != null) {
+          final pair = TimingsShareCard.extractSehriIftar(d);
+          buffer.writeln('🌅 انتہائے سحر (Intiha-e-Sehar): ${pair.sehri}');
+          buffer.writeln('🌇 وقتِ افطار (Iftar Time): ${pair.iftar}');
+        }
       } else {
-        buffer.writeln('🕌 اوقاتِ نماز برائے $cityUrdu • $cityEnglish');
-      }
-      buffer.writeln('📅 ${_formatDate(_selectedDate)}');
-      buffer.writeln('━━━━━━━━━━━━━━━━━━━━');
-      if (d != null) {
-        final timings = d.allTimings;
-        for (final pt in timings) {
-          final urdu = pt.name == 'Intiha e Sehar' ? 'انتہائے سحر' : pt.urduName;
-          final eng = TimingsShareCard._englishNameFor(pt.name);
-          buffer.writeln('$urdu ($eng): ${pt.displayTime} ${pt.displayIsPm ? "PM" : "AM"}');
+        if (isSukkur) {
+          buffer.writeln('🕌 مستند اوقاتِ نماز برائے سکھر • Sukkur');
+        } else {
+          buffer.writeln('🕌 اوقاتِ نماز برائے $cityUrdu • $cityEnglish');
+        }
+        buffer.writeln('📅 ${_formatDate(_selectedDate)}');
+        buffer.writeln('━━━━━━━━━━━━━━━━━━━━');
+        if (d != null) {
+          final timings = d.allTimings;
+          for (final pt in timings) {
+            final urdu = pt.name == 'Intiha e Sehar' ? 'انتہائے سحر' : pt.urduName;
+            final eng = TimingsShareCard._englishNameFor(pt.name);
+            buffer.writeln('$urdu ($eng): ${pt.displayTime} ${pt.displayIsPm ? "PM" : "AM"}');
+          }
         }
       }
       buffer.writeln('━━━━━━━━━━━━━━━━━━━━');
@@ -370,7 +416,7 @@ class _TimingsShareModalState extends State<_TimingsShareModal> {
   }
 
   // ── Translations for all 10 languages ─────────────────────────────────
-  static String _tHeader(String lang, bool isMasjid) {
+  static String _tHeader(String lang, bool isMasjid, {bool isRamzanCard = false}) {
     if (isMasjid) {
       switch (lang) {
         case 'sindhi': return 'مسجد ڪارڊ شيئر ڪريو';
@@ -383,6 +429,19 @@ class _TimingsShareModalState extends State<_TimingsShareModal> {
         case 'persian': return 'اشتراک‌گذاری کارت مسجد';
         case 'english': return 'Share Masjid Card';
         default: return 'مسجد کارڈ شیئر کریں';
+      }
+    } else if (isRamzanCard) {
+      switch (lang) {
+        case 'sindhi': return 'سحر ۽ افطار ڪارڊ شيئر ڪريو';
+        case 'arabic': return 'مشاركة بطاقة السحور والإفطار';
+        case 'bengali': return 'সেহরি ও ইফতার কার্ড শেয়ার করুন';
+        case 'indonesian': return 'Bagikan Kartu Sahur & Iftar';
+        case 'turkish': return 'Sahur ve İftar Kartını Paylaş';
+        case 'french': return 'Partager la carte Sahur & Iftar';
+        case 'hindi': return 'सेहरी और इफ़्तार कार्ड शेयर करें';
+        case 'persian': return 'اشتراک‌گذاری کارت سحر و افطار';
+        case 'english': return 'Share Sehri & Iftar Card';
+        default: return 'سحر و افطار کارڈ شیئر کریں';
       }
     } else {
       switch (lang) {
@@ -397,6 +456,36 @@ class _TimingsShareModalState extends State<_TimingsShareModal> {
         case 'english': return 'Share Prayer Timings Card';
         default: return 'اوقاتِ نماز کارڈ شیئر کریں';
       }
+    }
+  }
+
+  static String _tPrayerTab(String lang) {
+    switch (lang) {
+      case 'sindhi': return 'نماز جا وقت';
+      case 'arabic': return 'مواقيت الصلاة';
+      case 'bengali': return 'নামাজের সময়';
+      case 'indonesian': return 'Jadwal Sholat';
+      case 'turkish': return 'Namaz Vakitleri';
+      case 'french': return 'Horaires Prières';
+      case 'hindi': return 'नमाज़ के समय';
+      case 'persian': return 'اوقات نماز';
+      case 'english': return 'Prayer Times';
+      default: return 'اوقاتِ نماز';
+    }
+  }
+
+  static String _tSehriIftarTab(String lang) {
+    switch (lang) {
+      case 'sindhi': return '🌙 سحر ۽ افطار';
+      case 'arabic': return '🌙 السحور والإفطار';
+      case 'bengali': return '🌙 সেহরি ও ইফতার';
+      case 'indonesian': return '🌙 Sahur & Iftar';
+      case 'turkish': return '🌙 Sahur & İftar';
+      case 'french': return '🌙 Sahur & Iftar';
+      case 'hindi': return '🌙 सेहरी और इफ़्तार';
+      case 'persian': return '🌙 سحر و افطار';
+      case 'english': return '🌙 Sehri & Iftar';
+      default: return '🌙 سحر و افطار';
     }
   }
 
@@ -556,7 +645,7 @@ class _TimingsShareModalState extends State<_TimingsShareModal> {
               children: [
                 Expanded(
                   child: Text(
-                    _tHeader(lang, widget.isMasjid),
+                    _tHeader(lang, widget.isMasjid, isRamzanCard: _isRamzanCardMode),
                     style: TextStyle(
                       fontFamily: font,
                       fontSize: isUrdu ? 20 : 17,
@@ -575,6 +664,85 @@ class _TimingsShareModalState extends State<_TimingsShareModal> {
           ),
 
           const Divider(height: 1),
+
+          // Ramzan-only card type switch (Prayer Times vs Sehri & Iftar)
+          if (!widget.isMasjid && _isDateInRamzan(_selectedDate)) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(11),
+                        onTap: () => setState(() => _isRamzanCardMode = false),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 8),
+                          decoration: BoxDecoration(
+                            color: !_isRamzanCardMode
+                                ? const Color(0xFF0F5A44)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Text(
+                            _tPrayerTab(lang),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: font,
+                              fontSize: isUrdu ? 15 : 13,
+                              fontWeight: FontWeight.bold,
+                              color: !_isRamzanCardMode
+                                  ? Colors.white
+                                  : (isDark ? Colors.white70 : Colors.black87),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(11),
+                        onTap: () => setState(() => _isRamzanCardMode = true),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 8),
+                          decoration: BoxDecoration(
+                            color: _isRamzanCardMode
+                                ? const Color(0xFF8B6508)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Text(
+                            _tSehriIftarTab(lang),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: font,
+                              fontSize: isUrdu ? 15 : 13,
+                              fontWeight: FontWeight.bold,
+                              color: _isRamzanCardMode
+                                  ? Colors.white
+                                  : (isDark ? Colors.white70 : Colors.black87),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
 
           // Date options (Today & Tomorrow dates only, without "Today" / "Tomorrow" labels)
           if (!widget.isMasjid) ...[
@@ -621,6 +789,7 @@ class _TimingsShareModalState extends State<_TimingsShareModal> {
                       date: _selectedDate,
                       settings: widget.settings,
                       isMasjid: widget.isMasjid,
+                      isRamzanSehriIftar: _isRamzanCardMode,
                     ),
                   ),
                 ),
@@ -728,6 +897,7 @@ class TimingsShareCard extends StatelessWidget {
   final DateTime date;
   final SettingsProvider settings;
   final bool isMasjid;
+  final bool isRamzanSehriIftar;
 
   const TimingsShareCard({
     super.key,
@@ -737,7 +907,23 @@ class TimingsShareCard extends StatelessWidget {
     required this.date,
     required this.settings,
     required this.isMasjid,
+    this.isRamzanSehriIftar = false,
   });
+
+  static ({String sehri, String iftar}) extractSehriIftar(DayTiming d) {
+    final suhoor = d.allTimings.firstWhere(
+      (p) => p.name == 'Intiha e Sehar' || p.name == 'Subah Sadiq' || p.name == 'Fajar' || p.name == 'Fajr',
+      orElse: () => PrayerTime(name: 'Intiha e Sehar', urduName: 'انتہائے سحر', time: d.subahSadiq, isPm: false),
+    );
+    final iftar = d.allTimings.firstWhere(
+      (p) => p.name == 'Maghrib',
+      orElse: () => PrayerTime(name: 'Maghrib', urduName: 'مغرب', time: d.maghrib, isPm: true),
+    );
+    return (
+      sehri: '${suhoor.displayTime} ${suhoor.displayIsPm ? "PM" : "AM"}',
+      iftar: '${iftar.displayTime} ${iftar.displayIsPm ? "PM" : "AM"}',
+    );
+  }
 
   static String _formatUrduDate(DateTime d) {
     const months = ['جنوری', 'فروری', 'مارچ', 'اپریل', 'مئی', 'جون', 'جولائی', 'اگست', 'ستمبر', 'اکتوبر', 'نومبر', 'دسمبر'];
@@ -1396,9 +1582,11 @@ class TimingsShareCard extends StatelessWidget {
                 textDirection: TextDirection.rtl,
               ),
           ] else if (isSukkur) ...[
-            const Text(
-              'مستند اوقاتِ نماز برائے سکھر',
-              style: TextStyle(
+            Text(
+              isRamzanSehriIftar
+                  ? 'مستند اوقاتِ سحر و افطار برائے سکھر'
+                  : 'مستند اوقاتِ نماز برائے سکھر',
+              style: const TextStyle(
                 fontFamily: AppTheme.urduFont,
                 fontSize: 20,
                 color: Color(0xFF8B6508),
@@ -1433,7 +1621,9 @@ class TimingsShareCard extends StatelessWidget {
             ),
           ] else ...[
             Text(
-              'اوقاتِ نماز برائے $cityUrdu',
+              isRamzanSehriIftar
+                  ? 'اوقاتِ سحر و افطار برائے $cityUrdu'
+                  : 'اوقاتِ نماز برائے $cityUrdu',
               style: const TextStyle(
                 fontFamily: AppTheme.urduFont,
                 fontSize: 20,
@@ -1515,6 +1705,109 @@ class TimingsShareCard extends StatelessWidget {
             _buildMasjidRow('مغرب', _formatMasjidTime(masjidTiming?.maghrib), Icons.nights_stay_outlined),
             _buildMasjidRow('عشاء', _formatMasjidTime(masjidTiming?.isha), Icons.nightlight_round),
             _buildMasjidRow('جمعہ', _formatMasjidTime(masjidTiming?.jummah), Icons.mosque_rounded),
+          ] else if (isRamzanSehriIftar && dayTiming != null) ...[
+            Builder(
+              builder: (_) {
+                final pair = extractSehriIftar(dayTiming!);
+                Widget buildRamzanBox({
+                  required String urduTitle,
+                  required String englishTitle,
+                  required String timeStr,
+                  required IconData icon,
+                  required Color titleColor,
+                }) {
+                  return Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 18),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F3E2E).withValues(alpha: 0.07),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: const Color(0xFF8B6508).withValues(alpha: 0.3),
+                          width: 1.1,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: 32, color: const Color(0xFF8B6508)),
+                          const SizedBox(height: 8),
+                          Text(
+                            urduTitle,
+                            textDirection: TextDirection.rtl,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: AppTheme.urduFont,
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: titleColor,
+                              height: 1.25,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            englishTitle,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF4A6B5D),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0F3E2E).withValues(alpha: 0.09),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: const Color(0xFF0F3E2E).withValues(alpha: 0.18),
+                              ),
+                            ),
+                            child: Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text(
+                                timeStr,
+                                style: const TextStyle(
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F3E2E),
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    textDirection: TextDirection.rtl,
+                    children: [
+                      buildRamzanBox(
+                        urduTitle: 'انتہائے سحر',
+                        englishTitle: 'Intiha-e-Sehar',
+                        timeStr: pair.sehri,
+                        icon: Icons.wb_twilight_rounded,
+                        titleColor: const Color(0xFF0F3E2E),
+                      ),
+                      const SizedBox(width: 12),
+                      buildRamzanBox(
+                        urduTitle: 'وقتِ افطار',
+                        englishTitle: 'Iftar Time',
+                        timeStr: pair.iftar,
+                        icon: Icons.nights_stay_outlined,
+                        titleColor: const Color(0xFF8B6508),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ] else ...[
             if (dayTiming != null)
               ...dayTiming!.allTimings.map((pt) {
