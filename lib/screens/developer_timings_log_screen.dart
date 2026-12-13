@@ -2987,8 +2987,10 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                             newPin: newPin,
                           );
 
-                          if (context.mounted) {
+                          if (ctx.mounted) {
                             Navigator.pop(ctx);
+                          }
+                          if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
@@ -3326,8 +3328,10 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                             contacts: updatedList,
                           );
 
-                          if (context.mounted) {
+                          if (ctx.mounted) {
                             Navigator.pop(ctx);
+                          }
+                          if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
@@ -3506,13 +3510,20 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                               return;
                             }
                             final pos = await Geolocator.getCurrentPosition(
-                              locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+                              locationSettings: const LocationSettings(
+                                accuracy: LocationAccuracy.high,
+                                timeLimit: Duration(seconds: 15),
+                              ),
                             );
                             final url = 'https://www.google.com/maps/search/?api=1&query=${pos.latitude.toStringAsFixed(6)},${pos.longitude.toStringAsFixed(6)}';
-                            setDialogState(() => urlController.text = url);
+                            if (ctx.mounted) {
+                              setDialogState(() => urlController.text = url);
+                            }
                           } catch (_) {
                           } finally {
-                            setDialogState(() => isFetchingGps = false);
+                            if (ctx.mounted) {
+                              setDialogState(() => isFetchingGps = false);
+                            }
                           }
                         },
                         icon: isFetchingGps
@@ -3694,8 +3705,10 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                             newNote: newNote,
                           );
 
-                          if (context.mounted) {
+                          if (ctx.mounted) {
                             Navigator.pop(ctx);
+                          }
+                          if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
@@ -3892,8 +3905,10 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                           setDialogState(() => isSaving = true);
                           final result = await JamaatTimesService.instance.updateMasterPin(newPin);
 
-                          if (context.mounted) {
+                          if (ctx.mounted) {
                             Navigator.pop(ctx);
+                          }
+                          if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
@@ -4906,8 +4921,8 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                                 enabledMasjids: settings.enabledMasjids,
                               );
                               final ok = await ImamNoticeService.syncSettingsToFirestore(newSettings);
-                              setModalState(() => isSaving = false);
                               if (ctx.mounted) {
+                                setModalState(() => isSaving = false);
                                 Navigator.pop(ctx);
                               }
                               if (mounted) {

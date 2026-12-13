@@ -38,9 +38,17 @@ class HijriSyncService {
     }
   }
 
+  static Future<bool>? _inFlightSync;
+
   /// Syncs Pakistan Ruet-e-Hilal moon sighting calendar from online Gist.
   /// Returns true if new data was fetched and applied immediately.
-  static Future<bool> syncFromNetwork() async {
+  static Future<bool> syncFromNetwork() {
+    return _inFlightSync ??= _doSyncFromNetwork().whenComplete(() {
+      _inFlightSync = null;
+    });
+  }
+
+  static Future<bool> _doSyncFromNetwork() async {
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final headers = {
       'Accept': 'application/json',
@@ -55,10 +63,11 @@ class HijriSyncService {
     try {
       const firestoreUrl =
           'https://firestore.googleapis.com/v1/projects/sukkur-salah/databases/(default)/documents/app_config/hijri_calendar';
-      final fsRes = await http.get(
-        Uri.parse('$firestoreUrl?t=$timestamp'),
-        headers: headers,
-      ).timeout(const Duration(seconds: 6));
+      final fsUri = Uri.parse('$firestoreUrl?t=$timestamp');
+      final fsRes = await (kIsWeb
+              ? http.get(fsUri)
+              : http.get(fsUri, headers: headers))
+          .timeout(const Duration(seconds: 6));
 
       if (fsRes.statusCode == 200) {
         final fsData = jsonDecode(fsRes.body);

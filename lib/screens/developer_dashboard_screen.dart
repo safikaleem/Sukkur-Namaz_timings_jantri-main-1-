@@ -10,6 +10,7 @@ import 'package:geolocator/geolocator.dart';
 import '../data/timings_data.dart';
 import '../providers/settings_provider.dart';
 import '../services/developer_gist_service.dart';
+import '../services/firebase_owner_auth_service.dart';
 import '../services/jamaat_times_service.dart';
 import '../services/masjid_photo_service.dart';
 import '../services/notification_health.dart';
@@ -38,6 +39,8 @@ class DeveloperDashboardScreen extends StatefulWidget {
 class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
   bool _isSyncing = false;
   String? _gistToken;
+  String? _ownerEmail;
+  bool _ownerSignedIn = false;
   bool _obscureMasterPin = true;
 
   // Diagnostics & Health State
@@ -61,9 +64,13 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
 
   Future<void> _loadDeveloperStatus() async {
     final token = await DeveloperGistService.instance.getGistToken();
+    final ownerSignedIn = await FirebaseOwnerAuthService.instance.isSignedIn();
+    final ownerEmail = await FirebaseOwnerAuthService.instance.getSignedInEmail();
     if (mounted) {
       setState(() {
         _gistToken = token;
+        _ownerSignedIn = ownerSignedIn;
+        _ownerEmail = ownerEmail;
       });
     }
   }
@@ -311,67 +318,12 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-
-            // ── Quick-Action Toolbar ──────────────────────────────
-            Row(
-              children: [
-                _buildQuickActionChip(
-                  icon: Icons.sync_rounded,
-                  label: t('Sync', 'سنک'),
-                  color: const Color(0xFF00796B),
-                  isDark: isDark,
-                  fontFamily: urduFont,
-                  onTap: _isSyncing ? null : _triggerCloudSync,
-                ),
-                const SizedBox(width: 8),
-                _buildQuickActionChip(
-                  icon: Icons.widgets_rounded,
-                  label: t('Widgets', 'وجیٹس'),
-                  color: const Color(0xFF0288D1),
-                  isDark: isDark,
-                  fontFamily: urduFont,
-                  onTap: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const DeveloperSimulatorScreen()),
-                    );
-                    if (mounted) setState(() {});
-                  },
-                ),
-                const SizedBox(width: 8),
-                _buildQuickActionChip(
-                  icon: Icons.receipt_long_rounded,
-                  label: t('Logs', 'لاگز'),
-                  color: const Color(0xFFE65100),
-                  isDark: isDark,
-                  fontFamily: urduFont,
-                  onTap: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const DeveloperLogsScreen()),
-                    );
-                    if (mounted) setState(() {});
-                  },
-                ),
-                const SizedBox(width: 8),
-                _buildQuickActionChip(
-                  icon: Icons.assignment_turned_in_rounded,
-                  label: t('Report', 'رپورٹ'),
-                  color: const Color(0xFF6A1B9A),
-                  isDark: isDark,
-                  fontFamily: urduFont,
-                  onTap: _exportDiagnosticsReport,
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 18),
                     TextField(
                       controller: pinController,
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
                         labelText: t('New Master PIN', 'نیا ماسٹر پن'),
-                        hintText: t('e.g. 25081989', 'مثلاً 25081989'),
+                        hintText: t('Enter new numeric PIN', 'نیا عددی پن درج کریں'),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
@@ -430,9 +382,9 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
 
                           setDialogState(() => isSaving = true);
                           final res = await JamaatTimesService.instance.updateMasterPin(newPin);
-                          setDialogState(() => isSaving = false);
 
                           if (!ctx.mounted) return;
+                          setDialogState(() => isSaving = false);
                           Navigator.pop(ctx);
 
                           if (!mounted) return;
@@ -560,7 +512,7 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
     final bool useUrdu = ['urdu', 'sindhi', 'arabic', 'persian'].contains(settings.language);
     String t(String en, String ur) => useUrdu ? ur : en;
     final prefs = await SharedPreferences.getInstance();
-    String ver = '1.6.1';
+    String ver = '1.6.3';
     try {
       final info = await PackageInfo.fromPlatform();
       ver = '${info.version}+${info.buildNumber}';
@@ -1004,7 +956,7 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                       ),
                       const Spacer(),
                       Text(
-                        t('v1.6.1 • Production', 'v1.6.1 • پروڈکشن'),
+                        t('v1.6.3 • Production', 'v1.6.3 • پروڈکشن'),
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 11.5,
@@ -1380,6 +1332,23 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                       context,
                       MaterialPageRoute(
                         builder: (_) => const DeveloperGistManagerScreen(initialTabIndex: 1),
+                      ),
+                    );
+                  },
+                ),
+                _buildModuleGridCard(
+                  icon: Icons.system_update_rounded,
+                  color: const Color(0xFFE53935),
+                  title: t('App Update Popup', 'اپڈیٹ پاپ اپ'),
+                  subtitle: t('0s live Play Store update alert', 'فوری اپڈیٹ الرٹ جاری کریں'),
+                  badgeText: t('0s Live', 'فوری'),
+                  isDark: isDark,
+                  fontFamily: urduFont,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const DeveloperGistManagerScreen(initialTabIndex: 2),
                       ),
                     );
                   },
@@ -1775,7 +1744,10 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                             const SizedBox(height: 3),
                             Text(
                               _gistToken != null
-                                  ? t('Token: ${_gistToken!.substring(0, 6)}••••••••', 'ٹوکن: ${_gistToken!.substring(0, 6)}••••••••')
+                                  ? t(
+                                      'Token: ${_gistToken!.length >= 6 ? _gistToken!.substring(0, 6) : _gistToken!}••••••••',
+                                      'ٹوکن: ${_gistToken!.length >= 6 ? _gistToken!.substring(0, 6) : _gistToken!}••••••••',
+                                    )
                                   : t('Not set (Required to write changes to Gist)', 'درج نہیں (گسٹ پر اپڈیٹ کے لیے ضروری)'),
                               style: TextStyle(
                                 fontSize: 12,
@@ -1797,6 +1769,90 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                         child: Text(
                           _gistToken != null ? t('Edit Token', 'ٹوکن بدلیں') : t('Set Token', 'ٹوکن درج کریں'),
                           style: TextStyle(fontSize: 11.5, fontFamily: urduFont),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 20),
+                  // Owner Firebase Cloud Login (authorizes locked app_config Firestore rules)
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: (_ownerSignedIn
+                                  ? const Color(0xFF2E7D32)
+                                  : const Color(0xFFD97706))
+                              .withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          _ownerSignedIn
+                              ? Icons.verified_user_rounded
+                              : Icons.lock_person_rounded,
+                          color: _ownerSignedIn
+                              ? const Color(0xFF2E7D32)
+                              : const Color(0xFFD97706),
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              t('Owner Cloud Login (Firebase)', 'مالک کلاؤڈ لاگ ان (فائربیس)'),
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                fontFamily: urduFont,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              _ownerSignedIn
+                                  ? t(
+                                      'Signed in: ${_ownerEmail ?? "Owner"}',
+                                      'لاگ ان: ${_ownerEmail ?? "Owner"}',
+                                    )
+                                  : t(
+                                      'Sign in to publish Announcements, Updates & Hijri',
+                                      'اعلانات، اپڈیٹ اور ہجری کے لیے لاگ ان کریں',
+                                    ),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontFamily: urduFont,
+                                color: _ownerSignedIn
+                                    ? (isDark
+                                        ? const Color(0xFF81C784)
+                                        : const Color(0xFF2E7D32))
+                                    : const Color(0xFFD97706),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                        ),
+                        onPressed: () async {
+                          final changed = await FirebaseOwnerAuthService
+                              .showOwnerLoginDialog(context);
+                          if (changed && mounted) {
+                            await _loadDeveloperStatus();
+                          }
+                        },
+                        child: Text(
+                          _ownerSignedIn
+                              ? t('Account', 'اکاؤنٹ')
+                              : t('Sign In', 'لاگ ان'),
+                          style:
+                              TextStyle(fontSize: 11.5, fontFamily: urduFont),
                         ),
                       ),
                     ],

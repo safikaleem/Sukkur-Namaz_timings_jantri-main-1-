@@ -23,7 +23,12 @@ if (Test-Path "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk") {
 }
 
 Write-Host "=== Starting Signed Release APK Build ($fullVersion) ===" -ForegroundColor Cyan
-& $flutter build apk --release
+$firebaseArgs = @()
+$firebaseFile = Join-Path $PSScriptRoot 'firebase.local.json'
+if (Test-Path -LiteralPath $firebaseFile) {
+    $firebaseArgs = @("--dart-define-from-file=$firebaseFile")
+}
+& $flutter build apk --release @firebaseArgs
 
 if (Test-Path "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk") {
     Write-Host "=== Build Successful! Copying Release APK... ===" -ForegroundColor Green

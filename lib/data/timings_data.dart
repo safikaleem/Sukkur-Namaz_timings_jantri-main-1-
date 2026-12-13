@@ -31,16 +31,26 @@ class TimingsData {
   static void resetForTest() => _instance = null;
 
   final Map<int, MonthData> _months = {};
+  final Map<String, DayTiming> _worldTimingCache = {};
   bool _loaded = false;
+  Future<void>? _loadFuture;
   SharedPreferences? _prefs;
 
-  Future<void> load() async {
-    if (_loaded) return;
-    _prefs = await SharedPreferences.getInstance();
-    final raw = await rootBundle.loadString('assets/data/timings.json');
-    final parsed = await compute(_parseMonthsIsolate, raw);
-    _months.addAll(parsed);
-    _loaded = true;
+  Future<void> load() {
+    if (_loaded) return Future.value();
+    return _loadFuture ??= _doLoad();
+  }
+
+  Future<void> _doLoad() async {
+    try {
+      _prefs = await SharedPreferences.getInstance();
+      final raw = await rootBundle.loadString('assets/data/timings.json');
+      final parsed = await compute(_parseMonthsIsolate, raw);
+      _months.addAll(parsed);
+      _loaded = true;
+    } finally {
+      _loadFuture = null;
+    }
   }
 
   /// Preference deciding which clock a world city's alerts run on.
@@ -82,12 +92,17 @@ class TimingsData {
   /// rules out the polar summer, where sunset slides past midnight and Maghrib
   /// would sort ahead of that morning's Fajr - which is what the countdown and
   /// the notification order both read.
-  static bool _isUsableDay(PrayerTimes t) {
+  static bool _isAscending(PrayerTimes t) {
     final times = [t.fajr, t.sunrise, t.dhuhr, t.asr, t.maghrib, t.isha];
     for (var i = 1; i < times.length; i++) {
       if (!times[i].isAfter(times[i - 1])) return false;
     }
-    return times.first.day == times.last.day;
+    return true;
+  }
+
+  static bool _isUsableDay(PrayerTimes t) {
+    if (!_isAscending(t)) return false;
+    return t.fajr.day == t.isha.day;
   }
 
   DayTiming? _calculateWorldTiming(DateTime date) {
@@ -161,6 +176,10 @@ class TimingsData {
     // changes over on the correct day.
     final zoneName = _prefs?.getString('city_timezone') ??
         WorldLocation.timezoneNameFor(lat, lng);
+    final cacheKey =
+        '${date.year}-${date.month}-${date.day}|$lat,$lng|$calculationMethodStr|$asrMethod|$zoneName';
+    final cached = _worldTimingCache[cacheKey];
+    if (cached != null) return cached;
     final utcOffset = WorldLocation.utcOffsetFor(zoneName, lng, date);
 
     final dateComponents = DateComponents(date.year, date.month, date.day);
@@ -193,11 +212,20 @@ class TimingsData {
     // produce a usable day.
     var effectiveLat = lat;
     final direct = attempt(lat, asrMadhab);
-    if (direct == null || !_isUsableDay(direct)) {
+    PrayerTimes? prayerTimes = direct;
+    // Only borrow 48° Aqrab al-Bilad when direct calculation failed, times
+    // collapsed out of order, or a high-latitude (>= 48°) city pushed Isha
+    // past midnight. Never push a mid-latitude (< 48°) city poleward to 48°
+    // just because its civil timezone puts summer Isha after 00:00.
+    final needsPolarFallback = direct == null ||
+        !_isAscending(direct) ||
+        (lat.abs() >= _polarFallbackLatitude && !_isUsableDay(direct));
+    if (needsPolarFallback) {
       effectiveLat = lat.isNegative ? -_polarFallbackLatitude : _polarFallbackLatitude;
+      params.highLatitudeRule = HighLatitudeRule.seventh_of_the_night;
+      prayerTimes = attempt(effectiveLat, asrMadhab);
     }
 
-    final prayerTimes = attempt(effectiveLat, asrMadhab);
     if (prayerTimes == null) {
       // Should be unreachable - 48 degrees always has a sunrise - but a missing
       // day is still better than a crash on the Times screen.
@@ -219,7 +247,9 @@ class TimingsData {
     final dhuhr = formatTime(prayerTimes.dhuhr);
 
     // Misl-e-Awwal is jantri-only and is always the one-shadow time.
-    final prayerTimesShafi = attempt(effectiveLat, Madhab.shafi);
+    final prayerTimesShafi = asrMadhab == Madhab.shafi
+        ? prayerTimes
+        : attempt(effectiveLat, Madhab.shafi);
     final mislAwwal = formatTime((prayerTimesShafi ?? prayerTimes).asr);
 
     // Asr follows the madhab the user actually chose.
@@ -228,7 +258,7 @@ class TimingsData {
     final maghrib = formatTime(prayerTimes.maghrib);
     final isha = formatTime(prayerTimes.isha);
 
-    return DayTiming(
+    final result = DayTiming(
       day: date.day,
       subahSadiq: fajr,
       tuluAftab: sunrise,
@@ -240,6 +270,11 @@ class TimingsData {
       isha: isha,
       isCalculated: true,
     );
+    if (_worldTimingCache.length >= 400) {
+      _worldTimingCache.clear();
+    }
+    _worldTimingCache[cacheKey] = result;
+    return result;
   }
 
   MonthData? month(int m) {
@@ -247,7 +282,7 @@ class TimingsData {
     if (mode == 'sukkur') {
       return _months[m];
     } else {
-      final now = DateTime.now();
+      final now = nowForTimings();
       final daysInMonth = DateTime(now.year, m + 1, 0).day;
       final List<DayTiming> generatedDays = [];
       for (int i = 1; i <= daysInMonth; i++) {
@@ -267,12 +302,13 @@ class TimingsData {
   }
 
   DayTiming? todayTiming() {
-    final now = DateTime.now();
+    final now = nowForTimings();
     return timingFor(now);
   }
 
   DayTiming? tomorrowTiming() {
-    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final now = nowForTimings();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
     return timingFor(tomorrow);
   }
 
@@ -290,6 +326,63 @@ class TimingsData {
     return _months[date.month]?.dayTiming(date.day);
   }
 
+  /// Always returns calculated Karachi timings (Karachi method, Hanafi Asr, PKT)
+  /// regardless of the app's currently selected location mode.
+  DayTiming? karachiTimingFor(DateTime date) {
+    const double karachiLat = 24.8608;
+    const double karachiLng = 67.0104;
+    final cacheKey = 'karachi_fixed|${date.year}-${date.month}-${date.day}';
+    final cached = _worldTimingCache[cacheKey];
+    if (cached != null) return cached;
+
+    try {
+      final params = CalculationMethod.karachi.getParameters();
+      params.madhab = Madhab.hanafi;
+      final utcOffset =
+          WorldLocation.utcOffsetFor('Asia/Karachi', karachiLng, date);
+      final dateComponents = DateComponents(date.year, date.month, date.day);
+      final prayerTimes = PrayerTimes(
+        Coordinates(karachiLat, karachiLng),
+        dateComponents,
+        params,
+        utcOffset: utcOffset,
+      );
+
+      String formatTime(DateTime dt) =>
+          '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+
+      final paramsShafi = CalculationMethod.karachi.getParameters();
+      paramsShafi.madhab = Madhab.shafi;
+      final shafiTimes = PrayerTimes(
+        Coordinates(karachiLat, karachiLng),
+        dateComponents,
+        paramsShafi,
+        utcOffset: utcOffset,
+      );
+
+      final result = DayTiming(
+        day: date.day,
+        subahSadiq: formatTime(prayerTimes.fajr),
+        tuluAftab: formatTime(prayerTimes.sunrise),
+        ishraq: formatTime(
+            prayerTimes.sunrise.add(const Duration(minutes: 15))),
+        zawalAftab: formatTime(prayerTimes.dhuhr),
+        mislEAwwal: formatTime(shafiTimes.asr),
+        asrHanafi: formatTime(prayerTimes.asr),
+        maghrib: formatTime(prayerTimes.maghrib),
+        isha: formatTime(prayerTimes.isha),
+        isCalculated: true,
+      );
+      if (_worldTimingCache.length >= 400) {
+        _worldTimingCache.clear();
+      }
+      _worldTimingCache[cacheKey] = result;
+      return result;
+    } catch (_) {
+      return null;
+    }
+  }
+
   List<MonthData> get allMonths {
     return List.generate(12, (i) => month(i + 1)).whereType<MonthData>().toList();
   }
@@ -299,8 +392,11 @@ class TimingsData {
     final lat = _prefs?.getDouble('latitude');
     final lng = _prefs?.getDouble('longitude');
     if (lat == null || lng == null) return;
+    final startCalc = _prefs?.getString('calculation_method') ?? 'Karachi';
+    final startAsr = _prefs?.getString('asr_method') ?? 'Hanafi';
+    final startTz = _prefs?.getString('city_timezone');
 
-    final now = DateTime.now();
+    final now = nowForTimings();
     final monthsMap = <String, dynamic>{};
     final y = now.year;
     
@@ -329,6 +425,22 @@ class TimingsData {
       monthsMap[m.toString()] = { 'days': daysList };
       // Yield between months so 365 days of astronomical calculations never drop a UI frame.
       await Future<void>.delayed(Duration.zero);
+      // Bail out early if city or calculation parameters changed mid-loop.
+      if ((_prefs?.getString('location_mode') ?? 'sukkur') != 'world' ||
+          _prefs?.getDouble('latitude') != lat ||
+          _prefs?.getDouble('longitude') != lng ||
+          (_prefs?.getString('calculation_method') ?? 'Karachi') != startCalc ||
+          (_prefs?.getString('asr_method') ?? 'Hanafi') != startAsr ||
+          _prefs?.getString('city_timezone') != startTz) {
+        return;
+      }
+    }
+
+    // If the user switched back to Sukkur or another city while yielding, do not overwrite.
+    if ((_prefs?.getString('location_mode') ?? 'sukkur') != 'world' ||
+        _prefs?.getDouble('latitude') != lat ||
+        _prefs?.getDouble('longitude') != lng) {
+      return;
     }
 
     // The bundled Jantri asset this cache stands in for holds 12-hour strings

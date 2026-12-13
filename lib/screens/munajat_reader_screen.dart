@@ -42,7 +42,9 @@ class _MunajatReaderScreenState extends State<MunajatReaderScreen> {
   void dispose() {
     _autoHideTimer?.cancel();
     _pageSearchController.dispose();
-    _pdfController?.dispose();
+    final ctrl = _pdfController;
+    _pdfController = null;
+    ctrl?.dispose();
     super.dispose();
   }
 
@@ -86,7 +88,8 @@ class _MunajatReaderScreenState extends State<MunajatReaderScreen> {
           docFuture = PdfDocument.openFile(localFile.path);
         } else {
           try {
-            docFuture = PdfDocument.openAsset('assets/quran_pdfs/MUNAJAT_E_MAQBOOL.pdf');
+            final assetDoc = await PdfDocument.openAsset('assets/quran_pdfs/MUNAJAT_E_MAQBOOL.pdf');
+            docFuture = Future.value(assetDoc);
           } catch (_) {
             final bytes = await MunajatDownloadService.instance.getPdfBytes();
             if (bytes == null || bytes.isEmpty) {
@@ -115,8 +118,13 @@ class _MunajatReaderScreenState extends State<MunajatReaderScreen> {
         docFuture = PdfDocument.openData(bytes);
       }
 
+      if (!mounted) {
+        docFuture.then((d) => d.close(), onError: (_) {});
+        return;
+      }
+
       final initialPdfPage = _writtenToPdfPage(widget.initialPage);
-      _pdfController = PdfController(
+      final controller = PdfController(
         document: docFuture,
         initialPage: initialPdfPage,
       );
@@ -124,13 +132,18 @@ class _MunajatReaderScreenState extends State<MunajatReaderScreen> {
       // Brief micro-delay to let the frame pump before heavy render starts
       await Future<void>.delayed(const Duration(milliseconds: 32));
 
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _currentPage = widget.initialPage;
-        });
-        context.read<SettingsProvider>().updateMunajatReadingPosition(widget.initialPage);
+      if (!mounted) {
+        controller.dispose();
+        return;
       }
+      final prev = _pdfController;
+      _pdfController = controller;
+      prev?.dispose();
+      setState(() {
+        _isLoading = false;
+        _currentPage = widget.initialPage;
+      });
+      context.read<SettingsProvider>().updateMunajatReadingPosition(widget.initialPage);
     } catch (e) {
       if (mounted) {
         setState(() {

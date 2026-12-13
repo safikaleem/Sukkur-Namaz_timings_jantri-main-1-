@@ -53,15 +53,14 @@ class AhmiyatRamzanDownloadService {
   Future<io.File?> getExistingLocalFile() async {
     if (kIsWeb) return null;
 
-    // Check Downloads directory on Windows
-    if (io.Platform.isWindows) {
+    // Check Downloads directory on Windows (debug mode only)
+    if (kDebugMode && io.Platform.isWindows) {
       final userProfile = io.Platform.environment['USERPROFILE'];
       final winPaths = [
         if (userProfile != null && userProfile.isNotEmpty) ...[
           '$userProfile\\Downloads\\$pdfFileName',
           '$userProfile\\Downloads\\AhmiyatERamzan (1).pdf',
         ],
-        'C:\\Users\\Lenovo\\Downloads\\$pdfFileName',
       ];
       for (final p in winPaths) {
         try {
@@ -181,7 +180,7 @@ class AhmiyatRamzanDownloadService {
         try {
           debugPrint('Downloading Ahmiyat-e-Ramzan PDF from: $urlStr');
           final request = http.Request('GET', Uri.parse(urlStr));
-          request.headers['User-Agent'] = 'SukkurSalah-Android/1.6.1';
+          request.headers['User-Agent'] = 'SukkurSalah-Android/1.6.3';
           http.StreamedResponse response = await client.send(request).timeout(const Duration(seconds: 25));
 
           // Follow redirect if not automatically resolved
@@ -193,7 +192,7 @@ class AhmiyatRamzanDownloadService {
             final redirectUrl = response.headers['location']!;
             debugPrint('Following redirect to: $redirectUrl');
             final redirectRequest = http.Request('GET', Uri.parse(redirectUrl));
-            redirectRequest.headers['User-Agent'] = 'SukkurSalah-Android/1.6.1';
+            redirectRequest.headers['User-Agent'] = 'SukkurSalah-Android/1.6.3';
             response = await client.send(redirectRequest).timeout(const Duration(seconds: 25));
           }
 
@@ -202,7 +201,9 @@ class AhmiyatRamzanDownloadService {
             continue;
           }
 
-          final totalBytes = response.contentLength ?? (17 * 1024 * 1024);
+          final expectedBytes = response.contentLength;
+          final isEncoded = (response.headers['content-encoding'] ?? '').isNotEmpty;
+          final totalBytes = expectedBytes ?? (17 * 1024 * 1024);
           int downloadedBytes = 0;
 
           if (!kIsWeb) {
@@ -212,20 +213,36 @@ class AhmiyatRamzanDownloadService {
               await partFile.delete();
             }
             final sink = partFile.openWrite();
+            List<int>? headBytes;
+            int lastNotifyMs = 0;
             try {
               await for (final chunk in response.stream.timeout(const Duration(seconds: 60))) {
+                if (headBytes == null && chunk.isNotEmpty) {
+                  headBytes = chunk.take(16).toList();
+                }
                 sink.add(chunk);
                 downloadedBytes += chunk.length;
-                double p = totalBytes > 0 ? (downloadedBytes / totalBytes) : 0.1;
-                if (p > 0.99) p = 0.99;
-                _downloadProgress = p;
-                _progressController.add(p);
-                onProgress?.call(downloadedBytes, totalBytes, p);
+                final nowMs = DateTime.now().millisecondsSinceEpoch;
+                if (nowMs - lastNotifyMs >= 120 ||
+                    (expectedBytes != null && expectedBytes > 0 && downloadedBytes >= expectedBytes)) {
+                  lastNotifyMs = nowMs;
+                  double p = totalBytes > 0 ? (downloadedBytes / totalBytes) : 0.1;
+                  if (p > 0.99) p = 0.99;
+                  _downloadProgress = p;
+                  _progressController.add(p);
+                  onProgress?.call(downloadedBytes, totalBytes, p);
+                }
               }
               await sink.flush();
               await sink.close();
 
-              if (await partFile.length() > 0) {
+              final complete = isEncoded ||
+                  expectedBytes == null ||
+                  expectedBytes <= 0 ||
+                  downloadedBytes >= expectedBytes;
+              if (complete &&
+                  _hasPdfMagic(headBytes) &&
+                  await partFile.length() > 0) {
                 if (await file.exists()) {
                   await file.delete();
                 }
@@ -234,6 +251,8 @@ class AhmiyatRamzanDownloadService {
                 // return a lightweight marker instead of pinning 17 MB in the Dart heap.
                 resultBytes = Uint8List(1);
                 break;
+              } else if (await partFile.exists()) {
+                await partFile.delete();
               }
             } catch (e) {
               await sink.close();
@@ -244,17 +263,27 @@ class AhmiyatRamzanDownloadService {
             }
           } else {
             final builder = BytesBuilder(copy: false);
+            int lastNotifyMs = 0;
             await for (final chunk in response.stream.timeout(const Duration(seconds: 60))) {
               builder.add(chunk);
               downloadedBytes += chunk.length;
-              double p = totalBytes > 0 ? (downloadedBytes / totalBytes) : 0.1;
-              if (p > 0.99) p = 0.99;
-              _downloadProgress = p;
-              _progressController.add(p);
-              onProgress?.call(downloadedBytes, totalBytes, p);
+              final nowMs = DateTime.now().millisecondsSinceEpoch;
+              if (nowMs - lastNotifyMs >= 120 ||
+                  (expectedBytes != null && expectedBytes > 0 && downloadedBytes >= expectedBytes)) {
+                lastNotifyMs = nowMs;
+                double p = totalBytes > 0 ? (downloadedBytes / totalBytes) : 0.1;
+                if (p > 0.99) p = 0.99;
+                _downloadProgress = p;
+                _progressController.add(p);
+                onProgress?.call(downloadedBytes, totalBytes, p);
+              }
             }
             final bytes = builder.takeBytes();
-            if (bytes.isNotEmpty) {
+            final complete = isEncoded ||
+                expectedBytes == null ||
+                expectedBytes <= 0 ||
+                bytes.length >= expectedBytes;
+            if (complete && _hasPdfMagic(bytes)) {
               _cachedBytes = bytes;
               resultBytes = bytes;
               break;
@@ -286,6 +315,20 @@ class AhmiyatRamzanDownloadService {
     }
 
     return resultBytes;
+  }
+
+  static bool _hasPdfMagic(List<int>? bytes) {
+    if (bytes == null || bytes.length < 4) return false;
+    final limit = bytes.length < 16 ? bytes.length - 3 : 13;
+    for (int i = 0; i < limit; i++) {
+      if (bytes[i] == 0x25 &&
+          bytes[i + 1] == 0x50 &&
+          bytes[i + 2] == 0x44 &&
+          bytes[i + 3] == 0x46) {
+        return true;
+      }
+    }
+    return false;
   }
 }
 

@@ -396,7 +396,7 @@ class OfflineAssistantService {
       return AssistantResult(
         type: AssistantResultType.masjidList,
         title: 'Next $prayerLabel Jama\'at ($count Found)',
-        subtitle: 'Sorted by next upcoming time in Sukkur',
+        subtitle: 'Sorted by next upcoming time in $cityLabelEn',
         conversationalReply: buffer.toString().trim(),
         masjids: matchingMasjids,
         highlightedPrayer: targetPrayer,
@@ -406,7 +406,7 @@ class OfflineAssistantService {
     } else {
       return AssistantResult(
         type: AssistantResultType.masjidList,
-        title: 'Next $prayerLabel Jama\'at in Sukkur',
+        title: 'Next $prayerLabel Jama\'at in $cityLabelEn',
         subtitle: 'Current time: $currentTimeStr',
         conversationalReply: _t(settings, 
           'It is currently $currentTimeStr. Most Jama\'ats for $prayerLabel have concluded or are not within the next 2 hours. Tap below to browse all Sukkur mosques and schedules.',
@@ -2913,7 +2913,7 @@ class OfflineAssistantService {
     }
 
     // 20e. Current App Version
-    if (hasAny(['version', 'current version', 'app version', '1.6.1', '1.6.0', '1.5.9', '1.5.8', '1.5.7', '1.5.6', '1.5.5', '1.5.4', '1.5.3', 'ورژن', 'الإصدار', 'sürüm'])) {
+    if (hasAny(['version', 'current version', 'app version', '1.6.3', '1.6.2', '1.6.1', '1.6.0', '1.5.9', '1.5.8', '1.5.7', '1.5.6', '1.5.5', '1.5.4', '1.5.3', 'ورژن', 'الإصدار', 'sürüm'])) {
       return AssistantResult(
         type: AssistantResultType.appFeatureGuide,
         title: _l10n(settings,
@@ -2929,8 +2929,8 @@ class OfflineAssistantService {
           ar: 'تحقق من رقم الإصدار أسفل القائمة الجانبية.',
         ),
         conversationalReply: _l10n(settings,
-          en: 'You can see your installed Sukkur Salah version (e.g. Current version 1.6.1) at the very bottom of the Side Menu (☰). Tap "Check for Update" just above it to verify you have the latest release.',
-          ur: 'آپ سائیڈ مینو (☰) کے بالکل نیچے اپنا انسٹال شدہ ورژن (مثلاً Current version 1.6.1) دیکھ سکتے ہیں، اور اسی مینو میں "Check for Update" سے نیا ورژن چیک کر سکتے ہیں۔',
+          en: 'You can see your installed Sukkur Salah version (e.g. Current version 1.6.3) at the very bottom of the Side Menu (☰). Tap "Check for Update" just above it to verify you have the latest release.',
+          ur: 'آپ سائیڈ مینو (☰) کے بالکل نیچے اپنا انسٹال شدہ ورژن (مثلاً Current version 1.6.3) دیکھ سکتے ہیں، اور اسی مینو میں "Check for Update" سے نیا ورژن چیک کر سکتے ہیں۔',
           sd: 'سائيڊ مينيو (☰) جي بلڪل هيٺيان اوهان ايپ جو ورجن ڏسي سگهو ٿا.',
           ar: 'يمكنك رؤية رقم إصدار التطبيق الحالي في أسفل القائمة الجانبية (☰).',
         ),
@@ -6063,28 +6063,44 @@ class OfflineAssistantService {
   }
 
   AssistantResult? _checkGreetings(String q, SettingsProvider settings) {
-    final isSalam = q.contains('assalam') ||
-        q.contains('asalam') ||
-        q.contains('salam') ||
-        q.contains('سلام') ||
-        q.contains('السلام') ||
-        q.contains('اسلام') ||
-        q.contains('سلآم') ||
-        q.contains('selam') ||
-        q.contains('salem');
+    final trimmed = q.trim();
+    final words = trimmed.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    // Only treat short standalone greetings as greetings; multi-word questions
+    // (especially Roman Urdu sentences containing "hai" = "is", e.g. "jamat ka time galat hai")
+    // must fall through to the real intent handlers.
+    if (words.length > 4) return null;
 
-    final isHello = !isSalam && (
-        RegExp(r'\b(hello|hi|hey|hola|bonjour|salut|hallo|hai|halo)\b').hasMatch(q) ||
-        q.contains('ہیلو') ||
-        q.contains('ہائے') ||
-        q.contains('هيلو') ||
-        q.contains('مرحبا') ||
-        q.contains('أهلا') ||
-        q.contains('اهلا') ||
-        q.contains('درود') ||
-        q.contains('नमस्ते') ||
-        q.contains('হ্যালো') ||
-        q.contains('merhaba'));
+    final isSalam = words.length <= 4 &&
+        (trimmed.contains('assalam') ||
+            trimmed.contains('asalam') ||
+            trimmed.contains('salam') ||
+            trimmed.contains('سلام') ||
+            trimmed.contains('السلام') ||
+            trimmed.contains('اسلام') ||
+            trimmed.contains('سلآم') ||
+            trimmed.contains('selam') ||
+            trimmed.contains('salem')) &&
+        !trimmed.contains('time') &&
+        !trimmed.contains('waqt') &&
+        !trimmed.contains('وقت') &&
+        !trimmed.contains('namaz') &&
+        !trimmed.contains('jamat') &&
+        !trimmed.contains('masjid');
+
+    final isHello = !isSalam &&
+        words.length <= 2 &&
+        (RegExp(r'^(hello|hi|hey|hola|bonjour|salut|hallo|hai|halo)(\s+(there|ai|bot|assistant|bro|friend))?$')
+                .hasMatch(trimmed) ||
+            trimmed == 'ہیلو' ||
+            trimmed == 'ہائے' ||
+            trimmed == 'هيلو' ||
+            trimmed == 'مرحبا' ||
+            trimmed == 'أهلا' ||
+            trimmed == 'اهلا' ||
+            trimmed == 'درود' ||
+            trimmed == 'नमस्ते' ||
+            trimmed == 'হ্যালো' ||
+            trimmed == 'merhaba');
 
     if (isSalam) {
       return AssistantResult(

@@ -101,7 +101,7 @@ class PrayerKeepAliveService : Service() {
             try {
                 val fp = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
                 val globalEnabled = fp.getBoolean("flutter.notifications_enabled", true)
-                val liveEnabled = fp.getBoolean("flutter.live_countdown_enabled", true)
+                val liveEnabled = fp.getBoolean("flutter.live_countdown_enabled", false)
                 if (!globalEnabled || !liveEnabled) {
                     stop(context)
                     return
@@ -145,18 +145,21 @@ class PrayerKeepAliveService : Service() {
          * directly without requiring startForegroundService() (safe from any BroadcastReceiver
          * on Android 12–16 even when background service starts are restricted).
          */
-        fun refreshIfRunning(context: Context) {
+        fun refreshIfRunning(context: Context, refreshWidgets: Boolean = true) {
             if (!isEnabled(context)) return
-            refreshNotificationStatic(context)
+            refreshNotificationStatic(context, refreshWidgets = refreshWidgets)
         }
 
-        fun refreshNotificationStatic(context: Context) {
+        fun refreshNotificationStatic(context: Context, refreshWidgets: Boolean = true) {
             if (!isEnabled(context)) return
             try {
                 ensureChannelStatic(context)
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 nm.notify(NOTIF_ID, buildNotificationStatic(context, currentSegmentStatic(context)))
                 scheduleNextBoundaryAlarmStatic(context)
+                if (refreshWidgets) {
+                    PrayerWidgetProvider.refreshAllWidgetsAsync(context)
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "refreshNotificationStatic failed: $e")
             }
@@ -386,73 +389,95 @@ class PrayerKeepAliveService : Service() {
         }
     }
 
+    private fun buildSafeForegroundNotification(): Notification {
+        return try {
+            buildNotificationStatic(this, currentSegmentStatic(this))
+        } catch (e: Exception) {
+            Log.w(TAG, "buildNotificationStatic failed in onStartCommand, using fallback: $e")
+            NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(0xFF0D6B5E.toInt())
+                .setContentTitle("Sukkur Salah")
+                .setOngoing(true)
+                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                .build()
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!isEnabled(this)) {
             // Must still call startForeground before stopping, or Android crashes the app.
-            goForeground(buildNotificationStatic(this, currentSegmentStatic(this)))
+            goForeground(buildSafeForegroundNotification())
             stopSelf()
             return START_NOT_STICKY
         }
-        goForeground(buildNotificationStatic(this, currentSegmentStatic(this)))
-        scheduleNext()
+        goForeground(buildSafeForegroundNotification())
+        val appContext = applicationContext
+        scheduleNext(scheduleAlarm = false)
+        CoroutineScope(Dispatchers.IO).launch {
+            scheduleNextBoundaryAlarmStatic(appContext)
+        }
         return START_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         val appContext = applicationContext
-        // Offload heavy @Synchronized alarm promotion off the Main Thread so swiping from
-        // Recents never triggers an ANR; the 2s ACTION_KEEPALIVE_TICK below guarantees
-        // BootReceiver also promotes upcoming alarms via goAsync() if the OS kills us early.
+        val keepAliveEnabled = isEnabled(this)
+        // Offload heavy @Synchronized alarm promotion, notification refresh, and AlarmManager
+        // IPC off the Main Thread so swiping from Recents never triggers an ANR; the 2s
+        // ACTION_KEEPALIVE_TICK guarantees BootReceiver also promotes upcoming alarms via goAsync().
         CoroutineScope(Dispatchers.IO).launch {
             PrayerAlarmGuardian.purgeStaleAndPromoteUpcoming(appContext, forceReschedule = true)
-        }
-        if (isEnabled(this)) {
-            refreshNotificationStatic(appContext)
-            try {
-                // Schedule a broadcast tick (NOT PendingIntent.getService, which throws
-                // BackgroundServiceStartNotAllowedException on Android 8+) 2 seconds after swipe-away.
-                val tickIntent = Intent(applicationContext, BootReceiver::class.java).apply {
-                    action = ACTION_KEEPALIVE_TICK
-                    addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-                }
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                val pendingIntent = PendingIntent.getBroadcast(
-                    applicationContext,
-                    BOUNDARY_ALARM_REQ_CODE,
-                    tickIntent,
-                    flags
-                )
-                val alarmManager = getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-                if (alarmManager != null) {
-                    val triggerAt = System.currentTimeMillis() + 2000L
-                    val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        try {
-                            alarmManager.canScheduleExactAlarms()
-                        } catch (_: Exception) {
-                            false
+            if (keepAliveEnabled) {
+                refreshNotificationStatic(appContext)
+                try {
+                    // Schedule a broadcast tick (NOT PendingIntent.getService, which throws
+                    // BackgroundServiceStartNotAllowedException on Android 8+) 2 seconds after swipe-away.
+                    val tickIntent = Intent(appContext, BootReceiver::class.java).apply {
+                        action = ACTION_KEEPALIVE_TICK
+                        addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                    }
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    val pendingIntent = PendingIntent.getBroadcast(
+                        appContext,
+                        BOUNDARY_ALARM_REQ_CODE,
+                        tickIntent,
+                        flags
+                    )
+                    val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                    if (alarmManager != null) {
+                        val triggerAt = System.currentTimeMillis() + 2000L
+                        val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            try {
+                                alarmManager.canScheduleExactAlarms()
+                            } catch (_: Exception) {
+                                false
+                            }
+                        } else {
+                            true
                         }
-                    } else {
-                        true
+                        if (canExact) {
+                            AlarmManagerCompat.setExactAndAllowWhileIdle(
+                                alarmManager,
+                                AlarmManager.RTC_WAKEUP,
+                                triggerAt,
+                                pendingIntent
+                            )
+                        } else {
+                            AlarmManagerCompat.setAndAllowWhileIdle(
+                                alarmManager,
+                                AlarmManager.RTC_WAKEUP,
+                                triggerAt,
+                                pendingIntent
+                            )
+                        }
                     }
-                    if (canExact) {
-                        AlarmManagerCompat.setExactAndAllowWhileIdle(
-                            alarmManager,
-                            AlarmManager.RTC_WAKEUP,
-                            triggerAt,
-                            pendingIntent
-                        )
-                    } else {
-                        AlarmManagerCompat.setAndAllowWhileIdle(
-                            alarmManager,
-                            AlarmManager.RTC_WAKEUP,
-                            triggerAt,
-                            pendingIntent
-                        )
-                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "onTaskRemoved broadcast schedule failed: $e")
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "onTaskRemoved broadcast schedule failed: $e")
             }
         }
     }
@@ -486,7 +511,7 @@ class PrayerKeepAliveService : Service() {
             return
         }
         val appContext = applicationContext
-        // Promote upcoming alarms to AlarmClock and purge any stale ones off the main thread
+        // Promote upcoming alarms, refresh notification, and schedule boundary alarm off the main thread
         CoroutineScope(Dispatchers.IO).launch {
             val overdueCutoff = if (PrayerAlarmGuardian.isAppRecentlyOpened()) {
                 PrayerAlarmGuardian.APP_OPEN_OVERDUE_MS
@@ -498,18 +523,20 @@ class PrayerKeepAliveService : Service() {
                 forceReschedule = false,
                 purgeOverdueAfterMs = overdueCutoff
             )
+            refreshNotificationStatic(appContext, refreshWidgets = true)
         }
-        refreshNotificationStatic(this)
-        scheduleNext()
+        scheduleNext(scheduleAlarm = false)
     }
 
-    private fun scheduleNext() {
+    private fun scheduleNext(scheduleAlarm: Boolean = true) {
         handler.removeCallbacks(refreshRunnable)
         val now = System.currentTimeMillis()
         val next = loadTimelineStatic(this).firstOrNull { it.startMs > now } ?: return
         // +2s so the boundary minute is definitely reached; capped so we self-correct regularly.
         val delay = (next.startMs - now + 2000L).coerceIn(2000L, 30L * 60L * 1000L)
         handler.postDelayed(refreshRunnable, delay)
-        scheduleNextBoundaryAlarmStatic(this)
+        if (scheduleAlarm) {
+            scheduleNextBoundaryAlarmStatic(this)
+        }
     }
 }

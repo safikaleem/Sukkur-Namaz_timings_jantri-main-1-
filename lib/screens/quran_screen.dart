@@ -85,6 +85,7 @@ class _QuranScreenState extends State<QuranScreen> {
     super.initState();
     _loadFavorites();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final quranType = context.read<SettingsProvider>().quranType;
       QuranDownloadService.instance.startAutoDownloadAll(quranType);
     });
@@ -337,7 +338,18 @@ class _QuranScreenState extends State<QuranScreen> {
 
     final int? lastReadForType = is15Line ? settings.lastReadPage15 : settings.lastReadPage16;
     int savedPage = specificPage ?? lastReadForType ?? (settings.parahProgress[parah.number] ?? parahStart);
-    if (savedPage < parahStart) savedPage = parahStart;
+    final int savedPageParah = is15Line
+        ? Quran15LineData.getParahForPage(savedPage)
+        : QuranData.getParahForPage(savedPage);
+    if (savedPage < parahStart || savedPageParah != parah.number) {
+      savedPage = settings.parahProgress[parah.number] ?? parahStart;
+      final int progressParah = is15Line
+          ? Quran15LineData.getParahForPage(savedPage)
+          : QuranData.getParahForPage(savedPage);
+      if (savedPage < parahStart || progressParah != parah.number) {
+        savedPage = parahStart;
+      }
+    }
 
     final targetParah = is15Line
         ? Quran15LineData.getParahForPage(savedPage)

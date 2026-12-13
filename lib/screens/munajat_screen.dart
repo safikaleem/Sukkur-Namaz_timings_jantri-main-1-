@@ -120,6 +120,7 @@ class _MunajatScreenState extends State<MunajatScreen> with SingleTickerProvider
 
   Future<void> _loadFavorites() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     final favs = prefs.getStringList('favorite_manzils') ?? [];
     setState(() {
       _favoriteManzils = favs.map((e) => int.tryParse(e) ?? 0).where((n) => n > 0).toList();
@@ -128,6 +129,7 @@ class _MunajatScreenState extends State<MunajatScreen> with SingleTickerProvider
 
   Future<void> _toggleFavorite(int num) async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
       if (_favoriteManzils.contains(num)) {
         _favoriteManzils.remove(num);
@@ -360,17 +362,25 @@ class _MunajatScreenState extends State<MunajatScreen> with SingleTickerProvider
     final sageAccent = _getMunajatThemeAccent(settings);
     double progress = MunajatDownloadService.instance.currentProgress;
     void Function(void Function())? stateUpdater;
+    BuildContext? activeDialogCtx;
     bool dialogClosed = false;
 
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (dialogCtx) {
+        activeDialogCtx = dialogCtx;
         return StatefulBuilder(
-          builder: (context, setDialogState) {
+          builder: (sCtx, setDialogState) {
             stateUpdater = setDialogState;
             return PopScope(
-              canPop: false,
+              canPop: true,
+              onPopInvokedWithResult: (didPop, _) {
+                if (didPop) {
+                  dialogClosed = true;
+                  stateUpdater = null;
+                }
+              },
               child: AlertDialog(
                 backgroundColor: settings.displayThemeCard(isDark),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -380,7 +390,7 @@ class _MunajatScreenState extends State<MunajatScreen> with SingleTickerProvider
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: isDark ? Colors.white : Colors.black87,
-                    fontFamily: AppTheme.getFontForLanguage(context, settings.language),
+                    fontFamily: AppTheme.getFontForLanguage(sCtx, settings.language),
                   ),
                 ),
                 content: Column(
@@ -406,27 +416,53 @@ class _MunajatScreenState extends State<MunajatScreen> with SingleTickerProvider
                     ),
                   ],
                 ),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      dialogClosed = true;
+                      stateUpdater = null;
+                      if (dialogCtx.mounted) {
+                        Navigator.of(dialogCtx).pop();
+                      }
+                    },
+                    child: Text(
+                      settings.translate('Cancel', 'منسوخ', 'منسوخ', 'إلغاء'),
+                      style: TextStyle(
+                        color: sageAccent,
+                        fontFamily: AppTheme.getFontForLanguage(sCtx, settings.language),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             );
           },
         );
       },
-    );
+    ).then((_) {
+      dialogClosed = true;
+      stateUpdater = null;
+    });
 
     MunajatDownloadService.instance.downloadMunajat(
       onProgress: (downloaded, total, currentProgress) {
-        if (stateUpdater != null) {
+        if (!dialogClosed &&
+            stateUpdater != null &&
+            (activeDialogCtx?.mounted ?? false)) {
           stateUpdater!(() {
             progress = currentProgress;
           });
         }
       },
     ).then((bytes) {
-      if (!context.mounted) return;
-      if (!dialogClosed) {
+      final wasCancelled = dialogClosed;
+      final dCtx = activeDialogCtx;
+      if (!dialogClosed && dCtx != null && dCtx.mounted) {
         dialogClosed = true;
-        Navigator.of(context, rootNavigator: true).pop();
+        stateUpdater = null;
+        Navigator.of(dCtx).pop();
       }
+      if (wasCancelled || !context.mounted) return;
 
       if (bytes != null && bytes.isNotEmpty) {
         Navigator.push(
@@ -667,7 +703,14 @@ class _MunajatScreenState extends State<MunajatScreen> with SingleTickerProvider
             child: Row(
               children: [
                 GestureDetector(
-                  onTap: () => Scaffold.of(context).openDrawer(),
+                  onTap: () {
+                    final scaffold = Scaffold.maybeOf(context);
+                    if (scaffold != null && scaffold.hasDrawer) {
+                      scaffold.openDrawer();
+                    } else if (Navigator.of(context).canPop()) {
+                      Navigator.of(context).pop();
+                    }
+                  },
                   child: Container(
                     width: 36,
                     height: 36,
@@ -1483,17 +1526,25 @@ class _MunajatScreenState extends State<MunajatScreen> with SingleTickerProvider
     final sageAccent = _getMunajatThemeAccent(settings);
     double progress = AhmiyatRamzanDownloadService.instance.currentProgress;
     void Function(void Function())? stateUpdater;
+    BuildContext? activeDialogCtx;
     bool dialogClosed = false;
 
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (dialogCtx) {
+        activeDialogCtx = dialogCtx;
         return StatefulBuilder(
-          builder: (context, setDialogState) {
+          builder: (sCtx, setDialogState) {
             stateUpdater = setDialogState;
             return PopScope(
-              canPop: false,
+              canPop: true,
+              onPopInvokedWithResult: (didPop, _) {
+                if (didPop) {
+                  dialogClosed = true;
+                  stateUpdater = null;
+                }
+              },
               child: AlertDialog(
                 backgroundColor: settings.displayThemeCard(isDark),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -1508,7 +1559,7 @@ class _MunajatScreenState extends State<MunajatScreen> with SingleTickerProvider
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: isDark ? Colors.white : Colors.black87,
-                    fontFamily: AppTheme.getFontForLanguage(context, settings.language),
+                    fontFamily: AppTheme.getFontForLanguage(sCtx, settings.language),
                   ),
                 ),
                 content: Column(
@@ -1534,27 +1585,53 @@ class _MunajatScreenState extends State<MunajatScreen> with SingleTickerProvider
                     ),
                   ],
                 ),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      dialogClosed = true;
+                      stateUpdater = null;
+                      if (dialogCtx.mounted) {
+                        Navigator.of(dialogCtx).pop();
+                      }
+                    },
+                    child: Text(
+                      settings.translate('Cancel', 'منسوخ', 'منسوخ', 'إلغاء'),
+                      style: TextStyle(
+                        color: sageAccent,
+                        fontFamily: AppTheme.getFontForLanguage(sCtx, settings.language),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             );
           },
         );
       },
-    );
+    ).then((_) {
+      dialogClosed = true;
+      stateUpdater = null;
+    });
 
     AhmiyatRamzanDownloadService.instance.downloadPdf(
       onProgress: (downloaded, total, currentProgress) {
-        if (stateUpdater != null) {
+        if (!dialogClosed &&
+            stateUpdater != null &&
+            (activeDialogCtx?.mounted ?? false)) {
           stateUpdater!(() {
             progress = currentProgress;
           });
         }
       },
     ).then((bytes) {
-      if (!context.mounted) return;
-      if (!dialogClosed) {
+      final wasCancelled = dialogClosed;
+      final dCtx = activeDialogCtx;
+      if (!dialogClosed && dCtx != null && dCtx.mounted) {
         dialogClosed = true;
-        Navigator.of(context, rootNavigator: true).pop();
+        stateUpdater = null;
+        Navigator.of(dCtx).pop();
       }
+      if (wasCancelled || !context.mounted) return;
 
       if (bytes != null && bytes.isNotEmpty) {
         Navigator.push(

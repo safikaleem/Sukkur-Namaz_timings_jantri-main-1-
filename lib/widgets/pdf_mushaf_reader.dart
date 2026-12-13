@@ -367,7 +367,13 @@ class _PdfMushafReaderState extends State<PdfMushafReader> {
     final cached = _pages[page];
     if (cached != null) return cached;
 
-    final future = _renderPage(page);
+    late final Future<PdfPageImage> future;
+    future = _renderPage(page).catchError((Object e, StackTrace s) {
+      if (_pages[page] == future) {
+        _pages.remove(page);
+      }
+      Error.throwWithStackTrace(e, s);
+    });
     _pages[page] = future;
     _evictPages(around: page);
     return future;

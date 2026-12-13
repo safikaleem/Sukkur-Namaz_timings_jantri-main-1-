@@ -13,8 +13,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Version and Changelog Configuration', () {
-    test('Current app version is 1.5.6', () {
-      expect(S.versionValue, equals('1.5.6'));
+    test('Current app version is 1.6.3', () {
+      expect(S.versionValue, equals('1.6.3'));
     });
   });
 

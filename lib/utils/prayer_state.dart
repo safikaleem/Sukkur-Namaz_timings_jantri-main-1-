@@ -17,9 +17,20 @@ class PrayerStateResult {
 const _calculatedLead = Duration(minutes: 40);
 
 PrayerStateResult? _calculatedState(DateTime now, DayTiming today) {
-  final entries = today.allTimings
-      .map((p) => MapEntry(p, p.toDateTime(date: now)))
-      .toList()
+  DateTime? fajrDt;
+  for (final p in today.allTimings) {
+    if (p.name == 'Fajar') {
+      fajrDt = p.toDateTime(date: now);
+      break;
+    }
+  }
+  final entries = today.allTimings.map((p) {
+    var dt = p.toDateTime(date: now);
+    if (p.name == 'Isha' && fajrDt != null && dt.isBefore(fajrDt)) {
+      dt = dt.add(const Duration(days: 1));
+    }
+    return MapEntry(p, dt);
+  }).toList()
     ..sort((a, b) => a.value.compareTo(b.value));
   if (entries.isEmpty) return null;
 
@@ -36,15 +47,18 @@ PrayerStateResult? _calculatedState(DateTime now, DayTiming today) {
     
     final last = past.last;
     
-    // Special rule for Sunrise -> Dhuhr (Continue Sunrise plus time until 09:30 AM)
+    // Special rule for Sunrise -> Dhuhr (Continue Sunrise plus time until 09:30 AM,
+    // only when Sunrise itself occurs before 09:30 AM)
     if (last.key.name == 'Tulu Aftab' && next.key.name == 'Zuhar') {
       final nineThirtyAm = DateTime(now.year, now.month, now.day, 9, 30, 0);
-      if (now.isBefore(nineThirtyAm)) {
-        return PrayerStateResult(
-            prayer: last.key, isElapsed: true, duration: now.difference(last.value));
-      } else {
-        return PrayerStateResult(
-            prayer: next.key, isElapsed: false, duration: untilNext);
+      if (last.value.isBefore(nineThirtyAm)) {
+        if (now.isBefore(nineThirtyAm)) {
+          return PrayerStateResult(
+              prayer: last.key, isElapsed: true, duration: now.difference(last.value));
+        } else {
+          return PrayerStateResult(
+              prayer: next.key, isElapsed: false, duration: untilNext);
+        }
       }
     }
     
@@ -127,7 +141,7 @@ PrayerStateResult? computePrayerState(DateTime now, DayTiming today) {
       PrayerStateResult(prayer: p, isElapsed: true, duration: now.difference(start));
 
   // ── 00:00 → Subah Sadiq: countdown to Subah Sadiq ──────────────────────
-  if (now.isAfter(midnight) && now.isBefore(subahDt)) {
+  if (!now.isBefore(midnight) && now.isBefore(subahDt)) {
     return _remaining(subah, subahDt);
   }
 

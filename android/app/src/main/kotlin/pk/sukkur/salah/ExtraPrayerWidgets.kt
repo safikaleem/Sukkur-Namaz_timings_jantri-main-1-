@@ -763,28 +763,35 @@ class PrayerWidgetTasbeehProvider : PrayerWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
         if (action == ACTION_INCREMENT || action == ACTION_RESET || action == ACTION_CYCLE) {
-            try {
-                val prefs = context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
-                var idx = prefs.getInt(KEY_ZIKR_IDX, 0).coerceIn(0, zikrs.lastIndex)
-                var count = prefs.getInt(KEY_COUNT, 0)
+            val appContext = context.applicationContext ?: context
+            val pendingResult = goAsync()
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                try {
+                    val prefs = appContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
+                    var idx = prefs.getInt(KEY_ZIKR_IDX, 0).coerceIn(0, zikrs.lastIndex)
+                    var count = prefs.getInt(KEY_COUNT, 0)
 
-                when (action) {
-                    ACTION_INCREMENT -> count = if (count >= TASBEEH_TARGET) 1 else count + 1
-                    ACTION_RESET -> count = 0
-                    ACTION_CYCLE -> {
-                        idx = (idx + 1) % zikrs.size
-                        count = 0
+                    when (action) {
+                        ACTION_INCREMENT -> count = if (count >= TASBEEH_TARGET) 1 else count + 1
+                        ACTION_RESET -> count = 0
+                        ACTION_CYCLE -> {
+                            idx = (idx + 1) % zikrs.size
+                            count = 0
+                        }
                     }
-                }
-                prefs.edit().putInt(KEY_ZIKR_IDX, idx).putInt(KEY_COUNT, count).apply()
+                    prefs.edit().putInt(KEY_ZIKR_IDX, idx).putInt(KEY_COUNT, count).apply()
 
-                val appWidgetManager = AppWidgetManager.getInstance(context)
-                val comp = ComponentName(context, PrayerWidgetTasbeehProvider::class.java)
-                val ids = appWidgetManager.getAppWidgetIds(comp)
-                if (ids.isNotEmpty()) {
-                    updateTasbeehDirect(context, appWidgetManager, ids)
+                    val appWidgetManager = AppWidgetManager.getInstance(appContext)
+                    val comp = ComponentName(appContext, PrayerWidgetTasbeehProvider::class.java)
+                    val ids = appWidgetManager.getAppWidgetIds(comp)
+                    if (ids.isNotEmpty()) {
+                        updateTasbeehDirect(appContext, appWidgetManager, ids)
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    try { pendingResult.finish() } catch (_: Exception) {}
                 }
-            } catch (_: Exception) {}
+            }
             return
         }
         super.onReceive(context, intent)

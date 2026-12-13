@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../services/developer_gist_service.dart';
+import '../services/firebase_owner_auth_service.dart';
 import '../utils/hijri_converter.dart';
 
 /// Screen for managing GitHub Gist: Hijri Calendar & Popup Announcements
@@ -20,6 +22,8 @@ class _DeveloperGistManagerScreenState extends State<DeveloperGistManagerScreen>
   bool _isLoading = true;
   bool _isSaving = false;
   String? _token;
+  bool _ownerSignedIn = false;
+  String? _ownerEmail;
 
   // Hijri Calendar state
   Map<String, String> _hijriMonthStarts = {};
@@ -27,6 +31,14 @@ class _DeveloperGistManagerScreenState extends State<DeveloperGistManagerScreen>
   // Announcements state
   Map<String, dynamic> _rawAnnouncementData = {};
   List<Map<String, dynamic>> _announcementsList = [];
+
+  // App Update Popup state
+  bool _updateEnabled = true;
+  String _installedVersion = '';
+  final TextEditingController _latestVersionController = TextEditingController();
+  final TextEditingController _playStoreUrlController = TextEditingController(
+    text: 'https://play.google.com/store/apps/details?id=pk.sukkur.salah',
+  );
 
   static const List<String> _islamicMonthNames = [
     '',
@@ -48,9 +60,9 @@ class _DeveloperGistManagerScreenState extends State<DeveloperGistManagerScreen>
   void initState() {
     super.initState();
     _tabController = TabController(
-      length: 2,
+      length: 3,
       vsync: this,
-      initialIndex: widget.initialTabIndex.clamp(0, 1),
+      initialIndex: widget.initialTabIndex.clamp(0, 2),
     );
     _loadInitialData();
   }
@@ -58,19 +70,42 @@ class _DeveloperGistManagerScreenState extends State<DeveloperGistManagerScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    _latestVersionController.dispose();
+    _playStoreUrlController.dispose();
     super.dispose();
   }
 
   Future<void> _loadInitialData() async {
     setState(() => _isLoading = true);
     _token = await DeveloperGistService.instance.getGistToken();
+    _ownerSignedIn = await FirebaseOwnerAuthService.instance.isSignedIn();
+    _ownerEmail = await FirebaseOwnerAuthService.instance.getSignedInEmail();
 
     try {
-      final hijri = await DeveloperGistService.instance.fetchHijriCalendar();
-      final ann = await DeveloperGistService.instance.fetchAnnouncements();
+      final results = await Future.wait<dynamic>([
+        DeveloperGistService.instance.fetchHijriCalendar(),
+        DeveloperGistService.instance.fetchAnnouncements(),
+        DeveloperGistService.instance.fetchUpdateConfig(),
+        PackageInfo.fromPlatform(),
+      ]);
+      final hijri = results[0] as Map<String, String>;
+      final ann = results[1] as Map<String, dynamic>;
+      final upd = results[2] as Map<String, dynamic>;
+      final pkg = results[3] as PackageInfo;
 
+      _installedVersion = pkg.version;
       _hijriMonthStarts = Map<String, String>.from(hijri);
       _rawAnnouncementData = Map<String, dynamic>.from(ann);
+      if (upd.isNotEmpty) {
+        _updateEnabled = (upd['enabled'] as bool?) ?? true;
+        _latestVersionController.text = (upd['latestVersion']?.toString() ?? '').trim();
+        final url = (upd['playStoreUrl']?.toString() ?? '').trim();
+        if (url.isNotEmpty) {
+          _playStoreUrlController.text = url;
+        }
+      } else if (_latestVersionController.text.isEmpty) {
+        _latestVersionController.text = pkg.version;
+      }
 
       // Extract announcements array or top-level item
       final list = <Map<String, dynamic>>[];
@@ -186,21 +221,25 @@ class _DeveloperGistManagerScreenState extends State<DeveloperGistManagerScreen>
       hijriCalendarContent: content,
     );
     // Simultaneously sync to Cloud Firestore for 0-second instant propagation to all users
-    await DeveloperGistService.instance.syncHijriCalendarToFirestore(sortedMap);
+    final fsOk = await DeveloperGistService.instance.syncHijriCalendarToFirestore(sortedMap);
 
+    if (!mounted) return;
     setState(() => _isSaving = false);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(res.message),
-          backgroundColor: res.success ? const Color(0xFF1B4332) : const Color(0xFFB00020),
-          duration: const Duration(seconds: 3),
-        ),
-      );
-      if (res.success) {
-        // Also update local memory so app reflects new month dates immediately
-        HijriConverter.applyMonthStarts(sortedMap);
-      }
+    final statusMsg = res.success && !fsOk
+        ? '${res.message} (Warning: Firestore instant sync failed — check Owner Cloud login)'
+        : res.message;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(statusMsg),
+        backgroundColor: (res.success && fsOk)
+            ? const Color(0xFF1B4332)
+            : (res.success ? const Color(0xFFD97706) : const Color(0xFFB00020)),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+    if (res.success) {
+      // Also update local memory so app reflects new month dates immediately
+      HijriConverter.applyMonthStarts(sortedMap);
     }
   }
 
@@ -236,18 +275,22 @@ class _DeveloperGistManagerScreenState extends State<DeveloperGistManagerScreen>
       announcementContent: content,
     );
     // Simultaneously sync to Cloud Firestore for 0-second instant popups on user devices
-    await DeveloperGistService.instance.syncAnnouncementsToFirestore(payload);
+    final fsOk = await DeveloperGistService.instance.syncAnnouncementsToFirestore(payload);
 
+    if (!mounted) return;
     setState(() => _isSaving = false);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(res.message),
-          backgroundColor: res.success ? const Color(0xFF1B4332) : const Color(0xFFB00020),
-          duration: const Duration(seconds: 3),
-        ),
-      );
-    }
+    final statusMsg = res.success && !fsOk
+        ? '${res.message} (Warning: Firestore instant sync failed — check Owner Cloud login)'
+        : res.message;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(statusMsg),
+        backgroundColor: (res.success && fsOk)
+            ? const Color(0xFF1B4332)
+            : (res.success ? const Color(0xFFD97706) : const Color(0xFFB00020)),
+        duration: const Duration(seconds: 4),
+      ),
+    );
   }
 
   @override
@@ -280,7 +323,8 @@ class _DeveloperGistManagerScreenState extends State<DeveloperGistManagerScreen>
           labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
           tabs: const [
             Tab(icon: Icon(Icons.nightlight_round, size: 18), text: 'Hijri Months'),
-            Tab(icon: Icon(Icons.campaign_rounded, size: 18), text: 'Popup Announcements'),
+            Tab(icon: Icon(Icons.campaign_rounded, size: 18), text: 'Announcements'),
+            Tab(icon: Icon(Icons.system_update_rounded, size: 18), text: 'App Update'),
           ],
         ),
       ),
@@ -288,14 +332,16 @@ class _DeveloperGistManagerScreenState extends State<DeveloperGistManagerScreen>
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                // Token status header
+                // Token & Owner Cloud Auth status header
                 _buildTokenBar(isDark),
+                _buildOwnerAuthBar(isDark),
                 Expanded(
                   child: TabBarView(
                     controller: _tabController,
                     children: [
                       _buildHijriTab(isDark),
                       _buildAnnouncementsTab(isDark),
+                      _buildAppUpdateTab(isDark),
                     ],
                   ),
                 ),
@@ -336,6 +382,63 @@ class _DeveloperGistManagerScreenState extends State<DeveloperGistManagerScreen>
             icon: const Icon(Icons.settings, size: 14),
             label: Text(hasToken ? 'Edit Token' : 'Set Token', style: const TextStyle(fontSize: 12)),
             onPressed: _showTokenDialog,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOwnerAuthBar(bool isDark) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF192224) : const Color(0xFFF8FAFA),
+        border: Border(
+          top: BorderSide(color: isDark ? Colors.white10 : Colors.black12),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            _ownerSignedIn ? Icons.verified_user_rounded : Icons.lock_person_rounded,
+            size: 16,
+            color: _ownerSignedIn ? const Color(0xFF2E7D32) : const Color(0xFFD97706),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _ownerSignedIn
+                  ? 'Owner Cloud Signed In (${_ownerEmail ?? "Active"})'
+                  : 'Owner Cloud Login needed for locked Firestore rules',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: isDark ? Colors.white70 : Colors.black87,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          TextButton.icon(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: Icon(_ownerSignedIn ? Icons.manage_accounts_rounded : Icons.login_rounded, size: 14),
+            label: Text(_ownerSignedIn ? 'Account' : 'Sign In', style: const TextStyle(fontSize: 12)),
+            onPressed: () async {
+              final changed = await FirebaseOwnerAuthService.showOwnerLoginDialog(context);
+              if (changed && mounted) {
+                final signedIn = await FirebaseOwnerAuthService.instance.isSignedIn();
+                final email = await FirebaseOwnerAuthService.instance.getSignedInEmail();
+                if (mounted) {
+                  setState(() {
+                    _ownerSignedIn = signedIn;
+                    _ownerEmail = email;
+                  });
+                }
+              }
+            },
           ),
         ],
       ),
@@ -747,6 +850,210 @@ class _DeveloperGistManagerScreenState extends State<DeveloperGistManagerScreen>
           ],
         ),
       ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // TAB 3: INSTANT APP UPDATE POPUP
+  // ═══════════════════════════════════════════════════════════════════════════
+  Future<void> _saveAppUpdate() async {
+    final latest = _latestVersionController.text.trim();
+    if (latest.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter the latest released version (e.g. 1.6.3).'),
+          backgroundColor: Color(0xFFB00020),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    final storeUrl = _playStoreUrlController.text.trim().isEmpty
+        ? 'https://play.google.com/store/apps/details?id=pk.sukkur.salah'
+        : _playStoreUrlController.text.trim();
+
+    final payload = <String, dynamic>{
+      'enabled': _updateEnabled,
+      'latestVersion': latest,
+      'playStoreUrl': storeUrl,
+      'updated_at': DateTime.now().toIso8601String(),
+    };
+
+    final fsOk =
+        await DeveloperGistService.instance.syncUpdateConfigToFirestore(payload);
+    ({bool success, String message})? gistRes;
+    if (_token != null && _token!.isNotEmpty) {
+      final content = const JsonEncoder.withIndent('  ').convert(payload);
+      gistRes = await DeveloperGistService.instance.updateGistFiles(
+        updateContent: content,
+      );
+    }
+
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    final ok = fsOk || (gistRes?.success ?? false);
+    final msg = fsOk && (gistRes?.success ?? false)
+        ? 'Instant Update Popup ($latest) is now LIVE on Cloud Firestore & GitHub Gist!'
+        : fsOk
+            ? 'Instant Update Popup ($latest) is now LIVE on Cloud Firestore (0s delay)!'
+            : (gistRes?.message ?? 'Could not reach Cloud Firestore. Check internet connection.');
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: ok ? const Color(0xFF1B4332) : const Color(0xFFB00020),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
+  Widget _buildAppUpdateTab(bool isDark) {
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(14),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E282A) : Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFFE53935).withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.system_update_rounded,
+                            color: Color(0xFFE53935), size: 22),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            '0-Second Instant Update Popup',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 15),
+                          ),
+                        ),
+                        if (_installedVersion.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1B4332)
+                                  .withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              'This build: v$_installedVersion',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF1B4332),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Google Play Store takes 6–24 hours to propagate InAppUpdate flags. '
+                      'Publishing the new version number here triggers the Update Popup & red badge immediately (0s delay via Cloud Firestore) on every device running an older version.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: isDark ? Colors.white70 : Colors.black87,
+                      ),
+                    ),
+                    const Divider(height: 22),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Enable Update Popup',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 14),
+                      ),
+                      subtitle: Text(
+                        _updateEnabled
+                            ? 'Devices below Latest Version will immediately see the Update Popup'
+                            : 'Remote update popup is paused (Play Store native check still runs)',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      activeThumbColor: const Color(0xFF1B4332),
+                      value: _updateEnabled,
+                      onChanged: (v) => setState(() => _updateEnabled = v),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _latestVersionController,
+                      decoration: const InputDecoration(
+                        labelText: 'Latest Live Version (e.g. 1.6.3)',
+                        hintText: '1.6.3',
+                        prefixIcon: Icon(Icons.new_releases_rounded, size: 18),
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _playStoreUrlController,
+                      decoration: const InputDecoration(
+                        labelText: 'Play Store / Update URL',
+                        prefixIcon: Icon(Icons.link_rounded, size: 18),
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1A2426) : Colors.white,
+            boxShadow: const [
+              BoxShadow(
+                  color: Colors.black12, blurRadius: 6, offset: Offset(0, -2))
+            ],
+          ),
+          child: SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFE53935),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              icon: _isSaving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.rocket_launch_rounded),
+              label: Text(
+                _isSaving
+                    ? 'Publishing Live Update...'
+                    : 'Publish Instant Update Popup',
+                style:
+                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              onPressed: _isSaving ? null : _saveAppUpdate,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

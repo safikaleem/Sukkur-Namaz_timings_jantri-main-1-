@@ -18,6 +18,7 @@ import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.app.AlarmManagerCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -30,9 +31,72 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_TICK = "pk.sukkur.salah.ACTION_TICK"
+        const val ACTION_PHASE_BOUNDARY = "pk.sukkur.salah.ACTION_PHASE_BOUNDARY"
+        private const val PHASE_BOUNDARY_REQ_CODE = 88421
+
+        val ALL_WIDGET_PROVIDERS: Array<Class<out PrayerWidgetProvider>> = arrayOf(
+            PrayerWidgetMediumProvider::class.java,
+            PrayerWidgetLargeProvider::class.java,
+            PrayerWidgetSlimProvider::class.java,
+            PrayerWidgetCircleProvider::class.java,
+            PrayerWidgetVerticalProvider::class.java,
+            PrayerWidgetSunArcProvider::class.java,
+            PrayerWidgetTasbeehProvider::class.java,
+            PrayerWidgetSehriIftarProvider::class.java,
+            PrayerWidgetMinimalClockProvider::class.java,
+            PrayerWidgetJamaatAllProvider::class.java,
+            PrayerWidgetJamaatDockProvider::class.java
+        )
+
+        fun refreshAllWidgetsAsync(context: Context, force: Boolean = false) {
+            val appContext = context.applicationContext ?: context
+            CoroutineScope(Dispatchers.IO).launch {
+                refreshAllWidgets(appContext, force = force)
+            }
+        }
+
+        @Volatile
+        private var lastRefreshAllElapsedMs: Long = 0L
+
+        fun refreshAllWidgets(context: Context, force: Boolean = false) {
+            val appContext = context.applicationContext ?: context
+            val nowElapsed = android.os.SystemClock.elapsedRealtime()
+            if (!force && lastRefreshAllElapsedMs > 0L && (nowElapsed - lastRefreshAllElapsedMs) < 1200L) {
+                return
+            }
+            lastRefreshAllElapsedMs = nowElapsed
+            try {
+                val appWidgetManager = AppWidgetManager.getInstance(appContext)
+                var anyActive = false
+                for (providerClass in ALL_WIDGET_PROVIDERS) {
+                    val comp = ComponentName(appContext, providerClass)
+                    val ids = appWidgetManager.getAppWidgetIds(comp)
+                    if (ids.isEmpty()) continue
+                    anyActive = true
+                    try {
+                        val instance = providerClass.getDeclaredConstructor().newInstance()
+                        instance.updateWidgetsOnly(appContext, appWidgetManager, ids)
+                    } catch (t: Throwable) {
+                        android.util.Log.e("PrayerWidget", "Error refreshing ${providerClass.simpleName}: $t")
+                    }
+                }
+                if (anyActive) {
+                    val helper = PrayerWidgetMediumProvider()
+                    val lang = helper.resolveLanguage(appContext)
+                    val data = helper.loadPrayerData(appContext, lang)
+                    helper.scheduleNextTick(appContext)
+                    helper.scheduleNextPhaseBoundary(appContext, data.phaseEndM)
+                }
+            } catch (t: Throwable) {
+                android.util.Log.e("PrayerWidget", "Error in refreshAllWidgets: $t")
+            }
+        }
 
         @Volatile
         private var cachedTimingsJsonText: String? = null
+
+        @Volatile
+        private var cachedTimingsJsonObj: JSONObject? = null
 
         @Volatile
         private var cachedDialBitmap: Bitmap? = null
@@ -42,6 +106,29 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
         @Volatile
         private var cachedDialNight: Boolean? = null
+
+        fun hasAnyActiveWidgets(context: Context): Boolean {
+            val appContext = context.applicationContext ?: context
+            val appWidgetManager = AppWidgetManager.getInstance(appContext)
+            for (providerClass in ALL_WIDGET_PROVIDERS) {
+                val comp = ComponentName(appContext, providerClass)
+                val ids = appWidgetManager.getAppWidgetIds(comp)
+                if (ids.isNotEmpty()) return true
+            }
+            return false
+        }
+
+        private fun getBundledTimingsJsonObj(context: Context): JSONObject? {
+            cachedTimingsJsonObj?.let { return it }
+            val text = getBundledTimingsJson(context) ?: return null
+            return try {
+                val obj = JSONObject(text)
+                cachedTimingsJsonObj = obj
+                obj
+            } catch (_: Exception) {
+                null
+            }
+        }
 
         private fun getBundledTimingsJson(context: Context): String? {
             cachedTimingsJsonText?.let { return it }
@@ -84,6 +171,22 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
                     }
                     return
                 }
+            }
+
+            if (action == ACTION_PHASE_BOUNDARY) {
+                val pendingResult = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        refreshAllWidgets(appContext, force = true)
+                    } catch (e: Exception) {
+                        android.util.Log.e("PrayerWidget", "Error in async PHASE_BOUNDARY: $e")
+                    } finally {
+                        try {
+                            pendingResult.finish()
+                        } catch (_: Exception) {}
+                    }
+                }
+                return
             }
 
             if (action == Intent.ACTION_DATE_CHANGED ||
@@ -145,13 +248,13 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
     protected open fun applyWidgetOptions(context: Context, views: RemoteViews, options: Bundle) {}
 
-    override fun onUpdate(
+    internal fun updateWidgetsOnly(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
-    ) {
-        if (appWidgetIds.isEmpty()) return
-        try {
+    ): PrayerData? {
+        if (appWidgetIds.isEmpty()) return null
+        return try {
             val language = resolveLanguage(context)
             val data = loadPrayerData(context, language)
             val isNight = isNightMode(context)
@@ -161,10 +264,24 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
                 applyWidgetOptions(context, views, options)
                 appWidgetManager.updateAppWidget(widgetId, views)
             }
+            data
         } catch (t: Throwable) {
-            android.util.Log.e("PrayerWidget", "FATAL CRASH in onUpdate: $t")
+            android.util.Log.e("PrayerWidget", "FATAL CRASH in updateWidgetsOnly: $t")
+            null
         }
+    }
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        if (appWidgetIds.isEmpty()) return
+        val data = updateWidgetsOnly(context, appWidgetManager, appWidgetIds)
         scheduleNextTick(context)
+        if (data != null) {
+            scheduleNextPhaseBoundary(context, data.phaseEndM)
+        }
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -188,29 +305,96 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        scheduleNextTick(context)
+        val appContext = context.applicationContext ?: context
+        CoroutineScope(Dispatchers.IO).launch {
+            scheduleNextTick(appContext)
+        }
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        if (!hasAnyActiveWidgets(context)) {
-            cancelTick(context)
+        val appContext = context.applicationContext ?: context
+        CoroutineScope(Dispatchers.IO).launch {
+            if (!hasAnyActiveWidgets(appContext)) {
+                cancelTick(appContext)
+                cancelPhaseBoundary(appContext)
+            }
         }
     }
 
-    private fun scheduleNextTick(context: Context) {
-        val providers = arrayOf(
-            PrayerWidgetMediumProvider::class.java,
-            PrayerWidgetLargeProvider::class.java,
-            PrayerWidgetSlimProvider::class.java,
-            PrayerWidgetCircleProvider::class.java,
-            PrayerWidgetVerticalProvider::class.java,
-            PrayerWidgetSunArcProvider::class.java,
-            PrayerWidgetSehriIftarProvider::class.java,
-            PrayerWidgetMinimalClockProvider::class.java,
-            PrayerWidgetJamaatAllProvider::class.java,
-            PrayerWidgetJamaatDockProvider::class.java
-        )
+    internal fun scheduleNextPhaseBoundary(context: Context, phaseEndM: Int) {
+        if (phaseEndM <= 0) return
+        if (!hasAnyActiveWidgets(context)) return
+        try {
+            val cal = effectiveCalendar(context).apply {
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                add(Calendar.MINUTE, phaseEndM)
+            }
+            // +2500ms past the prayer-phase boundary so prayer alarms fire first
+            // and the new minute/phase is guaranteed when widgets redraw.
+            var triggerAtMs = cal.timeInMillis + 2500L
+            val nowMs = System.currentTimeMillis()
+            if (triggerAtMs <= nowMs) {
+                triggerAtMs = nowMs + 60_000L
+            }
+
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, PrayerWidgetMediumProvider::class.java).apply {
+                action = ACTION_PHASE_BOUNDARY
+                addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            }
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val pi = PendingIntent.getBroadcast(context, PHASE_BOUNDARY_REQ_CODE, intent, flags)
+            val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try { alarmManager.canScheduleExactAlarms() } catch (_: Exception) { false }
+            } else {
+                true
+            }
+            if (canExact) {
+                AlarmManagerCompat.setExactAndAllowWhileIdle(
+                    alarmManager,
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAtMs,
+                    pi
+                )
+            } else {
+                AlarmManagerCompat.setAndAllowWhileIdle(
+                    alarmManager,
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAtMs,
+                    pi
+                )
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("PrayerWidget", "scheduleNextPhaseBoundary failed: $e")
+        }
+    }
+
+    private fun cancelPhaseBoundary(context: Context) {
+        try {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, PrayerWidgetMediumProvider::class.java).apply {
+                action = ACTION_PHASE_BOUNDARY
+            }
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val pi = PendingIntent.getBroadcast(context, PHASE_BOUNDARY_REQ_CODE, intent, flags)
+            alarmManager.cancel(pi)
+        } catch (_: Exception) {}
+    }
+
+    internal fun scheduleNextTick(context: Context) {
+        val providers = ALL_WIDGET_PROVIDERS
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val calendar = Calendar.getInstance()
@@ -261,19 +445,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
     private fun cancelTick(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val providers = arrayOf(
-            PrayerWidgetMediumProvider::class.java,
-            PrayerWidgetLargeProvider::class.java,
-            PrayerWidgetSlimProvider::class.java,
-            PrayerWidgetCircleProvider::class.java,
-            PrayerWidgetVerticalProvider::class.java,
-            PrayerWidgetSunArcProvider::class.java,
-            PrayerWidgetSehriIftarProvider::class.java,
-            PrayerWidgetMinimalClockProvider::class.java,
-            PrayerWidgetJamaatAllProvider::class.java,
-            PrayerWidgetJamaatDockProvider::class.java
-        )
-        for (providerClass in providers) {
+        for (providerClass in ALL_WIDGET_PROVIDERS) {
             val intent = Intent(context, providerClass).apply {
                 action = ACTION_TICK
             }
@@ -290,19 +462,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
     private fun hasAnyActiveWidgets(context: Context): Boolean {
         val appWidgetManager = AppWidgetManager.getInstance(context)
-        val providers = arrayOf(
-            PrayerWidgetMediumProvider::class.java,
-            PrayerWidgetLargeProvider::class.java,
-            PrayerWidgetSlimProvider::class.java,
-            PrayerWidgetCircleProvider::class.java,
-            PrayerWidgetVerticalProvider::class.java,
-            PrayerWidgetSunArcProvider::class.java,
-            PrayerWidgetSehriIftarProvider::class.java,
-            PrayerWidgetMinimalClockProvider::class.java,
-            PrayerWidgetJamaatAllProvider::class.java,
-            PrayerWidgetJamaatDockProvider::class.java
-        )
-        for (providerClass in providers) {
+        for (providerClass in ALL_WIDGET_PROVIDERS) {
             val comp = ComponentName(context, providerClass)
             val ids = appWidgetManager.getAppWidgetIds(comp)
             if (ids.isNotEmpty()) return true
@@ -412,21 +572,15 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             val month = cal.get(Calendar.MONTH) + 1
             val day = cal.get(Calendar.DAY_OF_MONTH)
             
-            var jsonText = if (isWorldMode) {
-                prefs.getString("flutter.world_timings_cache", null)
-            } else {
-                null
-            }
-
-            if (jsonText.isNullOrEmpty() && !isWorldMode) {
-                jsonText = getBundledTimingsJson(context)
-            }
-            
             var d: JSONObject? = null
             var src24 = false
-            if (!jsonText.isNullOrEmpty()) {
-                val json = JSONObject(jsonText)
-
+            val json: JSONObject? = if (isWorldMode) {
+                val jsonText = prefs.getString("flutter.world_timings_cache", null)
+                if (!jsonText.isNullOrEmpty()) JSONObject(jsonText) else null
+            } else {
+                getBundledTimingsJsonObj(context)
+            }
+            if (json != null) {
                 val monthsObj = json.optJSONObject("months")
                 val monthObj = monthsObj?.optJSONObject(month.toString())
                 val days = monthObj?.optJSONArray("days")
@@ -543,9 +697,8 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
             if (d == null && !isWorldMode) {
                 try {
-                    val fallbackJsonText = getBundledTimingsJson(context) ?: ""
-                    if (fallbackJsonText.isNotEmpty()) {
-                        val fallbackJson = JSONObject(fallbackJsonText)
+                    val fallbackJson = getBundledTimingsJsonObj(context)
+                    if (fallbackJson != null) {
                         val monthsObj = fallbackJson.optJSONObject("months")
                         val monthObj = monthsObj?.optJSONObject(month.toString())
                         val days = monthObj?.optJSONArray("days")
@@ -989,13 +1142,14 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
     ): State {
         val calculatedLead = 40
         val nextMidnight = 24 * 60
+        val adjustedIsha = if (isha >= 0 && fajar >= 0 && isha < fajar) isha + nextMidnight else isha
         val prayers = listOf(
             Pair("Fajar", fajar),
             Pair("Tulu Aftab", tulu),
             Pair("Zuhar", zuhar),
             Pair("Asr", asr),
             Pair("Maghrib", maghrib),
-            Pair("Isha", isha)
+            Pair("Isha", adjustedIsha)
         ).filter { it.second >= 0 }.sortedBy { it.second }
 
         if (prayers.isEmpty()) return State("Fajar", false, 0, "Fajar")
@@ -1667,7 +1821,10 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
         val rawDayM = if (isRtlLanguage(language)) cal.get(Calendar.DAY_OF_MONTH).toString() else cal.get(Calendar.DAY_OF_MONTH).toString().padStart(2, '0')
         val dayNumStr = toLocalizedNumerals(rawDayM, language)
-        val dayShort = if (language == "urdu") getDayName(cal.get(Calendar.DAY_OF_WEEK), language) else getDayName(cal.get(Calendar.DAY_OF_WEEK), language).take(3).uppercase()
+        val fullDayName = getDayName(cal.get(Calendar.DAY_OF_WEEK), language)
+        val isNonLatin = language == "urdu" || language == "arabic" || language == "sindhi" ||
+            language == "persian" || language == "hindi" || language == "bengali"
+        val dayShort = if (isNonLatin) fullDayName else fullDayName.take(3).uppercase()
         views.setTextViewText(R.id.m2_day_num, dayNumStr)
         views.setTextViewText(R.id.m2_day_short, dayShort)
         views.setTextViewText(R.id.m2_city_date, "$loc${rtlSep(language)}${data.gregorian}")
@@ -1752,7 +1909,10 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
         val rawDayL = if (isRtlLanguage(language)) cal.get(Calendar.DAY_OF_MONTH).toString() else cal.get(Calendar.DAY_OF_MONTH).toString().padStart(2, '0')
         views.setTextViewText(R.id.l2_day_num, toLocalizedNumerals(rawDayL, language))
-        val monthShortL = if (language == "urdu") getGregorianMonthName(cal.get(Calendar.MONTH), language) else getGregorianMonthName(cal.get(Calendar.MONTH), language).take(3).uppercase()
+        val fullMonthName = getGregorianMonthName(cal.get(Calendar.MONTH), language)
+        val isNonLatinL = language == "urdu" || language == "arabic" || language == "sindhi" ||
+            language == "persian" || language == "hindi" || language == "bengali"
+        val monthShortL = if (isNonLatinL) fullMonthName else fullMonthName.take(3).uppercase()
         views.setTextViewText(R.id.l2_month_short, monthShortL)
         views.setTextViewText(R.id.l2_day_city, "${getDayName(cal.get(Calendar.DAY_OF_WEEK), language)}${rtlSep(language)}$loc")
         views.setTextColor(R.id.l2_day_city, primaryText(isNight))

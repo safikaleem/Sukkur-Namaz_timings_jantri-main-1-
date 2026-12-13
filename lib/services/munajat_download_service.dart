@@ -56,17 +56,19 @@ class MunajatDownloadService {
     if (kIsWeb) return null;
 
     // Check debug Downloads directory on Windows
-    final possiblePaths = [
-      'C:\\Users\\Lenovo\\Downloads\\MUNAJAT_E_MAQBOOL.pdf',
-      'C:\\Users\\Lenovo\\Downloads\\MUNAJAT_E_MAQBOOL (1).pdf',
-    ];
-    for (final p in possiblePaths) {
-      try {
-        final localFile = io.File(p);
-        if (await localFile.exists() && (await localFile.length()) > 0) {
-          return localFile;
-        }
-      } catch (_) {}
+    if (kDebugMode && io.Platform.isWindows) {
+      final possiblePaths = [
+        'C:\\Users\\Lenovo\\Downloads\\MUNAJAT_E_MAQBOOL.pdf',
+        'C:\\Users\\Lenovo\\Downloads\\MUNAJAT_E_MAQBOOL (1).pdf',
+      ];
+      for (final p in possiblePaths) {
+        try {
+          final localFile = io.File(p);
+          if (await localFile.exists() && (await localFile.length()) > 0) {
+            return localFile;
+          }
+        } catch (_) {}
+      }
     }
 
     try {
@@ -132,6 +134,7 @@ class MunajatDownloadService {
 
     if (await isMunajatAvailable()) {
       if (!kIsWeb) {
+        // Native opens the file from disk via PdfDocument.openFile; avoid loading ~28 MB into RAM.
         onProgress?.call(100, 100, 1.0);
         return Uint8List(1);
       }
@@ -177,13 +180,27 @@ class MunajatDownloadService {
         try {
           debugPrint('Downloading Munajat PDF from: $urlStr');
           final request = http.Request('GET', Uri.parse(urlStr));
-          final response = await client.send(request).timeout(const Duration(seconds: 25));
+          request.headers['User-Agent'] = 'SukkurSalah-Android/1.6.3';
+          http.StreamedResponse response = await client.send(request).timeout(const Duration(seconds: 25));
 
-          if (response.statusCode != 200 && response.statusCode != 302 && response.statusCode != 301) {
+          if ((response.statusCode == 301 ||
+                  response.statusCode == 302 ||
+                  response.statusCode == 307 ||
+                  response.statusCode == 308) &&
+              response.headers.containsKey('location')) {
+            final redirectUrl = response.headers['location']!;
+            final redirectRequest = http.Request('GET', Uri.parse(redirectUrl));
+            redirectRequest.headers['User-Agent'] = 'SukkurSalah-Android/1.6.3';
+            response = await client.send(redirectRequest).timeout(const Duration(seconds: 25));
+          }
+
+          if (response.statusCode != 200) {
             continue;
           }
 
-          final totalBytes = response.contentLength ?? (28 * 1024 * 1024);
+          final expectedBytes = response.contentLength;
+          final isEncoded = (response.headers['content-encoding'] ?? '').isNotEmpty;
+          final totalBytes = expectedBytes ?? (28 * 1024 * 1024);
           int downloadedBytes = 0;
 
           if (!kIsWeb) {
@@ -193,20 +210,36 @@ class MunajatDownloadService {
               await partFile.delete();
             }
             final sink = partFile.openWrite();
+            List<int>? headBytes;
+            int lastNotifyMs = 0;
             try {
               await for (final chunk in response.stream.timeout(const Duration(seconds: 40))) {
+                if (headBytes == null && chunk.isNotEmpty) {
+                  headBytes = chunk.take(16).toList();
+                }
                 sink.add(chunk);
                 downloadedBytes += chunk.length;
-                double p = totalBytes > 0 ? (downloadedBytes / totalBytes) : 0.1;
-                if (p > 0.99) p = 0.99;
-                _downloadProgress = p;
-                _progressController.add(p);
-                onProgress?.call(downloadedBytes, totalBytes, p);
+                final nowMs = DateTime.now().millisecondsSinceEpoch;
+                if (nowMs - lastNotifyMs >= 120 ||
+                    (expectedBytes != null && expectedBytes > 0 && downloadedBytes >= expectedBytes)) {
+                  lastNotifyMs = nowMs;
+                  double p = totalBytes > 0 ? (downloadedBytes / totalBytes) : 0.1;
+                  if (p > 0.99) p = 0.99;
+                  _downloadProgress = p;
+                  _progressController.add(p);
+                  onProgress?.call(downloadedBytes, totalBytes, p);
+                }
               }
               await sink.flush();
               await sink.close();
 
-              if (await partFile.length() > 0) {
+              final complete = isEncoded ||
+                  expectedBytes == null ||
+                  expectedBytes <= 0 ||
+                  downloadedBytes >= expectedBytes;
+              if (complete &&
+                  _hasPdfMagic(headBytes) &&
+                  await partFile.length() > 0) {
                 if (await file.exists()) {
                   await file.delete();
                 }
@@ -215,6 +248,8 @@ class MunajatDownloadService {
                 // return a lightweight marker instead of pinning 28 MB in the Dart heap.
                 resultBytes = Uint8List(1);
                 break;
+              } else if (await partFile.exists()) {
+                await partFile.delete();
               }
             } catch (e) {
               await sink.close();
@@ -225,17 +260,27 @@ class MunajatDownloadService {
             }
           } else {
             final builder = BytesBuilder(copy: false);
+            int lastNotifyMs = 0;
             await for (final chunk in response.stream.timeout(const Duration(seconds: 40))) {
               builder.add(chunk);
               downloadedBytes += chunk.length;
-              double p = totalBytes > 0 ? (downloadedBytes / totalBytes) : 0.1;
-              if (p > 0.99) p = 0.99;
-              _downloadProgress = p;
-              _progressController.add(p);
-              onProgress?.call(downloadedBytes, totalBytes, p);
+              final nowMs = DateTime.now().millisecondsSinceEpoch;
+              if (nowMs - lastNotifyMs >= 120 ||
+                  (expectedBytes != null && expectedBytes > 0 && downloadedBytes >= expectedBytes)) {
+                lastNotifyMs = nowMs;
+                double p = totalBytes > 0 ? (downloadedBytes / totalBytes) : 0.1;
+                if (p > 0.99) p = 0.99;
+                _downloadProgress = p;
+                _progressController.add(p);
+                onProgress?.call(downloadedBytes, totalBytes, p);
+              }
             }
             final bytes = builder.takeBytes();
-            if (bytes.isNotEmpty) {
+            final complete = isEncoded ||
+                expectedBytes == null ||
+                expectedBytes <= 0 ||
+                bytes.length >= expectedBytes;
+            if (complete && _hasPdfMagic(bytes)) {
               _cachedBytes = bytes;
               resultBytes = bytes;
               break;
@@ -267,5 +312,19 @@ class MunajatDownloadService {
     }
 
     return resultBytes;
+  }
+
+  static bool _hasPdfMagic(List<int>? bytes) {
+    if (bytes == null || bytes.length < 4) return false;
+    final limit = bytes.length < 16 ? bytes.length - 3 : 13;
+    for (int i = 0; i < limit; i++) {
+      if (bytes[i] == 0x25 &&
+          bytes[i + 1] == 0x50 &&
+          bytes[i + 2] == 0x44 &&
+          bytes[i + 3] == 0x46) {
+        return true;
+      }
+    }
+    return false;
   }
 }

@@ -96,7 +96,7 @@ class _MonthlyScreenState extends State<MonthlyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final today = DateTime.now();
+    final today = TimingsData.instance.nowForTimings();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final settings = context.watch<SettingsProvider>();
     _isWorld = settings.locationMode != LocationMode.sukkur;
@@ -123,15 +123,19 @@ class _MonthlyScreenState extends State<MonthlyScreen> {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     const SizedBox(width: 42),
-                    Text(
-                      settings.translate('Monthly Schedule', 'ماہانہ شیڈیول', 'مهينووار شيڊيول', 'الجدول الشهري'),
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.white : Colors.black87,
+                    Expanded(
+                      child: Text(
+                        settings.translate('Monthly Schedule', 'ماہانہ شیڈیول', 'مهينووار شيڊيول', 'الجدول الشهري'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? Colors.white : Colors.black87,
+                        ),
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     _monthDropdown(context, settings, isDark),
                   ],
                 ),

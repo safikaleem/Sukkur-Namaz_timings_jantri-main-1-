@@ -83,10 +83,10 @@ class WorldLocation {
       _ensureDatabase();
       try {
         final location = tz.getLocation(zoneName);
-        // Noon, not midnight: a DST changeover lands in the small hours, and
-        // midday is unambiguous on either side of it.
-        final noon = DateTime.utc(date.year, date.month, date.day, 12);
-        return tz.TZDateTime.from(noon, location).timeZoneOffset;
+        // Local noon, not midnight or UTC noon: a DST changeover lands in the
+        // small hours, and local midday is unambiguous on either side of it.
+        return tz.TZDateTime(location, date.year, date.month, date.day, 12)
+            .timeZoneOffset;
       } catch (_) {
         // Unrecognised zone name - fall through.
       }

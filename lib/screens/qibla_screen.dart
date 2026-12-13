@@ -63,8 +63,13 @@ class _QiblaScreenState extends State<QiblaScreen> {
   void didUpdateWidget(QiblaScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive && !oldWidget.isActive) {
-      // Tab just became visible — request location / start the compass now.
-      _fetchLocation();
+      // Tab just became visible — reuse cached coordinates if already ready,
+      // otherwise request location / start the compass now.
+      if (_locState == _LocState.ready && _userLat != null && _userLon != null) {
+        if (!_noSensor) _startQiblaStream();
+      } else {
+        _fetchLocation();
+      }
     } else if (!widget.isActive && oldWidget.isActive) {
       // Tab hidden — stop the sensor stream to save battery.
       _qiblaSub?.cancel();
@@ -133,8 +138,12 @@ class _QiblaScreenState extends State<QiblaScreen> {
       }
       _startQiblaStream();
     } catch (_) {
-      if (mounted && _locState != _LocState.ready) {
+      if (!mounted) return;
+      if (_locState != _LocState.ready) {
         setState(() => _locState = _LocState.error);
+      } else {
+        // Coordinates succeeded, but sensor check failed -> show static Qibla fallback
+        setState(() => _noSensor = true);
       }
     }
   }
@@ -290,7 +299,7 @@ class _QiblaScreenState extends State<QiblaScreen> {
           buttonLabel: settings.translate('Open Location Settings', 'GPS سیٹنگز', 'GPS سيٽنگ', 'فتح إعدادات الموقع'),
           onTap: () async {
             await Geolocator.openLocationSettings();
-            _fetchLocation();
+            if (mounted) _fetchLocation();
           },
         );
 

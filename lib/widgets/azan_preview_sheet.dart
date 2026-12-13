@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -15,6 +17,7 @@ class AzanPreviewSheet extends StatefulWidget {
 
 class _AzanPreviewSheetState extends State<AzanPreviewSheet> {
   final AudioPlayer _player = AudioPlayer();
+  StreamSubscription<void>? _completeSub;
   int? _playingIndex;
   bool _isSwitching = false;
 
@@ -22,15 +25,17 @@ class _AzanPreviewSheetState extends State<AzanPreviewSheet> {
   void initState() {
     super.initState();
     _player.setReleaseMode(ReleaseMode.stop);
-    _player.onPlayerComplete.listen((_) {
+    _completeSub = _player.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _playingIndex = null);
     });
   }
 
   @override
   void dispose() {
-    _player.stop().catchError((_) {});
-    _player.dispose().catchError((_) {});
+    _completeSub?.cancel();
+    _player.stop().catchError((_) {}).whenComplete(() {
+      _player.dispose().catchError((_) {});
+    });
     super.dispose();
   }
 

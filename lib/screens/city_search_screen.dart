@@ -48,6 +48,7 @@ class _CitySearchScreenState extends State<CitySearchScreen> {
     _debounce?.cancel();
     _controller.dispose();
     _focus.dispose();
+    CitySearch.instance.releaseCache();
     super.dispose();
   }
 

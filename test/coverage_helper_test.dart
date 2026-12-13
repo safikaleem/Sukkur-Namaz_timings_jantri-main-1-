@@ -1,0 +1,115 @@
+// Helper test so 'flutter test --coverage' includes all VM-compatible files
+// under lib/ in coverage/lcov.info (even files with 0% test coverage).
+// Excluded: lib/utils/web_download_web.dart (web-only conditional import).
+// ignore_for_file: unused_import
+
+import 'package:sukkur_prayer_timings/data/ahmiyat_ramzan_data.dart';
+import 'package:sukkur_prayer_timings/data/country_names.dart';
+import 'package:sukkur_prayer_timings/data/hijri_events_data.dart';
+import 'package:sukkur_prayer_timings/data/quran_data.dart';
+import 'package:sukkur_prayer_timings/data/quran_data_15_line.dart';
+import 'package:sukkur_prayer_timings/data/timings_data.dart';
+import 'package:sukkur_prayer_timings/l10n/about_translations.dart';
+import 'package:sukkur_prayer_timings/l10n/tools_zakat_translations.dart';
+import 'package:sukkur_prayer_timings/l10n/world_translations.dart';
+import 'package:sukkur_prayer_timings/l10n/world_translations_extra.dart';
+import 'package:sukkur_prayer_timings/main.dart';
+import 'package:sukkur_prayer_timings/models/namaz_timing.dart';
+import 'package:sukkur_prayer_timings/providers/settings_provider.dart';
+import 'package:sukkur_prayer_timings/screens/about_screen.dart';
+import 'package:sukkur_prayer_timings/screens/ahmiyat_ramzan_reader_screen.dart';
+import 'package:sukkur_prayer_timings/screens/auto_silent_settings_screen.dart';
+import 'package:sukkur_prayer_timings/screens/city_search_screen.dart';
+import 'package:sukkur_prayer_timings/screens/clock_screen.dart';
+import 'package:sukkur_prayer_timings/screens/clock_style_screen.dart';
+import 'package:sukkur_prayer_timings/screens/cloud_health_screen.dart';
+import 'package:sukkur_prayer_timings/screens/date_time_settings_screen.dart';
+import 'package:sukkur_prayer_timings/screens/developer_add_masjid_screen.dart';
+import 'package:sukkur_prayer_timings/screens/developer_dashboard_screen.dart';
+import 'package:sukkur_prayer_timings/screens/developer_gist_manager_screen.dart';
+import 'package:sukkur_prayer_timings/screens/developer_logs_screen.dart';
+import 'package:sukkur_prayer_timings/screens/developer_notification_preview_screen.dart';
+import 'package:sukkur_prayer_timings/screens/developer_simulator_screen.dart';
+import 'package:sukkur_prayer_timings/screens/developer_timings_log_screen.dart';
+import 'package:sukkur_prayer_timings/screens/developer_validator_screen.dart';
+import 'package:sukkur_prayer_timings/screens/hidayat_screen.dart';
+import 'package:sukkur_prayer_timings/screens/hijri_calendar_screen.dart';
+import 'package:sukkur_prayer_timings/screens/install_splash_screen.dart';
+import 'package:sukkur_prayer_timings/screens/islamic_tools_screen.dart';
+import 'package:sukkur_prayer_timings/screens/jamaat_times_screen.dart';
+import 'package:sukkur_prayer_timings/screens/monthly_screen.dart';
+import 'package:sukkur_prayer_timings/screens/mosque_finder_screen.dart';
+import 'package:sukkur_prayer_timings/screens/munajat_reader_screen.dart';
+import 'package:sukkur_prayer_timings/screens/munajat_screen.dart';
+import 'package:sukkur_prayer_timings/screens/notification_health_screen.dart';
+import 'package:sukkur_prayer_timings/screens/onboarding_screen.dart';
+import 'package:sukkur_prayer_timings/screens/qibla_screen.dart';
+import 'package:sukkur_prayer_timings/screens/quran_reader_screen.dart';
+import 'package:sukkur_prayer_timings/screens/quran_screen.dart';
+import 'package:sukkur_prayer_timings/screens/reminders_screen.dart';
+import 'package:sukkur_prayer_timings/screens/settings_screen.dart';
+import 'package:sukkur_prayer_timings/screens/tasbeeh_screen.dart';
+import 'package:sukkur_prayer_timings/screens/today_screen.dart';
+import 'package:sukkur_prayer_timings/screens/world_prayers_screen.dart';
+import 'package:sukkur_prayer_timings/services/ahmiyat_ramzan_download_service.dart';
+import 'package:sukkur_prayer_timings/services/announcement_service.dart';
+import 'package:sukkur_prayer_timings/services/app_activity_service.dart';
+import 'package:sukkur_prayer_timings/services/city_localizer.dart';
+import 'package:sukkur_prayer_timings/services/city_search.dart';
+import 'package:sukkur_prayer_timings/services/cloud_ping_service.dart';
+import 'package:sukkur_prayer_timings/services/developer_gist_service.dart';
+import 'package:sukkur_prayer_timings/services/developer_log_service.dart';
+import 'package:sukkur_prayer_timings/services/developer_validator_service.dart';
+import 'package:sukkur_prayer_timings/services/firebase_owner_auth_service.dart';
+import 'package:sukkur_prayer_timings/services/hijri_sync_service.dart';
+import 'package:sukkur_prayer_timings/services/imam_notice_service.dart';
+import 'package:sukkur_prayer_timings/services/jamaat_times_service.dart';
+import 'package:sukkur_prayer_timings/services/masjid_photo_service.dart';
+import 'package:sukkur_prayer_timings/services/masjid_translation_service.dart';
+import 'package:sukkur_prayer_timings/services/multilingual_city_aliases.dart';
+import 'package:sukkur_prayer_timings/services/munajat_download_service.dart';
+import 'package:sukkur_prayer_timings/services/notification_health.dart';
+import 'package:sukkur_prayer_timings/services/notification_service.dart';
+import 'package:sukkur_prayer_timings/services/notification_stub.dart';
+import 'package:sukkur_prayer_timings/services/offline_assistant_service.dart';
+import 'package:sukkur_prayer_timings/services/quran_download_service.dart';
+import 'package:sukkur_prayer_timings/services/shortcut_service.dart';
+import 'package:sukkur_prayer_timings/services/update_service.dart';
+import 'package:sukkur_prayer_timings/services/widget_service.dart';
+import 'package:sukkur_prayer_timings/utils/alert_mode.dart';
+import 'package:sukkur_prayer_timings/utils/app_theme.dart';
+import 'package:sukkur_prayer_timings/utils/azan_data.dart';
+import 'package:sukkur_prayer_timings/utils/custom_upgrader_messages.dart';
+import 'package:sukkur_prayer_timings/utils/hijri_converter.dart';
+import 'package:sukkur_prayer_timings/utils/prayer_state.dart';
+import 'package:sukkur_prayer_timings/utils/urdu_strings.dart';
+import 'package:sukkur_prayer_timings/utils/url_helper.dart';
+import 'package:sukkur_prayer_timings/utils/web_download_helper.dart';
+import 'package:sukkur_prayer_timings/utils/web_download_stub.dart';
+import 'package:sukkur_prayer_timings/utils/world_location.dart';
+import 'package:sukkur_prayer_timings/widgets/analog_clock.dart';
+import 'package:sukkur_prayer_timings/widgets/azan_preview_sheet.dart';
+import 'package:sukkur_prayer_timings/widgets/clock_date_display.dart';
+import 'package:sukkur_prayer_timings/widgets/dr_slogan_footer.dart';
+import 'package:sukkur_prayer_timings/widgets/dr_slogan_header.dart';
+import 'package:sukkur_prayer_timings/widgets/live_prayer_sky_banner.dart';
+import 'package:sukkur_prayer_timings/widgets/masjid_photo_manager_box.dart';
+import 'package:sukkur_prayer_timings/widgets/offline_assistant_sheet.dart';
+import 'package:sukkur_prayer_timings/widgets/pdf_mushaf_reader.dart';
+import 'package:sukkur_prayer_timings/widgets/pin_icon.dart';
+import 'package:sukkur_prayer_timings/widgets/settings_drawer.dart';
+import 'package:sukkur_prayer_timings/widgets/suhoor_iftar_card.dart';
+import 'package:sukkur_prayer_timings/widgets/sukkur_header.dart';
+import 'package:sukkur_prayer_timings/widgets/tasbeeh_icon.dart';
+import 'package:sukkur_prayer_timings/widgets/tasbeeh_nature_scene.dart';
+import 'package:sukkur_prayer_timings/widgets/timings_share_card.dart';
+import 'package:sukkur_prayer_timings/widgets/translation_reader.dart';
+import 'package:sukkur_prayer_timings/widgets/widget_selection_sheet.dart';
+
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('imports all lib files for full coverage instrumentation', () {
+    expect(true, isTrue);
+  });
+}

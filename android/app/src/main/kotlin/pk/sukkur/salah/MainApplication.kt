@@ -132,6 +132,13 @@ class MainApplication : Application() {
                                 PrayerKeepAliveService.syncFromFlutterPrefs(applicationContext)
                             }
                         }
+                        "flutter.auto_silent_sync_requested_at" -> {
+                            // Allows WorkManager background isolate to sync Auto-Silent alarms
+                            // when MainActivity's MethodChannel is not attached.
+                            CoroutineScope(AutoSilentReceiver.syncDispatcher).launch {
+                                AutoSilentReceiver.syncFromFlutterPrefs(applicationContext)
+                            }
+                        }
                     }
                 }
                 fPrefs.registerOnSharedPreferenceChangeListener(fListener)

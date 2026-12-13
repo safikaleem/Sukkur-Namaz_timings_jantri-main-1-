@@ -33,6 +33,7 @@ class NotificationService {
   /// writing alarms to the platform, which would double the IPC load.
   bool _scheduleInProgress = false;
   bool _rescheduleRequested = false;
+  bool _clearElapsedRequested = false;
 
   FlutterLocalNotificationsPlugin? _plugin;
 
@@ -182,7 +183,10 @@ class NotificationService {
     await TimingsData.instance.load();
 
     tz_data.initializeTimeZones();
-    final tzName = await FlutterTimezone.getLocalTimezone();
+    String tzName = 'Asia/Karachi';
+    try {
+      tzName = await FlutterTimezone.getLocalTimezone();
+    } catch (_) {}
     // Some OEM/legacy device ids are absent from the bundled tz database and
     // tz.getLocation() throws — fall back to the app's home timezone so init()
     // never crashes startup.
@@ -193,16 +197,17 @@ class NotificationService {
     }
 
     if (_plugin == null || isBackgroundWorker) {
-      _plugin = FlutterLocalNotificationsPlugin();
+      final plugin = FlutterLocalNotificationsPlugin();
       const androidInit = AndroidInitializationSettings('@drawable/ic_notification');
       const iosInit = DarwinInitializationSettings(
         requestAlertPermission: true,
         requestBadgePermission: true,
         requestSoundPermission: true,
       );
-      await _plugin!.initialize(
+      await plugin.initialize(
         const InitializationSettings(android: androidInit, iOS: iosInit),
       );
+      _plugin = plugin;
     }
 
     final android = _plugin!.resolvePlatformSpecificImplementation<
@@ -243,8 +248,7 @@ class NotificationService {
   static int dateSlotFor(DateTime date) =>
       DateTime.utc(date.year, date.month, date.day)
           .difference(DateTime.utc(2026, 1, 1))
-          .inDays
-          .abs() %
+          .inDays %
       scheduleHorizonDays;
 
   /// Disarms any overdue AlarmManager PendingIntents for today via native
@@ -490,13 +494,31 @@ class NotificationService {
     SharedPreferences prefs,
     Set<int> writtenIds, {
     Set<int> elapsedIds = const {},
+    bool clearElapsed = false,
   }) async {
     final previous = (prefs.getStringList(_scheduledIdsKey) ?? const [])
         .map(int.tryParse)
         .whereType<int>();
-    int cancelCount = 0;
+    final idsToCancel = <int>{};
     for (final id in previous) {
-      if (writtenIds.contains(id) || elapsedIds.contains(id)) continue;
+      if (writtenIds.contains(id)) continue;
+      if (!clearElapsed && elapsedIds.contains(id)) continue;
+      idsToCancel.add(id);
+    }
+    if (clearElapsed) {
+      try {
+        final pending = await pendingNotifications();
+        for (final p in pending) {
+          final id = p.id;
+          if (writtenIds.contains(id)) continue;
+          if ((id >= 100 && id < 900) || (id >= 9000 && id < 20000)) {
+            idsToCancel.add(id);
+          }
+        }
+      } catch (_) {}
+    }
+    int cancelCount = 0;
+    for (final id in idsToCancel) {
       try {
         await _plugin!.cancel(id);
         cancelCount++;
@@ -547,6 +569,10 @@ class NotificationService {
           notifAllowedNow == lastNotifAllowed) {
         final pending = await pendingNotifications();
         if (pending.length >= 20) {
+          if ((prefs.getBool('jamaat_reminders_enabled') ?? false) &&
+              !(prefs.getBool(_jamaatLegacyClearedKey) ?? false)) {
+            await scheduleJamaatReminders();
+          }
           await _purgePastDueTodayAlarms();
           return;
         }
@@ -557,14 +583,36 @@ class NotificationService {
 
   /// Public entry-point: debounces by 500 ms so multiple calls within a short
   /// window (toggling several settings) are coalesced into a single batch.
-  Future<void> scheduleWeeklyNotifications({bool immediate = false}) async {
-    if (kIsWeb || _plugin == null) return;
+  Future<void> scheduleWeeklyNotifications({
+    bool immediate = false,
+    bool clearElapsed = false,
+  }) async {
+    if (kIsWeb) return;
+    if (_plugin == null) {
+      if (!immediate && !clearElapsed) return;
+      try {
+        await init();
+      } catch (_) {}
+      if (_plugin == null) return;
+    }
+    _clearElapsedRequested = _clearElapsedRequested || clearElapsed;
     _scheduleDebounce?.cancel();
     if (immediate) {
       try {
-        await _doScheduleWeeklyNotifications();
+        await _doScheduleWeeklyNotifications(
+          clearElapsed: clearElapsed,
+          immediate: true,
+        );
       } catch (e) {
         debugPrint('Error in scheduleWeeklyNotifications: $e');
+      } finally {
+        final completers = List<Completer<void>>.from(_pendingScheduleCompleters);
+        _pendingScheduleCompleters.clear();
+        for (final c in completers) {
+          if (!c.isCompleted) {
+            c.complete();
+          }
+        }
       }
       return;
     }
@@ -572,7 +620,10 @@ class NotificationService {
     _pendingScheduleCompleters.add(completer);
     _scheduleDebounce = Timer(const Duration(milliseconds: 500), () async {
       try {
-        await _doScheduleWeeklyNotifications();
+        await _doScheduleWeeklyNotifications(
+          clearElapsed: clearElapsed,
+          immediate: false,
+        );
       } catch (e) {
         debugPrint('Error in scheduleWeeklyNotifications: $e');
       } finally {
@@ -589,40 +640,64 @@ class NotificationService {
   }
 
   /// The real scheduling work — runs at most once per debounce window.
-  Future<void> _doScheduleWeeklyNotifications() async {
+  Future<void> _doScheduleWeeklyNotifications({
+    bool clearElapsed = false,
+    bool immediate = false,
+  }) async {
     if (kIsWeb || _plugin == null) return;
     // If a batch is already in flight, mark reschedule requested so the loop reruns
     // with the latest preferences immediately upon completion.
     if (_scheduleInProgress) {
       _rescheduleRequested = true;
+      _clearElapsedRequested = _clearElapsedRequested || clearElapsed;
       return;
     }
     _scheduleInProgress = true;
+    var nextClearElapsed = clearElapsed;
     try {
       do {
         _rescheduleRequested = false;
-        await _scheduleWeeklyNotificationsCore();
+        final runClearElapsed = nextClearElapsed || _clearElapsedRequested;
+        _clearElapsedRequested = false;
+        nextClearElapsed = false;
+        await _scheduleWeeklyNotificationsCore(
+          clearElapsed: runClearElapsed,
+          immediate: immediate,
+        );
         await updateLiveCountdownNotification();
       } while (_rescheduleRequested);
     } finally {
       _scheduleInProgress = false;
       _rescheduleRequested = false;
+      _clearElapsedRequested = false;
     }
   }
 
   /// Core implementation (no debounce / guard — called by the wrapper above).
-  Future<void> _scheduleWeeklyNotificationsCore() async {
+  Future<void> _scheduleWeeklyNotificationsCore({
+    bool clearElapsed = false,
+    bool immediate = false,
+  }) async {
     if (kIsWeb || _plugin == null) return;
 
     final prefs = await SharedPreferences.getInstance();
     const nativeChannel = MethodChannel('pk.sukkur.salah/native_helper');
     if (!(prefs.getBool('notifications_enabled') ?? true)) {
-      // Switched off outright - here the clean sweep is the intent.
-      await _plugin!.cancelAll();
-      await prefs.remove(_scheduledIdsKey);
+      // Cancel general prayer, Friday, and custom reminder alarms while preserving
+      // favorite-masjid Pre-Jama'at reminders when enabled.
+      await cancelPrayerNotifications(syncNative: false);
+      if (prefs.getBool('jamaat_reminders_enabled') ?? false) {
+        await scheduleJamaatReminders(syncNative: false);
+      }
+      await _scheduleAutoSilentAlarms(prefs, nativeChannel);
       try {
         await nativeChannel.invokeMethod('syncPrayerAlarms', {'force': true});
-      } catch (_) {}
+      } catch (_) {
+        try {
+          await prefs.setInt(
+              'alarm_batch_completed_at', DateTime.now().millisecondsSinceEpoch);
+        } catch (_) {}
+      }
       return;
     }
 
@@ -649,6 +724,18 @@ class NotificationService {
 
     // Ensure TimingsData is loaded (crucial for background task)
     await TimingsData.instance.load();
+
+    // Wait briefly if another isolate (e.g. WorkManager vs UI isolate) is
+    // actively writing the 140-alarm batch so their SharedPreferences writes
+    // never interleave.
+    for (int waitAttempt = 0; waitAttempt < 10; waitAttempt++) {
+      await prefs.reload();
+      final otherInProgress = prefs.getBool('alarm_batch_in_progress') ?? false;
+      final otherStartedAt = prefs.getInt('alarm_batch_started_at') ?? 0;
+      final ageMs = DateTime.now().millisecondsSinceEpoch - otherStartedAt;
+      if (!otherInProgress || ageMs < 0 || ageMs >= 4000) break;
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    }
 
     // Signal to native MainApplication / PrayerAlarmGuardian that a batch write
     // is in progress so it waits until the entire batch finishes before syncing.
@@ -697,7 +784,13 @@ class NotificationService {
           final prayerDt = prayer.toDateTime(date: date);
           final liveNow = TimingsData.instance.nowForTimings();
           if (!prayerDt.isAfter(liveNow)) {
-            elapsedIds.add(notifId);
+            if (dayOffset == 0 && clearElapsed) {
+              try {
+                await _plugin!.cancel(notifId);
+              } catch (_) {}
+            } else {
+              elapsedIds.add(notifId);
+            }
             continue;
           }
 
@@ -714,7 +807,13 @@ class NotificationService {
 
           final tzDateTime = _atWallClock(timingsLocation, prayerDt);
           if (!tzDateTime.isAfter(DateTime.now())) {
-            elapsedIds.add(notifId);
+            if (dayOffset == 0 && clearElapsed) {
+              try {
+                await _plugin!.cancel(notifId);
+              } catch (_) {}
+            } else {
+              elapsedIds.add(notifId);
+            }
             continue;
           }
 
@@ -748,12 +847,23 @@ class NotificationService {
             );
             if (scheduled) {
               writtenIds.add(notifId);
+            } else if (dayOffset == 0 && clearElapsed) {
+              try {
+                await _plugin!.cancel(notifId);
+              } catch (_) {}
             } else {
               elapsedIds.add(notifId);
             }
           } catch (e) {
             debugPrint('Failed to schedule notification $notifId: $e');
           }
+        }
+        // Promote Day-0 alarms to Android AlarmManager immediately on urgent/city switches
+        // so prayers arriving in 10-60 seconds don't wait for all 14 days to finish.
+        if (dayOffset == 0 && (immediate || clearElapsed)) {
+          try {
+            await nativeChannel.invokeMethod('syncPrayerAlarms', {'force': true});
+          } catch (_) {}
         }
         // Yield to the event loop once per scheduled day so 140 alarm IPCs
         // never starve UI frames or trigger ANR on slower devices.
@@ -773,8 +883,13 @@ class NotificationService {
       // Only now, with every replacement safely in place, drop what this run no
       // longer needs - a prayer switched off, a deleted reminder, a day that has
       // fallen off the end of the horizon (while preserving already-delivered
-      // notifications from today/yesterday in the status bar).
-      await _dropStaleNotifications(prefs, writtenIds, elapsedIds: elapsedIds);
+      // notifications from today/yesterday in the status bar unless clearElapsed).
+      await _dropStaleNotifications(
+        prefs,
+        writtenIds,
+        elapsedIds: elapsedIds,
+        clearElapsed: clearElapsed,
+      );
 
       // Keep favorite masjid pre-Jama'at reminders synced alongside prayer notifications
       await scheduleJamaatReminders(syncNative: false);
@@ -801,10 +916,28 @@ class NotificationService {
       }
     }
 
-    // Schedule Auto-Silent alarms
+    await _scheduleAutoSilentAlarms(prefs, nativeChannel);
+  }
+
+  /// Public entry point to sync Auto-Silent / Custom-Silent alarms independently
+  /// (e.g. from WorkManager when general prayer notifications are disabled).
+  Future<void> scheduleAutoSilentOnly() async {
+    if (kIsWeb || _plugin == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await TimingsData.instance.load();
+    const nativeChannel = MethodChannel('pk.sukkur.salah/native_helper');
+    await _scheduleAutoSilentAlarms(prefs, nativeChannel);
+  }
+
+  Future<void> _scheduleAutoSilentAlarms(
+    SharedPreferences prefs,
+    MethodChannel nativeChannel,
+  ) async {
     final autoSilentEnabled = prefs.getBool('auto_silent_enabled') ?? false;
     final customSilentEnabled = prefs.getBool('custom_silent_enabled') ?? false;
     if (autoSilentEnabled || customSilentEnabled) {
+      final now = TimingsData.instance.nowForTimings();
+      final timingsLocation = _timingsLocation(prefs);
       final autoSilentMode = prefs.getString('auto_silent_mode') ?? 'vibrate';
       final List<Map<String, dynamic>> silentAlarms = [];
       final silentBases = {
@@ -817,7 +950,8 @@ class NotificationService {
       };
 
       if (autoSilentEnabled) {
-        for (int dayOffset = 0; dayOffset < 7; dayOffset++) {
+        final realNow = DateTime.now();
+        for (int dayOffset = 0; dayOffset < scheduleHorizonDays; dayOffset++) {
           final date = now.add(Duration(days: dayOffset));
           final timing = TimingsData.instance.timingFor(date);
           if (timing == null) continue;
@@ -825,28 +959,33 @@ class NotificationService {
           for (final prayer in timing.allTimings) {
             final base = silentBases[prayer.name];
             if (base != null) {
-              final isPrayerAutoSilentEnabled = prefs.getBool('auto_silent_enabled_${prayer.name}') ?? false;
+              final isPrayerAutoSilentEnabled =
+                  prefs.getBool('auto_silent_enabled_${prayer.name}') ?? false;
               if (!isPrayerAutoSilentEnabled) continue;
 
-              final offset = prefs.getInt('auto_silent_offset_${prayer.name}') ?? (prayer.name == 'Maghrib' ? 5 : 15);
-              final duration = prefs.getInt('auto_silent_duration_${prayer.name}') ?? (prayer.name == 'Maghrib' ? 15 : 20);
+              final offset = prefs.getInt('auto_silent_offset_${prayer.name}') ??
+                  (prayer.name == 'Maghrib' ? 5 : 15);
+              final duration =
+                  prefs.getInt('auto_silent_duration_${prayer.name}') ??
+                      (prayer.name == 'Maghrib' ? 15 : 20);
 
-              final prayerDt = prayer.toDateTime(date: date);
-              final startDt = prayerDt.add(Duration(minutes: offset));
-              final endDt = startDt.add(Duration(minutes: duration));
+              final tzPrayerDt =
+                  _atWallClock(timingsLocation, prayer.toDateTime(date: date));
+              final tzStartDt = tzPrayerDt.add(Duration(minutes: offset));
+              final tzEndDt = tzStartDt.add(Duration(minutes: duration));
 
-              if (startDt.isAfter(now)) {
+              if (tzStartDt.isAfter(realNow)) {
                 silentAlarms.add({
                   'id': base + dayOffset,
-                  'triggerTimeMillis': startDt.millisecondsSinceEpoch,
+                  'triggerTimeMillis': tzStartDt.millisecondsSinceEpoch,
                   'type': 'start',
                   'mode': autoSilentMode,
                 });
               }
-              if (endDt.isAfter(now)) {
+              if (tzEndDt.isAfter(realNow)) {
                 silentAlarms.add({
                   'id': base + 100 + dayOffset,
-                  'triggerTimeMillis': endDt.millisecondsSinceEpoch,
+                  'triggerTimeMillis': tzEndDt.millisecondsSinceEpoch,
                   'type': 'restore',
                   'mode': autoSilentMode,
                 });
@@ -857,30 +996,42 @@ class NotificationService {
       }
 
       if (customSilentEnabled) {
-        final customSilentStartHour = prefs.getInt('custom_silent_start_hour') ?? 13;
-        final customSilentStartMinute = prefs.getInt('custom_silent_start_minute') ?? 30;
-        final customSilentEndHour = prefs.getInt('custom_silent_end_hour') ?? 14;
-        final customSilentEndMinute = prefs.getInt('custom_silent_end_minute') ?? 0;
+        final customSilentStartHour =
+            prefs.getInt('custom_silent_start_hour') ?? 13;
+        final customSilentStartMinute =
+            prefs.getInt('custom_silent_start_minute') ?? 30;
+        final customSilentEndHour =
+            prefs.getInt('custom_silent_end_hour') ?? 14;
+        final customSilentEndMinute =
+            prefs.getInt('custom_silent_end_minute') ?? 0;
 
-        for (int dayOffset = 0; dayOffset < 7; dayOffset++) {
-          final date = now.add(Duration(days: dayOffset));
-          final customStartDt = DateTime(date.year, date.month, date.day, customSilentStartHour, customSilentStartMinute);
-          var customEndDt = DateTime(date.year, date.month, date.day, customSilentEndHour, customSilentEndMinute);
-          if (customEndDt.isBefore(customStartDt)) {
+        final localNow = DateTime.now();
+        // Start at dayOffset = -1 so an overnight window that started yesterday
+        // (e.g. 23:00 -> 02:00) still schedules today's 02:00 restore alarm if
+        // rescheduled after midnight.
+        for (int dayOffset = -1; dayOffset < scheduleHorizonDays; dayOffset++) {
+          final date = DateTime(
+              localNow.year, localNow.month, localNow.day + dayOffset);
+          final customStartDt = DateTime(date.year, date.month, date.day,
+              customSilentStartHour, customSilentStartMinute);
+          var customEndDt = DateTime(date.year, date.month, date.day,
+              customSilentEndHour, customSilentEndMinute);
+          if (!customEndDt.isAfter(customStartDt)) {
             customEndDt = customEndDt.add(const Duration(days: 1));
           }
 
-          if (customStartDt.isAfter(now)) {
+          final slotId = dayOffset < 0 ? 99 : dayOffset;
+          if (customStartDt.isAfter(localNow)) {
             silentAlarms.add({
-              'id': 7000 + dayOffset,
+              'id': 7000 + slotId,
               'triggerTimeMillis': customStartDt.millisecondsSinceEpoch,
               'type': 'start',
               'mode': autoSilentMode,
             });
           }
-          if (customEndDt.isAfter(now)) {
+          if (customEndDt.isAfter(localNow)) {
             silentAlarms.add({
-              'id': 7100 + dayOffset,
+              'id': 7100 + slotId,
               'triggerTimeMillis': customEndDt.millisecondsSinceEpoch,
               'type': 'restore',
               'mode': autoSilentMode,
@@ -889,20 +1040,37 @@ class NotificationService {
         }
       }
 
+      // Persist for MainApplication SharedPreferences fallback (WorkManager isolate).
+      try {
+        await prefs.setString('auto_silent_alarms_json', jsonEncode(silentAlarms));
+      } catch (_) {}
+
       try {
         if (silentAlarms.isNotEmpty) {
-          await nativeChannel.invokeMethod('scheduleAutoSilent', {'alarms': silentAlarms});
+          await nativeChannel
+              .invokeMethod('scheduleAutoSilent', {'alarms': silentAlarms});
         } else {
           await nativeChannel.invokeMethod('cancelAllAutoSilent');
         }
       } catch (e) {
-        debugPrint('Failed to schedule Auto-Silent: $e');
+        debugPrint('Failed to schedule Auto-Silent via MethodChannel, triggering prefs bridge: $e');
+        try {
+          await prefs.setInt('auto_silent_sync_requested_at',
+              DateTime.now().millisecondsSinceEpoch);
+        } catch (_) {}
       }
     } else {
       try {
+        await prefs.setString('auto_silent_alarms_json', '[]');
+      } catch (_) {}
+      try {
         await nativeChannel.invokeMethod('cancelAllAutoSilent');
       } catch (e) {
-        debugPrint('Failed to cancel Auto-Silent: $e');
+        debugPrint('Failed to cancel Auto-Silent via MethodChannel, triggering prefs bridge: $e');
+        try {
+          await prefs.setInt('auto_silent_sync_requested_at',
+              DateTime.now().millisecondsSinceEpoch);
+        } catch (_) {}
       }
     }
   }
@@ -1071,19 +1239,19 @@ class NotificationService {
 
     final String plainBody = '$subtitle\n\n$hadith';
 
-    // Find the next Friday at 10:00 AM
+    // Find the next Friday at 10:00 AM in the watched timings location
     int daysUntilFriday = DateTime.friday - now.weekday;
     if (daysUntilFriday < 0) {
       daysUntilFriday += 7;
     }
-    DateTime nextFriday = DateTime(now.year, now.month, now.day, 10, 0).add(Duration(days: daysUntilFriday));
-    
+    var nextFriday = DateTime(now.year, now.month, now.day + daysUntilFriday, 10, 0);
+
     // If it's already past 10:00 AM on a Friday, schedule for next week
     if (daysUntilFriday == 0 && now.hour >= 10) {
-      nextFriday = nextFriday.add(const Duration(days: 7));
+      nextFriday = DateTime(nextFriday.year, nextFriday.month, nextFriday.day + 7, 10, 0);
     }
 
-    final tzNextFriday = tz.TZDateTime.from(nextFriday, tz.local);
+    final tzNextFriday = _atWallClock(_timingsLocation(prefs), nextFriday);
 
     try {
       await _safeZonedSchedule(
@@ -1645,6 +1813,55 @@ class NotificationService {
     } catch (_) {}
   }
 
+  /// Cancels general prayer, Friday Kahf, and custom reminder notifications
+  /// without touching Pre-Jama'at reminders (`70000..70199`) or the Live
+  /// Countdown notification (`999`).
+  Future<void> cancelPrayerNotifications({bool syncNative = true}) async {
+    if (kIsWeb || _plugin == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    final idsToCancel = <int>{8000};
+    for (final raw in prefs.getStringList(_scheduledIdsKey) ?? const <String>[]) {
+      final id = int.tryParse(raw);
+      if (id != null &&
+          id != liveCountdownId &&
+          !isJamaatNotificationId(id)) {
+        idsToCancel.add(id);
+      }
+    }
+    try {
+      final pending = await pendingNotifications();
+      for (final p in pending) {
+        if (p.id != liveCountdownId && !isJamaatNotificationId(p.id)) {
+          idsToCancel.add(p.id);
+        }
+      }
+    } catch (_) {}
+
+    int count = 0;
+    for (final id in idsToCancel) {
+      try {
+        await _plugin!.cancel(id);
+        count++;
+        if (count % 5 == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+      } catch (_) {}
+    }
+    await prefs.remove(_scheduledIdsKey);
+
+    if (syncNative) {
+      try {
+        const nativeChannel = MethodChannel('pk.sukkur.salah/native_helper');
+        await nativeChannel.invokeMethod('syncPrayerAlarms', {'force': true});
+      } catch (_) {
+        try {
+          await prefs.setInt(
+              'alarm_batch_completed_at', DateTime.now().millisecondsSinceEpoch);
+        } catch (_) {}
+      }
+    }
+  }
+
   /// Returns false only when the OS has notifications turned off for this app
   /// (e.g. the user tapped "Don't allow" on Android 13+). Used to warn the user
   /// that their enabled prayer alerts won't actually appear. Defaults to true
@@ -1721,7 +1938,7 @@ class NotificationService {
     if (value) {
       await scheduleWeeklyNotifications();
     } else {
-      await cancelAll();
+      await cancelPrayerNotifications(syncNative: true);
     }
   }
 
@@ -2004,6 +2221,7 @@ class NotificationService {
       // when swiped from Recents.
       final timelineJson = _buildKeepAliveTimelineJson(
         now: now,
+        timingsLocation: _timingsLocation(prefs),
         language: language,
         isRtl: isRtl,
         mark: mark,
@@ -2049,14 +2267,13 @@ class NotificationService {
   /// accurately even while the Flutter engine is not running.
   String _buildKeepAliveTimelineJson({
     required DateTime now,
+    required tz.Location timingsLocation,
     required String language,
     required bool isRtl,
     required String mark,
     required String nextPrayerHeader,
     required String currentPrayerHeader,
   }) {
-    final int epochDeltaMs =
-        DateTime.now().millisecondsSinceEpoch - now.millisecondsSinceEpoch;
     final horizonEnd = now.add(const Duration(days: 7));
 
     final candidates = <DateTime>{now};
@@ -2116,14 +2333,16 @@ class NotificationService {
       final segSubText =
           isRtl ? '\u202A$statusLabel $sign\u202C' : '$statusLabel $sign';
 
-      final int whenMs = (state.isElapsed
-                  ? probe.subtract(state.duration)
-                  : probe.add(state.duration))
-              .millisecondsSinceEpoch +
-          epochDeltaMs;
+      final whenDt = state.isElapsed
+          ? probe.subtract(state.duration)
+          : probe.add(state.duration);
+      final int whenMs =
+          _atWallClock(timingsLocation, whenDt).millisecondsSinceEpoch;
+      final int startMs =
+          _atWallClock(timingsLocation, probe).millisecondsSinceEpoch;
 
       segments.add({
-        'start': probe.millisecondsSinceEpoch + epochDeltaMs,
+        'start': startMs,
         'title': segTitle,
         'body': segBody,
         'sub': segSubText,
@@ -2154,39 +2373,120 @@ class NotificationService {
   }
 
   static const int jamaatBaseId = 70000;
+  static const int jamaatHorizonBaseId = 70100;
+  static const int jamaatSlotStride = 20;
+  static const int jamaatPrayerSlotCount = 5;
+  static const int jamaatIdRangeEnd = 70200;
+  static const String _scheduledJamaatIdsKey = 'scheduled_jamaat_notification_ids';
+  static const String _jamaatScheduleSigKey = 'last_jamaat_schedule_sig';
+  static const String _jamaatLegacyClearedKey = 'jamaat_legacy_repeating_cleared_v1';
 
-  Future<void> cancelJamaatReminders() async {
+  /// Deterministic ID for pre-Jama'at reminder [prayerSlot] (0=Fajr, 1=Zuhar/Jummah,
+  /// 2=Asar, 3=Maghrib, 4=Isha) on [dateSlot] (0..13).
+  /// Uses 70100..70193 so legacy daily-repeating IDs (70000..70009) never collide.
+  static int jamaatNotificationId(int prayerSlot, int dateSlot) =>
+      jamaatHorizonBaseId + (prayerSlot * jamaatSlotStride) + dateSlot;
+
+  static bool isJamaatNotificationId(int id) =>
+      id >= jamaatBaseId && id < jamaatIdRangeEnd;
+
+  bool _jamaatScheduleInProgress = false;
+  bool _jamaatRescheduleRequested = false;
+  bool _jamaatRescheduleSyncNative = false;
+
+  Future<void> cancelJamaatReminders({bool syncNative = false}) async {
     if (kIsWeb || _plugin == null) return;
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final idsToCancel = <int>{};
       for (int i = 0; i < 10; i++) {
-        await _plugin!.cancel(jamaatBaseId + i);
+        idsToCancel.add(jamaatBaseId + i);
+      }
+      for (final raw
+          in prefs.getStringList(_scheduledJamaatIdsKey) ?? const <String>[]) {
+        final id = int.tryParse(raw);
+        if (id != null) idsToCancel.add(id);
+      }
+      try {
+        final pending = await pendingNotifications();
+        for (final p in pending) {
+          if (isJamaatNotificationId(p.id)) {
+            idsToCancel.add(p.id);
+          }
+        }
+      } catch (_) {}
+
+      int count = 0;
+      for (final id in idsToCancel) {
+        try {
+          await _plugin!.cancel(id);
+          count++;
+          if (count % 5 == 0) {
+            await Future<void>.delayed(const Duration(milliseconds: 1));
+          }
+        } catch (_) {}
+      }
+      await prefs.remove(_scheduledJamaatIdsKey);
+      await prefs.remove(_jamaatScheduleSigKey);
+
+      if (syncNative) {
+        try {
+          const nativeChannel = MethodChannel('pk.sukkur.salah/native_helper');
+          await nativeChannel.invokeMethod('syncPrayerAlarms', {'force': true});
+        } catch (_) {
+          try {
+            await prefs.setInt(
+                'alarm_batch_completed_at', DateTime.now().millisecondsSinceEpoch);
+          } catch (_) {}
+        }
       }
     } catch (_) {}
   }
 
   Future<void> scheduleJamaatReminders({bool syncNative = true}) async {
     if (kIsWeb || _plugin == null) return;
+    if (_jamaatScheduleInProgress) {
+      _jamaatRescheduleRequested = true;
+      _jamaatRescheduleSyncNative = _jamaatRescheduleSyncNative || syncNative;
+      return;
+    }
+    _jamaatScheduleInProgress = true;
+    var effectiveSyncNative = syncNative;
+    try {
+      do {
+        _jamaatRescheduleRequested = false;
+        await _scheduleJamaatRemindersCore(syncNative: effectiveSyncNative);
+        effectiveSyncNative = _jamaatRescheduleSyncNative;
+        _jamaatRescheduleSyncNative = false;
+      } while (_jamaatRescheduleRequested);
+    } finally {
+      _jamaatScheduleInProgress = false;
+      _jamaatRescheduleRequested = false;
+      _jamaatRescheduleSyncNative = false;
+    }
+  }
+
+  Future<void> _scheduleJamaatRemindersCore({bool syncNative = true}) async {
+    if (kIsWeb || _plugin == null) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       final bool enabled = prefs.getBool('jamaat_reminders_enabled') ?? false;
       final String favoriteId = prefs.getString('favorite_masjid_id') ?? '';
+
+      if (enabled && favoriteId.isNotEmpty) {
+        // Ensure Jantri timings (for dynamic Maghrib) and cached live masjid
+        // timings are loaded before resolving the favorite masjid so reminders
+        // never fall back to stale bundled defaultTimings.
+        await TimingsData.instance.load();
+        await JamaatTimesService.instance.loadLocalCache();
+      }
+
       final masjid = favoriteId.isNotEmpty
           ? JamaatTimesService.instance.findMasjidById(favoriteId)
           : null;
 
       if (!enabled || favoriteId.isEmpty || masjid == null) {
-        await cancelJamaatReminders();
-        if (syncNative) {
-          try {
-            const nativeChannel = MethodChannel('pk.sukkur.salah/native_helper');
-            await nativeChannel.invokeMethod('syncPrayerAlarms', {'force': true});
-          } catch (_) {
-            try {
-              await prefs.setInt('alarm_batch_completed_at',
-                  DateTime.now().millisecondsSinceEpoch);
-            } catch (_) {}
-          }
-        }
+        await cancelJamaatReminders(syncNative: syncNative);
         return;
       }
 
@@ -2197,8 +2497,9 @@ class NotificationService {
 
       final int offsetMins = prefs.getInt('jamaat_reminder_offset_mins') ?? 15;
       final String language = prefs.getString('language_code') ?? 'english';
+      final String configSig = '$favoriteId|$offsetMins|$language';
+      final bool configChanged = prefs.getString(_jamaatScheduleSigKey) != configSig;
 
-      final timing = JamaatTimesService.instance.getTimingFor(masjid);
       final dynamicName = masjid.getNameFor(language);
       final masjidName = (dynamicName.isNotEmpty && dynamicName != masjid.nameKey)
           ? dynamicName
@@ -2210,142 +2511,270 @@ class NotificationService {
               masjid.getNameFor('arabic'),
             );
 
-      final Map<String, String> prayerTimes = {
-        'Fajr': timing.fajr,
-        'Zuhar': timing.zuhar,
-        'Asar': timing.asar,
-        'Maghrib': timing.maghrib,
-        'Isha': timing.isha,
-      };
+      final bool isRtl = rtlLanguages.contains(language);
+      final String mark = isRtl ? '\u200F' : '\u202A';
+      final titleText = additionalTranslations[language]?["Pre-Jama'at Reminder"] ??
+          worldTranslations[language]?["Pre-Jama'at Reminder"] ??
+          translateFor(
+            language,
+            'Pre-Jama\'at Reminder',
+            'قبل از جماعت یاد دہانی',
+            'جماعت کان اڳ ياد دهاني',
+            'تنبيه قبل الجماعة',
+          );
+      final String title = isRtl ? '$mark🕌 $titleText' : '🕌 $titleText';
 
-      int idOffset = 0;
-      for (final entry in prayerTimes.entries) {
-        final prayerRaw = entry.key;
-        final timeStr = entry.value;
+      const androidDetails = AndroidNotificationDetails(
+        'ch_jamaat_reminders_v2',
+        'باجماعت نماز الارم',
+        channelDescription: 'پسندیدہ مسجد کی باجماعت نماز کی یاد دہانی',
+        importance: Importance.max,
+        priority: Priority.max,
+        icon: '@drawable/ic_notification',
+        color: Color(0xFF0D6B5E),
+        visibility: NotificationVisibility.public,
+        category: AndroidNotificationCategory.alarm,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+        sound: RawResourceAndroidNotificationSound('mixkit_bell_notification_933'),
+        fullScreenIntent: false,
+        playSound: true,
+        enableVibration: true,
+      );
 
-        try {
-          final clean = timeStr.replaceAll('PM', '').replaceAll('AM', '').trim();
-          final parts = clean.split(':');
-          if (parts.length >= 2) {
-            int h = int.parse(parts[0]);
-            int m = int.parse(parts[1]);
-            final isPm = timeStr.contains('PM');
-            if (isPm && h < 12) h += 12;
-            if (!isPm && h == 12) h = 0;
+      const iosDetails = DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+        interruptionLevel: InterruptionLevel.timeSensitive,
+      );
 
-            final now = DateTime.now();
-            var jamaatTime = DateTime(now.year, now.month, now.day, h, m);
-            var triggerTime = jamaatTime.subtract(Duration(minutes: offsetMins));
+      const details = NotificationDetails(
+        android: androidDetails,
+        iOS: iosDetails,
+      );
 
-            while (!triggerTime.isAfter(now)) {
-              jamaatTime = jamaatTime.add(const Duration(days: 1));
-              triggerTime = triggerTime.add(const Duration(days: 1));
-            }
-
-            final bool isRtl = rtlLanguages.contains(language);
-            final String mark = isRtl ? '\u200F' : '\u202A';
-
-            final prayerName = translateFor(language, prayerRaw, prayerRaw, prayerRaw);
-            final titleText = additionalTranslations[language]?["Pre-Jama'at Reminder"] ??
-                worldTranslations[language]?["Pre-Jama'at Reminder"] ??
-                translateFor(
-                  language,
-                  'Pre-Jama\'at Reminder',
-                  'قبل از جماعت یاد دہانی',
-                  'جماعت کان اڳ ياد دهاني',
-                  'تنبيه قبل الجماعة',
-                );
-            final String title = isRtl ? '$mark🕌 $titleText' : '🕌 $titleText';
-
-            final String timeFormatted = isRtl ? '\u2066$timeStr\u2069' : timeStr;
-            final String body;
-
-            switch (language) {
-              case 'urdu':
-                body = '$mark$masjidName میں $prayerName کی جماعت $offsetMins منٹ میں ($timeFormatted) پر ہوگی۔';
-                break;
-              case 'sindhi':
-                body = '$mark$masjidName ۾ $prayerName جي جماعت $offsetMins منٽن ۾ ($timeFormatted) تي ٿيندي.';
-                break;
-              case 'arabic':
-                body = '$markصلاة $prayerName جماعة في $masjidName بعد $offsetMins دقيقة ($timeFormatted).';
-                break;
-              case 'persian':
-                body = '$markنماز جماعت $prayerName در $masjidName $offsetMins دقیقه دیگر ($timeFormatted) برگزار می‌شود.';
-                break;
-              case 'bengali':
-                body = '$masjidName-এ $offsetMins মিনিটের মধ্যে ($timeFormatted) $prayerName জামাত অনুষ্ঠিত হবে।';
-                break;
-              case 'indonesian':
-                body = 'Jama\'ah $prayerName di $masjidName dalam $offsetMins menit ($timeFormatted).';
-                break;
-              case 'turkish':
-                body = '$masjidName bünyesinde $prayerName cemaati $offsetMins dakika içinde ($timeFormatted).';
-                break;
-              case 'french':
-                body = 'Jama\'at de $prayerName à $masjidName dans $offsetMins min ($timeFormatted).';
-                break;
-              case 'hindi':
-                body = '$masjidName में $prayerName की जमात $offsetMins मिनट में ($timeFormatted) होगी।';
-                break;
-              default:
-                body = '$prayerName Jama\'at at $masjidName in $offsetMins mins ($timeFormatted).';
-            }
-
-            const androidDetails = AndroidNotificationDetails(
-              'ch_jamaat_reminders_v2',
-              'باجماعت نماز الارم',
-              channelDescription: 'پسندیدہ مسجد کی باجماعت نماز کی یاد دہانی',
-              importance: Importance.max,
-              priority: Priority.max,
-              icon: '@drawable/ic_notification',
-              color: Color(0xFF0D6B5E),
-              visibility: NotificationVisibility.public,
-              category: AndroidNotificationCategory.alarm,
-              audioAttributesUsage: AudioAttributesUsage.alarm,
-              sound: RawResourceAndroidNotificationSound('mixkit_bell_notification_933'),
-              fullScreenIntent: false,
-              playSound: true,
-              enableVibration: true,
-            );
-
-            const iosDetails = DarwinNotificationDetails(
-              presentAlert: true,
-              presentBadge: true,
-              presentSound: true,
-              interruptionLevel: InterruptionLevel.timeSensitive,
-            );
-
-            const details = NotificationDetails(
-              android: androidDetails,
-              iOS: iosDetails,
-            );
-
-            final scheduledTz = tz.TZDateTime.from(triggerTime, tz.local);
-
-            await _safeZonedSchedule(
-              id: jamaatBaseId + idOffset,
-              title: title,
-              body: body,
-              scheduledDate: scheduledTz,
-              notificationDetails: details,
-              scheduleMode: jamaatScheduleMode,
-              matchDateTimeComponents: DateTimeComponents.time,
-            );
-          }
-        } catch (_) {}
-        idOffset++;
+      const nativeChannel = MethodChannel('pk.sukkur.salah/native_helper');
+      if (syncNative) {
+        await prefs.setBool('alarm_batch_in_progress', true);
+        await prefs.setInt(
+            'alarm_batch_started_at', DateTime.now().millisecondsSinceEpoch);
       }
 
-      if (syncNative) {
+      tz.Location jamaatLocation = tz.local;
+      try {
+        jamaatLocation = tz.getLocation('Asia/Karachi');
+      } catch (_) {}
+
+      final writtenIds = <int>{};
+      final elapsedIds = <int>{};
+      final startNow = tz.TZDateTime.now(jamaatLocation);
+      final startDay = DateTime(startNow.year, startNow.month, startNow.day);
+
+      if (!configChanged) {
+        final yesterdaySlot =
+            dateSlotFor(startDay.subtract(const Duration(days: 1)));
+        for (int slot = 0; slot < jamaatPrayerSlotCount; slot++) {
+          elapsedIds.add(jamaatNotificationId(slot, yesterdaySlot));
+        }
+      }
+
+      try {
+        for (int dayOffset = 0; dayOffset < scheduleHorizonDays; dayOffset++) {
+          if (syncNative) {
+            await prefs.setInt(
+                'alarm_batch_started_at', DateTime.now().millisecondsSinceEpoch);
+          }
+
+          final date =
+              DateTime(startDay.year, startDay.month, startDay.day + dayOffset);
+          final dateSlot = dateSlotFor(date);
+          final timing =
+              JamaatTimesService.instance.getTimingFor(masjid, date: date);
+          final bool isFriday = date.weekday == DateTime.friday;
+          final bool useJummah = isFriday && timing.jummah.trim().isNotEmpty;
+          final String middayPrayerRaw = useJummah ? 'Jummah' : 'Zuhar';
+          final String middayTime = useJummah ? timing.jummah : timing.zuhar;
+
+          final List<(int, String, String)> dailyEntries = [
+            (0, 'Fajr', timing.fajr),
+            (1, middayPrayerRaw, middayTime),
+            (2, 'Asar', timing.asar),
+            (3, 'Maghrib', timing.maghrib),
+            (4, 'Isha', timing.isha),
+          ];
+
+          for (final entry in dailyEntries) {
+            final int prayerSlot = entry.$1;
+            final String prayerRaw = entry.$2;
+            final String timeStr = entry.$3.trim();
+            final int notifId = jamaatNotificationId(prayerSlot, dateSlot);
+
+            try {
+              final upper = timeStr.toUpperCase();
+              final clean =
+                  upper.replaceAll('PM', '').replaceAll('AM', '').trim();
+              final parts = clean.split(':');
+              if (timeStr.isEmpty || parts.length < 2) {
+                await _plugin!.cancel(notifId);
+                continue;
+              }
+              int h = int.parse(parts[0]);
+              int m = int.parse(parts[1]);
+              final isPm = upper.contains('PM');
+              if (isPm && h < 12) h += 12;
+              if (!isPm && h == 12) h = 0;
+
+              final jamaatTime = tz.TZDateTime(
+                  jamaatLocation, date.year, date.month, date.day, h, m);
+              final triggerTime =
+                  jamaatTime.subtract(Duration(minutes: offsetMins));
+              if (!triggerTime.isAfter(DateTime.now())) {
+                if (dayOffset == 0 && configChanged) {
+                  try {
+                    await _plugin!.cancel(notifId);
+                  } catch (_) {}
+                } else {
+                  elapsedIds.add(notifId);
+                }
+                continue;
+              }
+
+              final prayerName =
+                  translateFor(language, prayerRaw, prayerRaw, prayerRaw);
+              final String timeFormatted =
+                  isRtl ? '\u2066$timeStr\u2069' : timeStr;
+              final String body;
+
+              switch (language) {
+                case 'urdu':
+                  body =
+                      '$mark$masjidName میں $prayerName کی جماعت $offsetMins منٹ میں ($timeFormatted) پر ہوگی۔';
+                  break;
+                case 'sindhi':
+                  body =
+                      '$mark$masjidName ۾ $prayerName جي جماعت $offsetMins منٽن ۾ ($timeFormatted) تي ٿيندي.';
+                  break;
+                case 'arabic':
+                  body =
+                      '$markصلاة $prayerName جماعة في $masjidName بعد $offsetMins دقيقة ($timeFormatted).';
+                  break;
+                case 'persian':
+                  body =
+                      '$markنماز جماعت $prayerName در $masjidName $offsetMins دقیقه دیگر ($timeFormatted) برگزار می‌شود.';
+                  break;
+                case 'bengali':
+                  body =
+                      '$masjidName-এ $offsetMins মিনিটের মধ্যে ($timeFormatted) $prayerName জামাত অনুষ্ঠিত হবে।';
+                  break;
+                case 'indonesian':
+                  body =
+                      'Jama\'ah $prayerName di $masjidName dalam $offsetMins menit ($timeFormatted).';
+                  break;
+                case 'turkish':
+                  body =
+                      '$masjidName bünyesinde $prayerName cemaati $offsetMins dakika içinde ($timeFormatted).';
+                  break;
+                case 'french':
+                  body =
+                      'Jama\'at de $prayerName à $masjidName dans $offsetMins min ($timeFormatted).';
+                  break;
+                case 'hindi':
+                  body =
+                      '$masjidName में $prayerName की जमात $offsetMins मिनट में ($timeFormatted) होगी।';
+                  break;
+                default:
+                  body =
+                      '$prayerName Jama\'at at $masjidName in $offsetMins mins ($timeFormatted).';
+              }
+
+              final scheduled = await _safeZonedSchedule(
+                id: notifId,
+                title: title,
+                body: body,
+                scheduledDate: triggerTime,
+                notificationDetails: details,
+                scheduleMode: jamaatScheduleMode,
+              );
+              if (scheduled) {
+                writtenIds.add(notifId);
+              } else if (dayOffset == 0 && configChanged) {
+                try {
+                  await _plugin!.cancel(notifId);
+                } catch (_) {}
+              } else {
+                elapsedIds.add(notifId);
+              }
+            } catch (_) {
+              try {
+                await _plugin!.cancel(notifId);
+              } catch (_) {}
+            }
+          }
+
+          if (dayOffset == 0 && syncNative) {
+            try {
+              await nativeChannel.invokeMethod('syncPrayerAlarms', {'force': true});
+            } catch (_) {}
+          }
+          await Future<void>.delayed(Duration.zero);
+        }
+
+        // Drop legacy repeating IDs (70000..70009) and any stale 14-day IDs
+        // not rewritten by this run (preserving today/yesterday elapsed IDs
+        // unless masjid/offset/language changed).
+        final idsToCancel = <int>{};
+        if (!(prefs.getBool(_jamaatLegacyClearedKey) ?? false)) {
+          for (int i = 0; i < 10; i++) {
+            idsToCancel.add(jamaatBaseId + i);
+          }
+        }
+        for (final raw
+            in prefs.getStringList(_scheduledJamaatIdsKey) ?? const <String>[]) {
+          final id = int.tryParse(raw);
+          if (id == null || writtenIds.contains(id)) continue;
+          if (!configChanged && elapsedIds.contains(id)) continue;
+          idsToCancel.add(id);
+        }
         try {
-          const nativeChannel = MethodChannel('pk.sukkur.salah/native_helper');
-          await nativeChannel.invokeMethod('syncPrayerAlarms', {'force': true});
-        } catch (_) {
+          final pending = await pendingNotifications();
+          for (final p in pending) {
+            if (!isJamaatNotificationId(p.id) || writtenIds.contains(p.id)) {
+              continue;
+            }
+            if (p.id >= jamaatHorizonBaseId &&
+                !configChanged &&
+                elapsedIds.contains(p.id)) {
+              continue;
+            }
+            idsToCancel.add(p.id);
+          }
+        } catch (_) {}
+
+        int cancelCount = 0;
+        for (final id in idsToCancel) {
           try {
-            await prefs.setInt('alarm_batch_completed_at',
-                DateTime.now().millisecondsSinceEpoch);
+            await _plugin!.cancel(id);
+            cancelCount++;
+            if (cancelCount % 5 == 0) {
+              await Future<void>.delayed(const Duration(milliseconds: 1));
+            }
           } catch (_) {}
+        }
+        await prefs.setBool(_jamaatLegacyClearedKey, true);
+        await prefs.setStringList(
+            _scheduledJamaatIdsKey, writtenIds.map((id) => '$id').toList());
+        await prefs.setString(_jamaatScheduleSigKey, configSig);
+      } finally {
+        if (syncNative) {
+          await prefs.setBool('alarm_batch_in_progress', false);
+          try {
+            await nativeChannel.invokeMethod('syncPrayerAlarms', {'force': true});
+          } catch (_) {
+            try {
+              await prefs.setInt(
+                  'alarm_batch_completed_at', DateTime.now().millisecondsSinceEpoch);
+            } catch (_) {}
+          }
         }
       }
     } catch (e) {

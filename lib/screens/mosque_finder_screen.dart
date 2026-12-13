@@ -201,7 +201,7 @@ class MosqueFinderScreen extends StatelessWidget {
 
             // ── Quick Categories Grid ─────────────────────────────────
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: Text(
                 _t(
                   settings,
@@ -238,7 +238,7 @@ class MosqueFinderScreen extends StatelessWidget {
                 'ويجهين وڏين جامع مسجدن جي ڳولا',
                 'البحث عن المساجد الجامعة القريبة',
               ),
-              onTap: () => _launchMapsSearch(context, 'Jamia+Mosque'),
+              onTap: () => _launchMapsSearch(context, 'Jamia Mosque'),
               isDark: isDark,
               lang: lang,
             ),

@@ -254,7 +254,7 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
                   // ── Current Version ───────────────────────────
                   _DrawerItem(
                     icon: Icons.new_releases_rounded,
-                    label: '${settings.translate('Current version', 'موجودہ ورژن', 'موجوده ورجن', 'الإصدار الحالي')} ${_version.isNotEmpty ? _version : '1.6.1'}',
+                    label: '${settings.translate('Current version', 'موجودہ ورژن', 'موجوده ورجن', 'الإصدار الحالي')} ${_version.isNotEmpty ? _version : '1.6.3'}',
                     onTap: () => _handleVersionTap(context),
                     onLongPress: () => _showDeveloperLoginDialog(context),
                   ),
@@ -298,8 +298,9 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: () {
+            final rootContext = Navigator.of(context, rootNavigator: true).context;
             Navigator.pop(context);
-            UpdateService.openPendingUpdateDialog(context);
+            UpdateService.openPendingUpdateDialog(rootContext);
           },
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -495,7 +496,7 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
   void _showWhatsNewDialog(BuildContext context) {
     final settings = Provider.of<SettingsProvider>(context, listen: false);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final versionStr = _version.isNotEmpty ? _version : '1.6.1';
+    final versionStr = _version.isNotEmpty ? _version : '1.6.3';
 
     showDialog(
       context: context,
@@ -782,7 +783,7 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
           void submit() {
             final pin = pinController.text.trim();
             final master = JamaatTimesService.instance.masterAdminPin;
-            if (pin == '25081989' || (master.isNotEmpty && pin == master)) {
+            if (master.isNotEmpty && pin == master) {
               Navigator.of(dialogCtx).pop();
               Navigator.of(context).pop(); // close drawer
               Navigator.of(context).push(

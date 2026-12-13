@@ -169,38 +169,37 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
                 children: [currentHijriYear - 1, currentHijriYear, currentHijriYear + 1].map((year) {
                   final isSelected = activeYear == year;
                   final label = '$year AH${year == currentHijriYear ? " (${settings.translate('Current', 'موجودہ', 'موجوده', 'الحالي')})" : ""}';
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: ChoiceChip(
-                      label: Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                          color: isSelected
-                              ? Colors.white
-                              : (isDark ? Colors.white70 : Colors.black87),
-                        ),
+                  return ChoiceChip(
+                    label: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        color: isSelected
+                            ? Colors.white
+                            : (isDark ? Colors.white70 : Colors.black87),
                       ),
-                      selected: isSelected,
-                      selectedColor: const Color(0xFF1B4332),
-                      backgroundColor: isDark
-                          ? Colors.white.withValues(alpha: 0.08)
-                          : Colors.black.withValues(alpha: 0.05),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      onSelected: (_) {
-                        setState(() {
-                          _selectedYear = year;
-                        });
-                      },
                     ),
+                    selected: isSelected,
+                    selectedColor: const Color(0xFF1B4332),
+                    backgroundColor: isDark
+                        ? Colors.white.withValues(alpha: 0.08)
+                        : Colors.black.withValues(alpha: 0.05),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    onSelected: (_) {
+                      setState(() {
+                        _selectedYear = year;
+                      });
+                    },
                   );
                 }).toList(),
               ),
@@ -271,7 +270,8 @@ class _HijriCalendarScreenState extends State<HijriCalendarScreen> {
                       HijriEventsData.getMonthName(event.month, settings);
                   final (catColor, catLabel) = _getCategoryBadge(event.category, settings);
 
-                  final gDate = HijriConverter.gregorianForHijri(activeYear, event.month, event.day);
+                  final rawGDate = HijriConverter.gregorianForHijri(activeYear, event.month, event.day);
+                  final gDate = DateTime(rawGDate.year, rawGDate.month, rawGDate.day - settings.hijriAdjustment);
                   final formattedGDate = HijriConverter.formatGregorianDate(gDate, lang);
                   final hijriEventDateStr = HijriConverter.formatHijriEventDate(
                       event.day, event.month, activeYear, lang, monthName);

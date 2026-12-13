@@ -81,6 +81,10 @@ object PrayerAlarmGuardian {
      * forward so the schedule never runs dry if an OEM blocks WorkManager for >11 days.
      */
     private const val MIN_SELF_HEALING_QUEUE_SIZE = 30
+    private const val JAMAAT_HORIZON_BASE_ID = 70100
+    private const val JAMAAT_HORIZON_END_ID = 70200
+    private const val JAMAAT_SLOT_STRIDE = 20
+    private const val HALF_DAY_MS = 12L * 60L * 60L * 1000L
 
     /**
      * Promote the soonest 4 upcoming alarms within 24 hours to hardware RTC AlarmClock.
@@ -110,7 +114,7 @@ object PrayerAlarmGuardian {
     private var activeActivityCount: Int = 0
 
     /** In-memory signature cache ("mode:epochMs:hash") to avoid redundant AlarmManager binder calls on SCREEN_ON. */
-    private val lastArmedSignature = HashMap<Int, String>()
+    private val lastArmedSignature = java.util.concurrent.ConcurrentHashMap<Int, String>()
 
     private data class UpcomingEntry(
         val id: Int,
@@ -219,16 +223,16 @@ object PrayerAlarmGuardian {
      * `ScheduledNotificationReceiver.onReceive()` ran, so we are completely immune to
      * `FlutterLocalNotificationsPlugin` mutating or deleting entries during `onReceive`.
      */
-    @Synchronized
     fun onAlarmDispatched(
         context: Context,
         targetId: Int,
         isRepeating: Boolean,
         preDispatchScheduleJson: String? = null,
     ) {
-        lastArmedSignature.remove(targetId)
-        val unlocked = isUserUnlocked(context)
+        sweepLock.lock()
         try {
+            lastArmedSignature.remove(targetId)
+            val unlocked = isUserUnlocked(context)
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             cancelLegacyPendingAlarm(context, alarmManager, targetId)
             cancelGuardianPendingAlarm(context, alarmManager, targetId)
@@ -239,7 +243,36 @@ object PrayerAlarmGuardian {
             val arr = JSONArray(raw)
             val kept = JSONArray()
             val now = System.currentTimeMillis()
-            val shouldSelfHealOneShot = !isRepeating && arr.length() <= MIN_SELF_HEALING_QUEUE_SIZE
+            val isTargetJamaat = !isRepeating && targetId in JAMAAT_HORIZON_BASE_ID until JAMAAT_HORIZON_END_ID
+            val targetJamaatSlot = if (isTargetJamaat) {
+                (targetId - JAMAAT_HORIZON_BASE_ID) / JAMAAT_SLOT_STRIDE
+            } else {
+                -1
+            }
+            var nonJamaatOneShotCount = 0
+            var maxSameSlotEpochMs = 0L
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val id = item.optInt("id", -1)
+                val itemRepeating = item.has("repeatInterval") ||
+                    item.has("repeatIntervalMilliseconds") ||
+                    item.has("matchDateTimeComponents") ||
+                    item.has("scheduledNotificationRepeatFrequency")
+                if (!itemRepeating && id !in JAMAAT_HORIZON_BASE_ID until JAMAAT_HORIZON_END_ID) {
+                    nonJamaatOneShotCount++
+                }
+                if (isTargetJamaat &&
+                    id != targetId &&
+                    id in JAMAAT_HORIZON_BASE_ID until JAMAAT_HORIZON_END_ID &&
+                    (id - JAMAAT_HORIZON_BASE_ID) / JAMAAT_SLOT_STRIDE == targetJamaatSlot
+                ) {
+                    val epoch = parseScheduledEpochMs(item) ?: 0L
+                    if (epoch > maxSameSlotEpochMs) {
+                        maxSameSlotEpochMs = epoch
+                    }
+                }
+            }
+            val shouldSelfHealOneShot = !isRepeating && !isTargetJamaat && nonJamaatOneShotCount <= MIN_SELF_HEALING_QUEUE_SIZE
             var changed = false
 
             for (i in 0 until arr.length()) {
@@ -251,6 +284,14 @@ object PrayerAlarmGuardian {
                         // slightly early, it always rolls to tomorrow / next week.
                         rollRepeatingDateTimeForward(item, now + 60_000L)
                         kept.put(item)
+                    } else if (isTargetJamaat) {
+                        // Roll Jama'at one-shot alarms forward by +7 days so Friday Jummah
+                        // always stays on Friday and Sat-Thu Zuhar stays on Sat-Thu, only if
+                        // no later entry already covers that week's slot.
+                        val rolled = rollOneShotDateTimeForwardDays(item, now, 7)
+                        if (rolled != null && maxSameSlotEpochMs < rolled - HALF_DAY_MS) {
+                            kept.put(item)
+                        }
                     } else if (shouldSelfHealOneShot) {
                         // Fallback self-healing when OEM blocked WorkManager for >11 days:
                         // roll this prayer slot forward by +3 days so the queue never runs dry.
@@ -273,11 +314,12 @@ object PrayerAlarmGuardian {
             }
         } catch (e: Exception) {
             Log.w(TAG, "onAlarmDispatched failed for $targetId: $e")
+        } finally {
+            sweepLock.unlock()
         }
     }
 
     /** Called by [PrayerAlarmReceiver] after a one-shot alarm has been displayed on time. */
-    @Synchronized
     fun onOneShotAlarmDispatched(context: Context, targetId: Int) {
         onAlarmDispatched(context, targetId, isRepeating = false, preDispatchScheduleJson = null)
     }
@@ -323,8 +365,8 @@ object PrayerAlarmGuardian {
     }
 
     /** Removes a single notification ID from the scheduled_notifications cache and cancels its PendingIntents. */
-    @Synchronized
     fun removeAlarmFromCache(context: Context, targetId: Int) {
+        sweepLock.lock()
         val unlocked = isUserUnlocked(context)
         try {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -356,6 +398,8 @@ object PrayerAlarmGuardian {
             }
         } catch (e: Exception) {
             Log.w(TAG, "removeAlarmFromCache failed for $targetId: $e")
+        } finally {
+            sweepLock.unlock()
         }
     }
 
@@ -378,7 +422,12 @@ object PrayerAlarmGuardian {
         ignoreBatchInProgress: Boolean = false,
     ) {
         val acquired = try {
-            sweepLock.tryLock(2500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (forceReschedule) {
+                sweepLock.lock()
+                true
+            } else {
+                sweepLock.tryLock(2500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
         } catch (_: InterruptedException) {
             false
         }

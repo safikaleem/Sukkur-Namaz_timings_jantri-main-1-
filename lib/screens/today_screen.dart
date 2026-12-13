@@ -34,6 +34,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
   DateTime _now = TimingsData.instance.nowForTimings();
   int _widgetTick = 0;
   bool _isSuhoorIftarDismissed = false;
+  String? _lastSettingsSig;
 
   @override
   void initState() {
@@ -58,7 +59,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
           _widgetTick++;
           if (_widgetTick >= 60) {
             _widgetTick = 0;
-            WidgetService.updateWidget();
+            WidgetService.updateWidget(onlyIfActive: true);
           }
         }
       }
@@ -112,9 +113,14 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
 
   void _computeNextPrayer() {
     // The timings' own clock - see TimingsData.nowForTimings.
+    final prevNow = _now;
     final now = TimingsData.instance.nowForTimings();
-    // If user is viewing today but date crossed midnight, refresh
-    if (DateUtils.isSameDay(_selectedDate, now)) {
+    // If user was viewing today and the date crossed midnight, advance to the new day.
+    if (DateUtils.isSameDay(_selectedDate, prevNow) &&
+        !DateUtils.isSameDay(_selectedDate, now)) {
+      _selectedDate = now;
+      _today = TimingsData.instance.timingFor(now);
+    } else if (DateUtils.isSameDay(_selectedDate, now)) {
       _today = TimingsData.instance.timingFor(now);
     }
     if (_today == null || !DateUtils.isSameDay(_selectedDate, now)) {
@@ -179,14 +185,17 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
     final effectiveNow = TimingsData.instance.nowForTimings();
-    _now = effectiveNow;
-
-    // Refresh timings in case location settings changed
-    _today = TimingsData.instance.timingFor(_selectedDate);
-    if (_today != null && DateUtils.isSameDay(_selectedDate, effectiveNow)) {
-      _state = computePrayerState(effectiveNow, _today!);
-    } else {
-      _state = null;
+    final settingsSig =
+        '${settings.locationMode}_${settings.latitude}_${settings.longitude}_${settings.calculationMethod}_${settings.asrMethod}_${settings.worldAlertsFollowDevice}';
+    if (_today == null || _lastSettingsSig != settingsSig) {
+      _lastSettingsSig = settingsSig;
+      _now = effectiveNow;
+      _today = TimingsData.instance.timingFor(_selectedDate);
+      if (_today != null && DateUtils.isSameDay(_selectedDate, effectiveNow)) {
+        _state = computePrayerState(effectiveNow, _today!);
+      } else {
+        _state = null;
+      }
     }
 
     final hijriAdj = settings.hijriAdjustment;
@@ -249,6 +258,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
                               ? HijriConverter.todayHijri(
                                   adjustment: hijriAdj,
                                   language: settings.language,
+                                  currentTime: _now,
                                   maghribTime: _today?.allTimings
                                       .where((p) => p.name == 'Maghrib')
                                       .map((p) => p.toDateTime(date: _now))

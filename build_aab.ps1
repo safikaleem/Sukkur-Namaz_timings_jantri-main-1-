@@ -26,7 +26,12 @@ if (Test-Path "D:\build-sukkur\app\outputs\bundle\release\app-release.aab") {
 Remove-Item "D:\build-sukkur\app\intermediates\assets" -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host "=== Starting AAB Build (Release $fullVersion) ===" -ForegroundColor Cyan
-& $flutter build appbundle --release --split-debug-info="$symbolsDir"
+$firebaseArgs = @()
+$firebaseFile = Join-Path $PSScriptRoot 'firebase.local.json'
+if (Test-Path -LiteralPath $firebaseFile) {
+    $firebaseArgs = @("--dart-define-from-file=$firebaseFile")
+}
+& $flutter build appbundle --release @firebaseArgs --split-debug-info="$symbolsDir"
 
 if (Test-Path "D:\build-sukkur\app\outputs\bundle\release\app-release.aab") {
     Write-Host "=== Build Successful! Copying to D: drive... ===" -ForegroundColor Green

@@ -24,7 +24,12 @@ Write-Host "=== 1/2: Building Release APK ($fullVersion) ===" -ForegroundColor C
 if (Test-Path "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk") {
     Remove-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" -Force -ErrorAction SilentlyContinue
 }
-& $flutter build apk --release
+$firebaseArgs = @()
+$firebaseFile = Join-Path $PSScriptRoot 'firebase.local.json'
+if (Test-Path -LiteralPath $firebaseFile) {
+    $firebaseArgs = @("--dart-define-from-file=$firebaseFile")
+}
+& $flutter build apk --release @firebaseArgs
 
 if (Test-Path "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk") {
     Write-Host "=== APK Build Succeeded! Copying to D:\Sukkur Salah... ===" -ForegroundColor Green
@@ -43,7 +48,7 @@ Remove-Item "D:\build-sukkur\app\intermediates\assets" -Recurse -Force -ErrorAct
 if (Test-Path "D:\build-sukkur\app\outputs\bundle\release\app-release.aab") {
     Remove-Item "D:\build-sukkur\app\outputs\bundle\release\app-release.aab" -Force -ErrorAction SilentlyContinue
 }
-& $flutter build appbundle --release --split-debug-info="$symbolsDir"
+& $flutter build appbundle --release @firebaseArgs --split-debug-info="$symbolsDir"
 
 if (Test-Path "D:\build-sukkur\app\outputs\bundle\release\app-release.aab") {
     Write-Host "=== AAB Build Succeeded! Copying to D:\Sukkur Salah... ===" -ForegroundColor Green

@@ -856,6 +856,7 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: tokenController,
+              obscureText: true,
               decoration: const InputDecoration(
                 labelText: 'Personal Access Token (ghp_...)',
                 border: OutlineInputBorder(),
@@ -1598,7 +1599,10 @@ class _DeveloperAddMasjidScreenState extends State<DeveloperAddMasjidScreen> {
                           return;
                         }
                         final pos = await Geolocator.getCurrentPosition(
-                          locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+                          locationSettings: const LocationSettings(
+                            accuracy: LocationAccuracy.high,
+                            timeLimit: Duration(seconds: 15),
+                          ),
                         );
                         final url = 'https://www.google.com/maps/search/?api=1&query=${pos.latitude.toStringAsFixed(6)},${pos.longitude.toStringAsFixed(6)}';
                         if (mounted) {

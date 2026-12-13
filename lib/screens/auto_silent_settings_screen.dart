@@ -191,6 +191,9 @@ class _AutoSilentSettingsScreenState extends State<AutoSilentSettingsScreen> {
                         activeColor: AppTheme.accent,
                         onChanged: (val) {
                           settings.setAutoSilentEnabled(val);
+                          if (val && settings.customSilentEnabled) {
+                            settings.setCustomSilentEnabled(false);
+                          }
                           if (val && settings.autoSilentMode == 'silent') {
                             _checkAndRequestDndPermission(settings);
                           }

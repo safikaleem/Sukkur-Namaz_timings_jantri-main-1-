@@ -111,7 +111,7 @@ class QuranDownloadService {
       final tempFile = File('${targetFile.path}.part');
       try {
         final request = await client.getUrl(url).timeout(const Duration(seconds: 25));
-        request.headers.set('User-Agent', 'SukkurSalah-Android/1.6.1');
+        request.headers.set('User-Agent', 'SukkurSalah-Android/1.6.3');
         final response = await request.close().timeout(const Duration(seconds: 25));
 
         if (response.statusCode != 200) {
@@ -119,6 +119,7 @@ class QuranDownloadService {
         }
 
         final totalBytes = response.contentLength;
+        final isEncoded = (response.headers.value('content-encoding') ?? '').isNotEmpty;
         int downloadedBytes = 0;
 
         final parentDir = targetFile.parent;
@@ -132,7 +133,11 @@ class QuranDownloadService {
         sink = tempFile.openWrite();
 
         int lastNotifyMs = 0;
+        List<int>? headBytes;
         await for (final chunk in response.timeout(const Duration(seconds: 60))) {
+          if (headBytes == null && chunk.isNotEmpty) {
+            headBytes = chunk.take(16).toList();
+          }
           sink.add(chunk);
           downloadedBytes += chunk.length;
           final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -148,7 +153,8 @@ class QuranDownloadService {
         await sink.close();
         sink = null;
 
-        if (await tempFile.length() <= 0) {
+        final complete = isEncoded || totalBytes <= 0 || downloadedBytes >= totalBytes;
+        if (!complete || !_hasPdfMagic(headBytes) || await tempFile.length() <= 0) {
           if (await tempFile.exists()) await tempFile.delete();
           return null;
         }
@@ -177,6 +183,20 @@ class QuranDownloadService {
       debugPrint('Error downloading PDF $fileName: $e');
       return null;
     }
+  }
+
+  static bool _hasPdfMagic(List<int>? bytes) {
+    if (bytes == null || bytes.length < 4) return false;
+    final limit = bytes.length < 16 ? bytes.length - 3 : 13;
+    for (int i = 0; i < limit; i++) {
+      if (bytes[i] == 0x25 &&
+          bytes[i + 1] == 0x50 &&
+          bytes[i + 2] == 0x44 &&
+          bytes[i + 3] == 0x46) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Helper to ensure a specific Quran script is ready before opening.
@@ -300,6 +320,7 @@ class QuranDownloadService {
       }
 
       int completed = 30 - missingCount;
+      int consecutiveFailures = 0;
       for (int i = 1; i <= 30; i++) {
         final name = quran16LineFileName(i);
         if (await isPdfAvailable(name)) continue;
@@ -324,15 +345,29 @@ class QuranDownloadService {
 
         if (file != null && await file.exists()) {
           completed++;
+          consecutiveFailures = 0;
+        } else {
+          consecutiveFailures++;
+          if (consecutiveFailures >= 2) break;
         }
       }
 
-      downloadStatus.value = const AutoDownloadStatus(
-        isDownloading: false,
-        progress: 1.0,
-        statusText: 'All Parahs Downloaded',
-        isComplete: true,
-      );
+      if (completed >= 30) {
+        downloadStatus.value = const AutoDownloadStatus(
+          isDownloading: false,
+          progress: 1.0,
+          statusText: 'All Parahs Downloaded',
+          isComplete: true,
+        );
+      } else {
+        downloadStatus.value = AutoDownloadStatus(
+          isDownloading: false,
+          progress: completed / 30.0,
+          statusText: 'Downloaded $completed / 30 Parahs',
+          isComplete: false,
+          error: 'Download incomplete',
+        );
+      }
     }
   }
 }
@@ -485,11 +520,11 @@ class _QuranDownloadDialogState extends State<QuranDownloadDialog> {
         ],
       ),
       actions: [
-        if (!_isDownloading) ...[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(settings.translate('Cancel', 'منسوخ', 'منسوخ', 'إلغاء')),
-          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(settings.translate('Cancel', 'منسوخ', 'منسوخ', 'إلغاء')),
+        ),
+        if (!_isDownloading)
           ElevatedButton(
             onPressed: _startDownload,
             style: ElevatedButton.styleFrom(
@@ -497,7 +532,6 @@ class _QuranDownloadDialogState extends State<QuranDownloadDialog> {
             ),
             child: Text(settings.translate('Retry', 'دوبارہ کوشش کریں', 'ٻيهر ڪوشش ڪريو', 'إعادة المحاولة')),
           ),
-        ],
       ],
     );
   }

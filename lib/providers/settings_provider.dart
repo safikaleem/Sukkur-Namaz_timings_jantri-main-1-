@@ -6,6 +6,7 @@ import 'package:geocoding/geocoding.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sukkur_prayer_timings/l10n/world_translations.dart';
 import '../services/hijri_sync_service.dart';
+import '../services/jamaat_times_service.dart';
 import '../services/notification_service.dart';
 import '../services/shortcut_service.dart';
 import '../services/widget_service.dart';
@@ -73,8 +74,11 @@ class SukkurLocation {
 
   static bool matchesName(String? name) {
     if (name == null) return false;
-    final n = name.toLowerCase();
-    return _names.any(n.contains);
+    final words = name
+        .toLowerCase()
+        .split(RegExp(r'[\s,\-/()]+'))
+        .where((w) => w.isNotEmpty);
+    return words.any((w) => _names.contains(w));
   }
 
   /// Shortest prefix that is unambiguous enough to be worth answering. Two
@@ -335,11 +339,39 @@ class SettingsProvider extends ChangeNotifier {
   String get currentCity => isKarachi ? 'karachi' : 'sukkur';
 
   Future<bool> useKarachiCity() async {
-    final ok = await setLocation(KarachiLocation.lat, KarachiLocation.lng, 'Karachi');
-    if (!ok) return false;
-    await setLocationMode(LocationMode.world);
-    await setCalculationMethod('Karachi');
-    await setAsrMethod('Hanafi');
+    _latitude = KarachiLocation.lat;
+    _longitude = KarachiLocation.lng;
+    _cityName = 'Karachi';
+    _locationMode = LocationMode.world;
+    _cityTimezone =
+        WorldLocation.timezoneNameFor(KarachiLocation.lat, KarachiLocation.lng);
+    _calculationMethod = 'Karachi';
+    _asrMethod = 'Hanafi';
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('location_mode', LocationMode.world.name);
+    await prefs.setDouble('latitude', KarachiLocation.lat);
+    await prefs.setDouble('longitude', KarachiLocation.lng);
+    await prefs.setString('city_name', 'Karachi');
+    await prefs.setString('calculation_method', 'Karachi');
+    await prefs.setString('asr_method', 'Hanafi');
+    final zone = _cityTimezone;
+    if (zone != null) {
+      await prefs.setString('city_timezone', zone);
+    } else {
+      await prefs.remove('city_timezone');
+    }
+    notifyListeners();
+
+    if (_notificationsEnabled) {
+      await NotificationService.instance
+          .scheduleWeeklyNotifications(immediate: true, clearElapsed: true);
+    } else {
+      await NotificationService.instance.updateLiveCountdownNotification();
+    }
+    await TimingsData.instance.syncWorldTimingsToCache();
+    await WidgetService.updateWidget();
+    notifyListeners();
     return true;
   }
 
@@ -356,19 +388,20 @@ class SettingsProvider extends ChangeNotifier {
   Future<void> setWorldAlertsFollowDevice(bool value) async {
     if (_worldAlertsFollowDevice == value) return;
     _worldAlertsFollowDevice = value;
-    notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
         TimingsData.alertTimezoneKey, value ? 'device' : 'city');
+    notifyListeners();
     // The whole schedule is pinned to one clock or the other, so it all has to
     // be rewritten - as does the widget, which reads the same preference.
-    await TimingsData.instance.syncWorldTimingsToCache();
-    await WidgetService.updateWidget();
     if (_notificationsEnabled) {
-      await NotificationService.instance.scheduleWeeklyNotifications(immediate: true);
+      await NotificationService.instance
+          .scheduleWeeklyNotifications(immediate: true, clearElapsed: true);
     } else {
       await NotificationService.instance.updateLiveCountdownNotification();
     }
+    await TimingsData.instance.syncWorldTimingsToCache();
+    await WidgetService.updateWidget();
     notifyListeners();
   }
 
@@ -410,7 +443,7 @@ class SettingsProvider extends ChangeNotifier {
     if (value) {
       await NotificationService.instance.scheduleJamaatReminders();
     } else {
-      await NotificationService.instance.cancelJamaatReminders();
+      await NotificationService.instance.cancelJamaatReminders(syncNative: true);
     }
   }
 
@@ -423,8 +456,38 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('favorite_masjid_id', _favoriteMasjidId);
+    unawaited(WidgetService.updateWidget());
     if (_jamaatRemindersEnabled) {
       await NotificationService.instance.scheduleJamaatReminders();
+    }
+    if (_favoriteMasjidId.isNotEmpty) {
+      // Refresh live Firestore/Gist timings in the background; any updated
+      // timings automatically reschedule Pre-Jama'at reminders and widgets.
+      unawaited(JamaatTimesService.instance.fetchRemoteGistTimings(force: true));
+    }
+  }
+
+  /// Explicitly selects a masjid as the active favorite/reminder masjid
+  /// without toggling it off if already selected.
+  Future<void> selectFavoriteMasjid(String id, {bool enableReminders = false}) async {
+    _favoriteMasjidId = id;
+    if (enableReminders) {
+      _jamaatRemindersEnabled = true;
+    }
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('favorite_masjid_id', _favoriteMasjidId);
+    if (enableReminders) {
+      await prefs.setBool('jamaat_reminders_enabled', true);
+    }
+    unawaited(WidgetService.updateWidget());
+    if (_jamaatRemindersEnabled) {
+      await NotificationService.instance.scheduleJamaatReminders();
+    }
+    if (_favoriteMasjidId.isNotEmpty) {
+      // Refresh live Firestore/Gist timings in the background; any updated
+      // timings automatically reschedule Pre-Jama'at reminders and widgets.
+      unawaited(JamaatTimesService.instance.fetchRemoteGistTimings(force: true));
     }
   }
 
@@ -445,20 +508,21 @@ class SettingsProvider extends ChangeNotifier {
   Future<void> setLocationMode(LocationMode mode) async {
     if (_locationMode == mode) return;
     _locationMode = mode;
-    notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('location_mode', mode.name);
+    notifyListeners();
+    if (_notificationsEnabled) {
+      await NotificationService.instance
+          .scheduleWeeklyNotifications(immediate: true, clearElapsed: true);
+    } else {
+      await NotificationService.instance.updateLiveCountdownNotification();
+    }
     if (mode == LocationMode.world) {
       await TimingsData.instance.syncWorldTimingsToCache();
     } else {
       await prefs.remove('world_timings_cache');
     }
     await WidgetService.updateWidget();
-    if (_notificationsEnabled) {
-      await NotificationService.instance.scheduleWeeklyNotifications(immediate: true);
-    } else {
-      await NotificationService.instance.updateLiveCountdownNotification();
-    }
     notifyListeners();
   }
 
@@ -483,18 +547,19 @@ class SettingsProvider extends ChangeNotifier {
   /// Use [forgetWorldCity] instead when the stored city itself is the problem.
   Future<void> useSukkurJantri() async {
     _locationMode = LocationMode.sukkur;
-    notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('location_mode', LocationMode.sukkur.name);
     // Otherwise the home-screen widget would keep serving the last calculated
     // month; with no cache it falls back to the bundled Jantri asset.
     await prefs.remove('world_timings_cache');
-    await WidgetService.updateWidget();
+    notifyListeners();
     if (_notificationsEnabled) {
-      await NotificationService.instance.scheduleWeeklyNotifications(immediate: true);
+      await NotificationService.instance
+          .scheduleWeeklyNotifications(immediate: true, clearElapsed: true);
     } else {
       await NotificationService.instance.updateLiveCountdownNotification();
     }
+    await WidgetService.updateWidget();
     notifyListeners();
   }
 
@@ -507,7 +572,6 @@ class SettingsProvider extends ChangeNotifier {
     _cityName = null;
     _cityTimezone = null;
     _locationMode = LocationMode.sukkur;
-    notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('location_mode', LocationMode.sukkur.name);
     await prefs.remove('latitude');
@@ -515,12 +579,14 @@ class SettingsProvider extends ChangeNotifier {
     await prefs.remove('city_name');
     await prefs.remove('city_timezone');
     await prefs.remove('world_timings_cache');
-    await WidgetService.updateWidget();
+    notifyListeners();
     if (_notificationsEnabled) {
-      await NotificationService.instance.scheduleWeeklyNotifications(immediate: true);
+      await NotificationService.instance
+          .scheduleWeeklyNotifications(immediate: true, clearElapsed: true);
     } else {
       await NotificationService.instance.updateLiveCountdownNotification();
     }
+    await WidgetService.updateWidget();
     notifyListeners();
   }
 
@@ -568,7 +634,6 @@ class SettingsProvider extends ChangeNotifier {
       _calculationMethod =
           WorldLocation.defaultCalculationMethod(_cityTimezone, lat, lng);
     }
-    notifyListeners();
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('location_mode', LocationMode.world.name);
@@ -576,21 +641,23 @@ class SettingsProvider extends ChangeNotifier {
     await prefs.setDouble('longitude', lng);
     await prefs.setString('city_name', city);
     await prefs.setString('calculation_method', _calculationMethod);
-    // Written before the sync below, which reads it back to place the city
-    // on its own clock rather than the phone's.
+    // Written before notifyListeners and sync below, so TimingsData immediately
+    // reads the new city and timezone without flashing stale timings.
     final zone = _cityTimezone;
     if (zone != null) {
       await prefs.setString('city_timezone', zone);
     } else {
       await prefs.remove('city_timezone');
     }
-    await TimingsData.instance.syncWorldTimingsToCache();
-    await WidgetService.updateWidget();
+    notifyListeners();
     if (_notificationsEnabled) {
-      await NotificationService.instance.scheduleWeeklyNotifications(immediate: true);
+      await NotificationService.instance
+          .scheduleWeeklyNotifications(immediate: true, clearElapsed: true);
     } else {
       await NotificationService.instance.updateLiveCountdownNotification();
     }
+    await TimingsData.instance.syncWorldTimingsToCache();
+    await WidgetService.updateWidget();
     notifyListeners();
     return true;
   }
@@ -601,34 +668,44 @@ class SettingsProvider extends ChangeNotifier {
     // From here on this is the user's choice, not a regional default, so
     // picking another city must not quietly overwrite it.
     _calculationMethodManual = true;
-    notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('calculation_method', method);
     await prefs.setBool('calculation_method_manual', true);
-    await TimingsData.instance.syncWorldTimingsToCache();
-    await WidgetService.updateWidget();
+    notifyListeners();
     if (_notificationsEnabled) {
-      await NotificationService.instance.scheduleWeeklyNotifications(immediate: true);
+      await NotificationService.instance
+          .scheduleWeeklyNotifications(immediate: true, clearElapsed: true);
     } else {
       await NotificationService.instance.updateLiveCountdownNotification();
     }
+    await TimingsData.instance.syncWorldTimingsToCache();
+    await WidgetService.updateWidget();
     notifyListeners();
   }
 
   Future<void> setAsrMethod(String method) async {
     if (_asrMethod == method) return;
     _asrMethod = method;
-    notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('asr_method', method);
-    await TimingsData.instance.syncWorldTimingsToCache();
-    await WidgetService.updateWidget();
+    notifyListeners();
     if (_notificationsEnabled) {
-      await NotificationService.instance.scheduleWeeklyNotifications(immediate: true);
+      await NotificationService.instance
+          .scheduleWeeklyNotifications(immediate: true, clearElapsed: true);
     } else {
       await NotificationService.instance.updateLiveCountdownNotification();
     }
+    await TimingsData.instance.syncWorldTimingsToCache();
+    await WidgetService.updateWidget();
     notifyListeners();
+  }
+
+  Future<void> _rescheduleAfterAutoSilentChange() async {
+    if (_notificationsEnabled) {
+      await NotificationService.instance.scheduleWeeklyNotifications();
+    } else {
+      await NotificationService.instance.scheduleAutoSilentOnly();
+    }
   }
 
   Future<void> setAutoSilentPrayerEnabled(String prayer, bool value) async {
@@ -638,9 +715,7 @@ class SettingsProvider extends ChangeNotifier {
     Future.delayed(const Duration(milliseconds: 150), () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('auto_silent_enabled_$prayer', value);
-      if (_notificationsEnabled) {
-        await NotificationService.instance.scheduleWeeklyNotifications();
-      }
+      await _rescheduleAfterAutoSilentChange();
     });
   }
 
@@ -652,9 +727,7 @@ class SettingsProvider extends ChangeNotifier {
     Future.delayed(const Duration(milliseconds: 150), () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('auto_silent_enabled', value);
-      if (_notificationsEnabled) {
-        await NotificationService.instance.scheduleWeeklyNotifications();
-      }
+      await _rescheduleAfterAutoSilentChange();
     });
   }
 
@@ -665,9 +738,7 @@ class SettingsProvider extends ChangeNotifier {
     Future.delayed(const Duration(milliseconds: 150), () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('auto_silent_mode', mode);
-      if (_notificationsEnabled) {
-        await NotificationService.instance.scheduleWeeklyNotifications();
-      }
+      await _rescheduleAfterAutoSilentChange();
     });
   }
 
@@ -678,9 +749,7 @@ class SettingsProvider extends ChangeNotifier {
     Future.delayed(const Duration(milliseconds: 150), () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('custom_silent_enabled', value);
-      if (_notificationsEnabled) {
-        await NotificationService.instance.scheduleWeeklyNotifications();
-      }
+      await _rescheduleAfterAutoSilentChange();
     });
   }
 
@@ -701,9 +770,7 @@ class SettingsProvider extends ChangeNotifier {
       await prefs.setInt('custom_silent_start_minute', startMinute);
       await prefs.setInt('custom_silent_end_hour', endHour);
       await prefs.setInt('custom_silent_end_minute', endMinute);
-      if (_notificationsEnabled) {
-        await NotificationService.instance.scheduleWeeklyNotifications();
-      }
+      await _rescheduleAfterAutoSilentChange();
     });
   }
 
@@ -714,9 +781,7 @@ class SettingsProvider extends ChangeNotifier {
     Future.delayed(const Duration(milliseconds: 150), () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt('auto_silent_offset_$prayer', offset);
-      if (_notificationsEnabled) {
-        await NotificationService.instance.scheduleWeeklyNotifications();
-      }
+      await _rescheduleAfterAutoSilentChange();
     });
   }
 
@@ -727,9 +792,7 @@ class SettingsProvider extends ChangeNotifier {
     Future.delayed(const Duration(milliseconds: 150), () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt('auto_silent_duration_$prayer', duration);
-      if (_notificationsEnabled) {
-        await NotificationService.instance.scheduleWeeklyNotifications();
-      }
+      await _rescheduleAfterAutoSilentChange();
     });
   }
 
@@ -945,7 +1008,7 @@ class SettingsProvider extends ChangeNotifier {
     return '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
   }
 
-  Future<void> loadFromPrefs() async {
+  Future<void> loadFromPrefs({bool awaitWorldCache = false}) async {
     final prefs = await SharedPreferences.getInstance();
     final dmRaw = prefs.getString('dark_mode_option');
     _darkModeOption = DarkModeOption.values.firstWhere(
@@ -1024,7 +1087,8 @@ class SettingsProvider extends ChangeNotifier {
       };
       _unifiedTheme = legacyUnifiedMap[prefs.getInt('unified_theme') ?? 0] ?? UnifiedTheme.defaultLight;
     }
-    _tasbeehThemeIndex = prefs.getInt('tasbeeh_theme_index') ?? 0;
+    _tasbeehThemeIndex =
+        prefs.getInt('tasbeeh_theme_index') ?? prefs.getInt('tasbeeh_theme') ?? 0;
     _autoSilentEnabled = prefs.getBool('auto_silent_enabled') ?? false;
     _autoSilentMode = prefs.getString('auto_silent_mode') ?? 'vibrate';
     _customSilentEnabled = prefs.getBool('custom_silent_enabled') ?? false;
@@ -1182,9 +1246,14 @@ class SettingsProvider extends ChangeNotifier {
       final cachedYear = prefs.getInt('world_timings_cache_year');
       final currentYear = TimingsData.instance.nowForTimings().year;
       if (prefs.getString('world_timings_cache') == null || cachedYear != currentYear) {
-        TimingsData.instance.syncWorldTimingsToCache().then((_) {
-          WidgetService.updateWidget();
-        });
+        if (awaitWorldCache) {
+          await TimingsData.instance.syncWorldTimingsToCache();
+          await WidgetService.updateWidget();
+        } else {
+          TimingsData.instance.syncWorldTimingsToCache().then((_) {
+            WidgetService.updateWidget();
+          });
+        }
       }
     }
   }
@@ -1351,7 +1420,8 @@ class SettingsProvider extends ChangeNotifier {
     if (lat == null || lng == null) return;
     try {
       await setLocaleIdentifier(localeIdentifier);
-      final placemarks = await placemarkFromCoordinates(lat, lng);
+      final placemarks = await placemarkFromCoordinates(lat, lng)
+          .timeout(const Duration(seconds: 8));
       if (placemarks.isEmpty) return;
       final city = cityNameFrom(placemarks.first);
       if (city == null || city == _cityName) return;
@@ -1627,6 +1697,14 @@ class SettingsProvider extends ChangeNotifier {
     _unifiedTheme = UnifiedTheme.defaultLight;
     _tasbeehThemeIndex = 0;
     _locationMode = LocationMode.sukkur;
+    _latitude = null;
+    _longitude = null;
+    _cityName = null;
+    _cityTimezone = null;
+    _calculationMethod = 'Karachi';
+    _calculationMethodManual = false;
+    _asrMethod = 'Hanafi';
+    _worldAlertsFollowDevice = false;
     _syncAccent();
     _hijriAdjustment = 0;
     _selectedAzanIndex = 3;
@@ -1641,6 +1719,14 @@ class SettingsProvider extends ChangeNotifier {
     
     _autoSilentEnabled = false;
     _autoSilentMode = 'vibrate';
+    _customSilentEnabled = false;
+    _customSilentStartHour = 13;
+    _customSilentStartMinute = 30;
+    _customSilentEndHour = 14;
+    _customSilentEndMinute = 0;
+    _jamaatRemindersEnabled = false;
+    _favoriteMasjidId = '';
+    _jamaatReminderOffsetMins = 15;
     _liveCountdownEnabled = false;
     _quranTranslationMode = null;
 
@@ -1682,9 +1768,23 @@ class SettingsProvider extends ChangeNotifier {
       await prefs.remove('latitude');
       await prefs.remove('longitude');
       await prefs.remove('city_name');
+      await prefs.remove('city_timezone');
+      await prefs.remove('world_timings_cache');
+      await prefs.remove('world_timings_cache_year');
+      await prefs.remove('calculation_method_manual');
+      await prefs.remove(TimingsData.alertTimezoneKey);
       await prefs.setString('calculation_method', 'Karachi');
       await prefs.setString('asr_method', 'Hanafi');
       await prefs.remove('quran_translation_mode');
+      await prefs.setBool('custom_silent_enabled', false);
+      await prefs.setInt('custom_silent_start_hour', 13);
+      await prefs.setInt('custom_silent_start_minute', 30);
+      await prefs.setInt('custom_silent_end_hour', 14);
+      await prefs.setInt('custom_silent_end_minute', 0);
+      await prefs.setBool('jamaat_reminders_enabled', false);
+      await prefs.remove('favorite_masjid_id');
+      await prefs.setInt('jamaat_reminder_offset_mins', 15);
+      await NotificationService.instance.cancelJamaatReminders(syncNative: true);
 
       for (final key in _prayerToggles.keys) {
         final prefKey = _notifyPrefKeys[key];

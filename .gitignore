@@ -150,3 +150,6 @@ __pycache__/
 .svn/
 .swiftpm/
 migrate_working_dir/
+
+# Local Flutter build configuration
+/firebase.local.json

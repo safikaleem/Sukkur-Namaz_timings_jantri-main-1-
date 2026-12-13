@@ -26,8 +26,9 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   DayTiming? _today;
   PrayerStateResult? _state;
   Timer? _ticker;
-  DateTime _now = DateTime.now();
+  DateTime _now = TimingsData.instance.nowForTimings();
   int _widgetTick = 0;
+  String? _lastSettingsSig;
 
   @override
   void initState() {
@@ -46,7 +47,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     // once per second instead of 5x, with no visible difference.
     _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) {
       if (!mounted || !widget.isActive) return;
-      final newNow = DateTime.now();
+      final newNow = TimingsData.instance.nowForTimings();
       if (newNow.second == _now.second) return;
       setState(() {
         _now = newNow;
@@ -55,7 +56,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
       _widgetTick++;
       if (_widgetTick >= 60) {
         _widgetTick = 0;
-        WidgetService.updateWidget();
+        WidgetService.updateWidget(onlyIfActive: true);
       }
     });
   }
@@ -69,7 +70,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   void didUpdateWidget(covariant ClockScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive && !oldWidget.isActive) {
-      _now = DateTime.now();
+      _now = TimingsData.instance.nowForTimings();
       _computeNextPrayer();
       _startTicker();
     } else if (!widget.isActive && oldWidget.isActive) {
@@ -82,7 +83,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       if (widget.isActive && mounted) {
         setState(() {
-          _now = DateTime.now();
+          _now = TimingsData.instance.nowForTimings();
           _computeNextPrayer();
         });
         _startTicker();
@@ -150,8 +151,13 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
-    _now = TimingsData.instance.nowForTimings();
-    _computeNextPrayer();
+    final settingsSig =
+        '${settings.locationMode}_${settings.latitude}_${settings.longitude}_${settings.calculationMethod}_${settings.asrMethod}_${settings.worldAlertsFollowDevice}';
+    if (_today == null || _lastSettingsSig != settingsSig) {
+      _lastSettingsSig = settingsSig;
+      _now = TimingsData.instance.nowForTimings();
+      _computeNextPrayer();
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isSukkur = settings.locationMode == LocationMode.sukkur;
     // Clock accent follows the selected display theme (matches the style picker preview).

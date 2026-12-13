@@ -104,11 +104,9 @@ class CityLocalizer {
   static String _adaptUrduToSindhi(String urdu) {
     return urdu
         .replaceAll('ک', 'ڪ')
-        .replaceAll('گ', 'ڳ')
         .replaceAll('ٹ', 'ٽ')
         .replaceAll('ڈ', 'ڊ')
-        .replaceAll('ڑ', 'ڙ')
-        .replaceAll('ب', 'ٻ');
+        .replaceAll('ڑ', 'ڙ');
   }
 
   static String _adaptUrduToArabic(String urdu) {
@@ -135,9 +133,13 @@ class CityLocalizer {
       int i = 0;
 
       while (i < w.length) {
+        if (i + 4 == w.length && w.substring(i) == 'abad') {
+          sb.write('آباد');
+          i += 4;
+          continue;
+        }
         if (i + 3 <= w.length) {
           final three = w.substring(i, i + 3);
-          if (three == 'bad') { sb.write('آباد'); i += 3; continue; }
           if (three == 'pur') { sb.write('پور'); i += 3; continue; }
           if (three == 'kot') { sb.write('کوٹ'); i += 3; continue; }
         }

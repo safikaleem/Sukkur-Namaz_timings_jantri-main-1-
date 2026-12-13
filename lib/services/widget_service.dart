@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/timings_data.dart';
@@ -77,12 +78,57 @@ class WidgetService {
 
   static List<String> get androidProviders => _androidProviders;
 
-  static Future<void> updateWidget() async {
+  static Future<void>? _inFlightUpdate;
+  static bool _rerunRequested = false;
+  static bool _rerunOnlyIfActive = true;
+
+  static Future<bool> _hasActiveAndroidWidgets() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+    try {
+      const nativeChannel = MethodChannel('pk.sukkur.salah/native_helper');
+      final active = await nativeChannel.invokeMethod<bool>('hasActiveWidgets');
+      return active ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<void> updateWidget({bool onlyIfActive = false}) async {
+    if (_inFlightUpdate != null) {
+      _rerunRequested = true;
+      _rerunOnlyIfActive = _rerunOnlyIfActive && onlyIfActive;
+      return _inFlightUpdate!;
+    }
+
+    final completer = _runUpdateLoop(initialOnlyIfActive: onlyIfActive);
+    _inFlightUpdate = completer;
+    try {
+      await completer;
+    } finally {
+      _inFlightUpdate = null;
+    }
+  }
+
+  static Future<void> _runUpdateLoop({required bool initialOnlyIfActive}) async {
+    bool currentOnlyIfActive = initialOnlyIfActive;
+    while (true) {
+      _rerunRequested = false;
+      _rerunOnlyIfActive = true;
+      await _updateWidgetCore(onlyIfActive: currentOnlyIfActive);
+      if (!_rerunRequested) break;
+      currentOnlyIfActive = _rerunOnlyIfActive;
+    }
+  }
+
+  static Future<void> _updateWidgetCore({required bool onlyIfActive}) async {
     if (kIsWeb) {
       DeveloperLogService.instance.info(
         'Widget update simulated for Web (Android AppWidget channels active on physical device)',
         tag: 'WidgetService',
       );
+      return;
+    }
+    if (onlyIfActive && !(await _hasActiveAndroidWidgets())) {
       return;
     }
     try {

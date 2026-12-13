@@ -381,7 +381,12 @@ class _WorldPrayersScreenState extends State<WorldPrayersScreen> {
         throw Exception('Location permissions are permanently denied, we cannot request permissions.');
       }
 
-      Position position = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
+      Position position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
       
       // Ask the platform geocoder for the place name in the user's own
       // language/script instead of always returning English.
@@ -391,7 +396,7 @@ class _WorldPrayersScreenState extends State<WorldPrayersScreen> {
         List<Placemark> placemarks = await placemarkFromCoordinates(
           position.latitude,
           position.longitude,
-        );
+        ).timeout(const Duration(seconds: 8));
         if (placemarks.isNotEmpty) {
           final geocodedCity = cityNameFrom(placemarks.first);
           if (geocodedCity != null && geocodedCity.isNotEmpty) {

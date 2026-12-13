@@ -46,6 +46,7 @@ class CitySearch {
   List<CityResult>? _cities;
   List<String>? _namesLower;
   Future<void>? _loadFuture;
+  bool _releasePending = false;
   static final Map<String, String> _countryLowerCache = {
     for (final e in countryNames.entries) e.key: e.value.toLowerCase(),
   };
@@ -54,6 +55,7 @@ class CitySearch {
 
   /// Parses the asset once in a background isolate so 235k rows never freeze the UI thread.
   Future<void> load() async {
+    _releasePending = false;
     if (_cities != null) return;
     if (_loadFuture != null) return _loadFuture!;
     _loadFuture = _doLoad();
@@ -61,23 +63,35 @@ class CitySearch {
       await _loadFuture;
     } finally {
       _loadFuture = null;
+      if (_releasePending) {
+        _releasePending = false;
+        _cities = null;
+        _namesLower = null;
+      }
     }
   }
 
   Future<void> _doLoad() async {
     final raw = await rootBundle.loadString(_assetPath);
-    List<CityResult> parsed;
+    ({List<CityResult> cities, List<String> namesLower}) parsed;
     try {
-      parsed = await compute(parseRows, raw);
+      parsed = await compute(_parseRowsWithLower, raw);
     } catch (_) {
-      parsed = parseRows(raw);
+      parsed = _parseRowsWithLower(raw);
     }
-    _cities = parsed;
-    _namesLower = List<String>.generate(
-      parsed.length,
-      (i) => parsed[i].name.toLowerCase(),
+    _cities = parsed.cities;
+    _namesLower = parsed.namesLower;
+  }
+
+  static ({List<CityResult> cities, List<String> namesLower})
+      _parseRowsWithLower(String raw) {
+    final cities = parseRows(raw);
+    final namesLower = List<String>.generate(
+      cities.length,
+      (i) => cities[i].name.toLowerCase(),
       growable: false,
     );
+    return (cities: cities, namesLower: namesLower);
   }
 
   @visibleForTesting
@@ -221,5 +235,19 @@ class CitySearch {
   }
 
   @visibleForTesting
-  void resetForTest() => _cities = null;
+  void resetForTest() {
+    _cities = null;
+    _namesLower = null;
+    _releasePending = false;
+  }
+
+  /// Releases the 235k-city in-memory index when the picker closes.
+  void releaseCache() {
+    if (_loadFuture != null) {
+      _releasePending = true;
+      return;
+    }
+    _cities = null;
+    _namesLower = null;
+  }
 }

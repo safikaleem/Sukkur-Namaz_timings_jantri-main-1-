@@ -82,8 +82,13 @@ class HijriConverter {
 
   /// Applies updated month starts (e.g. from online Ruet-e-Hilal sync).
   static void applyMonthStarts(Map<String, String> newStarts) {
+    final keyPattern = RegExp(r'^\d{4}-\d{2}$');
     newStarts.forEach((key, val) {
       try {
+        if (!keyPattern.hasMatch(key)) return;
+        final parts = key.split('-');
+        final m = int.tryParse(parts[1]);
+        if (m == null || m < 1 || m > 12) return;
         final parsed = DateTime.tryParse(val);
         if (parsed != null) {
           _activeMonthStarts[key] = DateTime(parsed.year, parsed.month, parsed.day);
@@ -102,13 +107,14 @@ class HijriConverter {
       return _lastConvertResult!;
     }
     final target = DateTime(date.year, date.month, date.day);
+    final targetUtc = DateTime.utc(date.year, date.month, date.day);
     final sorted = _sortedCache ??= (_activeMonthStarts.entries.toList()
       ..sort((a, b) => a.value.compareTo(b.value)));
 
     // Check if target is within our table range
     if (sorted.isNotEmpty &&
         !target.isBefore(sorted.first.value) &&
-        target.isBefore(sorted.last.value.add(const Duration(days: 35)))) {
+        targetUtc.difference(DateTime.utc(sorted.last.value.year, sorted.last.value.month, sorted.last.value.day)).inDays < 30) {
       int idx = -1;
       for (int i = 0; i < sorted.length; i++) {
         if (!target.isBefore(sorted[i].value)) {
@@ -121,25 +127,32 @@ class HijriConverter {
       if (idx != -1) {
         final cur = sorted[idx];
         final parts = cur.key.split('-');
-        final y = int.parse(parts[0]);
-        final m = int.parse(parts[1]);
-        final start = cur.value;
+        final y = int.tryParse(parts[0]);
+        final m = int.tryParse(parts[1]);
+        if (y != null && m != null && m >= 1 && m <= 12) {
+          final start = cur.value;
+          final startUtc = DateTime.utc(start.year, start.month, start.day);
 
-        int len = 30;
-        if (idx + 1 < sorted.length) {
-          len = sorted[idx + 1].value.difference(start).inDays;
+          int len = 30;
+          if (idx + 1 < sorted.length) {
+            final nextStart = sorted[idx + 1].value;
+            final nextUtc = DateTime.utc(nextStart.year, nextStart.month, nextStart.day);
+            len = nextUtc.difference(startUtc).inDays;
+          }
+
+          final d = targetUtc.difference(startUtc).inDays + 1;
+          if (d >= 1 && d <= 30) {
+            final res = HijriDateResult(
+              hDay: d,
+              hMonth: m,
+              hYear: y,
+              lengthOfMonth: len,
+            );
+            _lastConvertKey = key;
+            _lastConvertResult = res;
+            return res;
+          }
         }
-
-        final d = target.difference(start).inDays + 1;
-        final res = HijriDateResult(
-          hDay: d,
-          hMonth: m,
-          hYear: y,
-          lengthOfMonth: len,
-        );
-        _lastConvertKey = key;
-        _lastConvertResult = res;
-        return res;
       }
     }
 
@@ -167,7 +180,7 @@ class HijriConverter {
     final now = currentTime ?? DateTime.now();
     final extraDay =
         (maghribTime != null && !now.isBefore(maghribTime)) ? 1 : 0;
-    final adjusted = now.add(Duration(days: adjustment + extraDay));
+    final adjusted = DateTime(now.year, now.month, now.day + adjustment + extraDay);
     return convertDate(adjusted);
   }
 
@@ -192,7 +205,7 @@ class HijriConverter {
     int adjustment = 0,
     String language = 'english',
   }) {
-    final adjusted = date.add(Duration(days: adjustment));
+    final adjusted = DateTime(date.year, date.month, date.day + adjustment);
     return _format(convertDate(adjusted), language);
   }
 
@@ -203,7 +216,9 @@ class HijriConverter {
       final months = S.getHijriMonths(language);
       final monthName = (h.hMonth >= 1 && h.hMonth < months.length)
           ? months[h.hMonth]
-          : _englishMonths[h.hMonth];
+          : (h.hMonth >= 1 && h.hMonth < _englishMonths.length)
+              ? _englishMonths[h.hMonth]
+              : 'Month ${h.hMonth}';
       return '${S.toArabicNumerals(h.hDay)} $monthName ${S.toArabicNumerals(h.hYear)}';
     }
 
@@ -235,7 +250,7 @@ class HijriConverter {
     final key = '$year-${month.toString().padLeft(2, '0')}';
     final start = _activeMonthStarts[key];
     if (start != null) {
-      return start.add(Duration(days: day - 1));
+      return DateTime(start.year, start.month, start.day + (day - 1));
     }
     // Fallback using HijriCalendar package
     try {
@@ -243,7 +258,7 @@ class HijriConverter {
       return h.hijriToGregorian(year, month, day);
     } catch (_) {
       final offsetDays = ((year - 1448) * 354.367 + (month - 1) * 29.53 + (day - 1)).round();
-      return DateTime(2026, 6, 17).add(Duration(days: offsetDays));
+      return DateTime(2026, 6, 17 + offsetDays);
     }
   }
 

@@ -71,3 +71,7 @@ flutter test
 
 Includes `test/timings_data_test.dart`, which validates that every day in
 `timings.json` has all prayer times in valid `HH:MM` form.
+
+## Firebase owner sign-in
+
+Create an ignored firebase.local.json file in the project root containing {"FIREBASE_API_KEY":"your-client-key"}. The PowerShell release scripts load it automatically. For manual builds use flutter run --dart-define-from-file=firebase.local.json or add the same flag to flutter build. Without a key, owner sign-in is unavailable.

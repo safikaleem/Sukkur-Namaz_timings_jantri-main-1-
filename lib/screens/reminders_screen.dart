@@ -157,14 +157,35 @@ class _RemindersScreenState extends State<RemindersScreen> {
   }
 
   Future<void> _loadReminders() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_storageKey);
-    if (raw != null) {
-      final list = jsonDecode(raw) as List;
-      _reminders = list.map((e) => Reminder.fromJson(e)).toList();
+    try {
+      await JamaatTimesService.instance.loadLocalCache();
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_storageKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          final loaded = <Reminder>[];
+          for (final e in decoded) {
+            if (e is Map<String, dynamic>) {
+              try {
+                loaded.add(Reminder.fromJson(e));
+              } catch (_) {}
+            } else if (e is Map) {
+              try {
+                loaded.add(Reminder.fromJson(Map<String, dynamic>.from(e)));
+              } catch (_) {}
+            }
+          }
+          _reminders = loaded;
+        }
+      }
+    } catch (e) {
+      debugPrint('Failed to load reminders: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _loaded = true);
+      }
     }
-    if (!mounted) return;
-    setState(() => _loaded = true);
   }
 
   Future<void> _saveReminders() async {
@@ -182,8 +203,10 @@ class _RemindersScreenState extends State<RemindersScreen> {
     _saveReminders();
   }
 
-  void _toggleReminder(int index, bool value) {
-    setState(() => _reminders[index].enabled = value);
+  void _toggleReminder(String id, bool value) {
+    final idx = _reminders.indexWhere((r) => r.id == id);
+    if (idx == -1) return;
+    setState(() => _reminders[idx].enabled = value);
     _saveReminders();
   }
 
@@ -311,14 +334,24 @@ class _RemindersScreenState extends State<RemindersScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isRtl = settings.isRtl;
 
-    final masjidList = JamaatTimesService.instance.getMasjidList(city: settings.isKarachi ? 'karachi' : 'sukkur');
     final bool hasFavorite = settings.favoriteMasjidId.isNotEmpty;
-    final favMasjid = (hasFavorite && masjidList.isNotEmpty)
-        ? masjidList.cast<JamaatMasjidInfo?>().firstWhere(
-            (m) => m?.id == settings.favoriteMasjidId,
-            orElse: () => null,
-          )
+    final favMasjid = hasFavorite
+        ? JamaatTimesService.instance.findMasjidById(settings.favoriteMasjidId)
         : null;
+
+    final String selectedMasjidLabel = favMasjid != null
+        ? settings.translate(
+            favMasjid.nameKey,
+            favMasjid.getNameFor('urdu'),
+            favMasjid.getNameFor('sindhi'),
+            favMasjid.getNameFor('arabic'),
+          )
+        : settings.translate(
+            'Select Masjid for Reminder',
+            'یاد دہانی کے لیے مسجد منتخب کریں',
+            'ياد دهاني لاءِ مسجد چونڊيو',
+            'اختر المسجد للتذكير',
+          );
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -357,47 +390,93 @@ class _RemindersScreenState extends State<RemindersScreen> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      settings.translate(
-                        'Jama\'at Prayer Alarms',
-                        'باجماعت نماز الارم',
-                        'باجماعت نماز جا الارم',
-                        'منبهات صلاة الجماعة',
-                      ),
-                      style: TextStyle(
-                        fontSize: isRtl ? 16 : 14.5,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.white : Colors.black87,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      hasFavorite && favMasjid != null
-                          ? '⭐ ${settings.translate(favMasjid.nameKey, favMasjid.getNameFor('urdu'), favMasjid.getNameFor('sindhi'), favMasjid.getNameFor('arabic'))}'
-                          : '⭐ ${settings.translate(
-                              'Tap star on Jama\'at screen to select favorite masjid',
-                              'پسندیدہ مسجد کے لیے جماعت اسکرین پر ستارے پر ٹیپ کریں',
-                              'پسنـديده مسجد لاءِ جماعت اسڪرين تي اسٽار تي ٽيپ ڪريو',
-                              'انقر على النجمة في شاشة الجماعة لاختيار المسجد المفضل',
-                            )}',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color: isDark ? const Color(0xFF81C784) : const Color(0xFF1B4332),
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  settings.translate(
+                    'Jama\'at Prayer Alarms',
+                    'باجماعت نماز الارم',
+                    'باجماعت نماز جا الارم',
+                    'منبهات صلاة الجماعة',
+                  ),
+                  style: TextStyle(
+                    fontSize: isRtl ? 16 : 14.5,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
                 ),
               ),
               Switch(
                 value: settings.jamaatRemindersEnabled,
                 activeColor: const Color(0xFF2D6A4F),
-                onChanged: (val) => settings.setJamaatRemindersEnabled(val),
+                onChanged: (val) async {
+                  await settings.setJamaatRemindersEnabled(val);
+                  if (val && favMasjid == null && context.mounted) {
+                    _showMasjidPickerSheet(context, settings);
+                  }
+                },
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          Material(
+            color: isDark
+                ? const Color(0xFF1B4332).withValues(alpha: 0.28)
+                : const Color(0xFFF0F7F4),
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => _showMasjidPickerSheet(context, settings),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFF2D6A4F).withValues(alpha: isDark ? 0.5 : 0.3),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      favMasjid != null ? Icons.star_rounded : Icons.mosque_outlined,
+                      color: favMasjid != null
+                          ? const Color(0xFFF5B700)
+                          : (isDark ? const Color(0xFF81C784) : const Color(0xFF2D6A4F)),
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        selectedMasjidLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: isRtl ? 14 : 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? const Color(0xFFA5D6A7) : const Color(0xFF1B4332),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      favMasjid != null
+                          ? settings.translate('Change', 'تبدیل کریں', 'تبديل ڪريو', 'تغيير')
+                          : settings.translate('Select', 'منتخب کریں', 'چونڊيو', 'اختر'),
+                      style: TextStyle(
+                        fontSize: isRtl ? 13 : 12,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? const Color(0xFF81C784) : const Color(0xFF2D6A4F),
+                      ),
+                    ),
+                    Icon(
+                      Icons.arrow_drop_down_rounded,
+                      color: isDark ? const Color(0xFF81C784) : const Color(0xFF2D6A4F),
+                      size: 20,
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
           if (settings.jamaatRemindersEnabled) ...[
             const SizedBox(height: 8),
@@ -440,6 +519,33 @@ class _RemindersScreenState extends State<RemindersScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _showMasjidPickerSheet(
+    BuildContext context,
+    SettingsProvider settings,
+  ) async {
+    await JamaatTimesService.instance.loadLocalCache();
+    if (!context.mounted) return;
+
+    final allMasjids = JamaatTimesService.instance.getMasjidList(
+      city: settings.isKarachi ? 'karachi' : 'sukkur',
+    );
+
+    final selectedId = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _MasjidPickerSheet(
+        masjids: allMasjids,
+        selectedMasjidId: settings.favoriteMasjidId,
+        settings: settings,
+      ),
+    );
+
+    if (selectedId != null && selectedId.isNotEmpty) {
+      await settings.selectFavoriteMasjid(selectedId, enableReminders: true);
+    }
   }
 
   // ── Reminder list ──────────────────────────────────────────
@@ -521,7 +627,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
                 ),
                 Switch(
                   value: r.enabled,
-                  onChanged: (v) => _toggleReminder(i, v),
+                  onChanged: (v) => _toggleReminder(r.id, v),
                   activeColor: AppTheme.accent,
                   activeTrackColor: AppTheme.accent.withOpacity(0.3),
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -839,6 +945,290 @@ class _AddReminderFormState extends State<_AddReminderForm> {
         fontWeight: FontWeight.w600,
         color: isDark ? Colors.white38 : Colors.black45,
         letterSpacing: 0.5,
+      ),
+    );
+  }
+}
+
+class _MasjidPickerSheet extends StatefulWidget {
+  final List<JamaatMasjidInfo> masjids;
+  final String selectedMasjidId;
+  final SettingsProvider settings;
+
+  const _MasjidPickerSheet({
+    required this.masjids,
+    required this.selectedMasjidId,
+    required this.settings,
+  });
+
+  @override
+  State<_MasjidPickerSheet> createState() => _MasjidPickerSheetState();
+}
+
+class _MasjidPickerSheetState extends State<_MasjidPickerSheet> {
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final settings = widget.settings;
+    final isRtl = settings.isRtl;
+    final query = _searchController.text.trim().toLowerCase();
+
+    final filtered = query.isEmpty
+        ? widget.masjids
+        : widget.masjids.where((m) {
+            final enName = m.nameKey.toLowerCase();
+            final urName = m.getNameFor('urdu').toLowerCase();
+            final sdName = m.getNameFor('sindhi').toLowerCase();
+            final arName = m.getNameFor('arabic').toLowerCase();
+            final addr = m.addressKey.toLowerCase();
+            final locAddr = m.getAddressFor(settings.language).toLowerCase();
+            return enName.contains(query) ||
+                urName.contains(query) ||
+                sdName.contains(query) ||
+                arName.contains(query) ||
+                addr.contains(query) ||
+                locAddr.contains(query);
+          }).toList();
+
+    final maxHeight = MediaQuery.of(context).size.height * 0.72;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Container(
+      height: maxHeight,
+      padding: EdgeInsets.only(bottom: bottomInset),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1A2326) : Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: Column(
+        children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white24 : Colors.black26,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 10, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    settings.translate(
+                      'Select Masjid for Reminder',
+                      'یاد دہانی کے لیے مسجد منتخب کریں',
+                      'ياد دهاني لاءِ مسجد چونڊيو',
+                      'اختر المسجد للتذكير',
+                    ),
+                    style: TextStyle(
+                      fontSize: isRtl ? 18 : 16.5,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : Colors.black87,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: Icon(
+                    Icons.close_rounded,
+                    color: isDark ? Colors.white70 : Colors.black54,
+                  ),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (_) => setState(() {}),
+              style: TextStyle(
+                fontSize: 14,
+                color: isDark ? Colors.white : Colors.black87,
+              ),
+              decoration: InputDecoration(
+                hintText: settings.translate(
+                  'Search masjid...',
+                  'مسجد تلاش کریں...',
+                  'مسجد ڳوليو...',
+                  'ابحث عن مسجد...',
+                ),
+                hintStyle: TextStyle(
+                  color: isDark ? Colors.white38 : Colors.black38,
+                ),
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  color: isDark ? Colors.white54 : Colors.black45,
+                ),
+                suffixIcon: query.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear_rounded, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {});
+                        },
+                      )
+                    : null,
+                filled: true,
+                fillColor: isDark
+                    ? Colors.white.withValues(alpha: 0.06)
+                    : const Color(0xFFF4F6F6),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(
+                    color: isDark ? Colors.white12 : Colors.black12,
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(
+                    color: isDark ? Colors.white12 : Colors.black12,
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(
+                    color: Color(0xFF2D6A4F),
+                    width: 1.4,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: filtered.isEmpty
+                ? Center(
+                    child: Text(
+                      settings.translate(
+                        'No masjid found',
+                        'کوئی مسجد نہیں ملی',
+                        'ڪا به مسجد نه ملي',
+                        'لم يتم العثور على مسجد',
+                      ),
+                      style: TextStyle(
+                        color: isDark ? Colors.white54 : Colors.black45,
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, __) => Divider(
+                      height: 1,
+                      color: isDark ? Colors.white10 : Colors.black12,
+                    ),
+                    itemBuilder: (_, index) {
+                      final masjid = filtered[index];
+                      final isSelected = masjid.id == widget.selectedMasjidId;
+                      final displayName = settings.translate(
+                        masjid.nameKey,
+                        masjid.getNameFor('urdu'),
+                        masjid.getNameFor('sindhi'),
+                        masjid.getNameFor('arabic'),
+                      );
+                      final displayAddress = settings.translate(
+                        masjid.addressKey,
+                        masjid.getAddressFor('urdu'),
+                        masjid.getAddressFor('sindhi'),
+                        masjid.getAddressFor('arabic'),
+                      );
+
+                      return InkWell(
+                        onTap: () => Navigator.of(context).pop(masjid.id),
+                        child: Container(
+                          color: isSelected
+                              ? (isDark
+                                  ? const Color(0xFF1B4332)
+                                      .withValues(alpha: 0.35)
+                                  : const Color(0xFFEEF7F2))
+                              : Colors.transparent,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF1B4332)
+                                      .withValues(alpha: 0.12),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.mosque_rounded,
+                                  color: Color(0xFF2D6A4F),
+                                  size: 20,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      displayName,
+                                      style: TextStyle(
+                                        fontSize: isRtl ? 15 : 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: isDark
+                                            ? Colors.white
+                                            : Colors.black87,
+                                      ),
+                                    ),
+                                    if (displayAddress.isNotEmpty) ...[
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        displayAddress,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: isRtl ? 13 : 12,
+                                          color: isDark
+                                              ? Colors.white60
+                                              : Colors.black54,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              if (isSelected) ...[
+                                const SizedBox(width: 8),
+                                const Icon(
+                                  Icons.star_rounded,
+                                  color: Color(0xFFF5B700),
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 6),
+                                const Icon(
+                                  Icons.check_circle_rounded,
+                                  color: Color(0xFF2D6A4F),
+                                  size: 20,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
       ),
     );
   }

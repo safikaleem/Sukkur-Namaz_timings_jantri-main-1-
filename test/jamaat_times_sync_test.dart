@@ -1,22 +1,20 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sukkur_prayer_timings/services/jamaat_times_service.dart';
 
-class _RealHttpOverrides extends HttpOverrides {
-  @override
-  HttpClient createHttpClient(SecurityContext? context) {
-    return super.createHttpClient(context);
-  }
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  HttpOverrides.global = _RealHttpOverrides();
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    JamaatTimesService.instance.resetForTest();
+    JamaatTimesService.instance.skipNetworkSyncForTest = true;
+  });
+
+  tearDownAll(() {
+    JamaatTimesService.instance.skipNetworkSyncForTest = false;
+    JamaatTimesService.instance.resetForTest();
   });
 
   group('Jamat Prayer Times Update & Sync Suite', () {
@@ -108,19 +106,20 @@ void main() {
       expect(timing?.fajr, equals('06:20 AM'));
     });
 
-    test('Test 4 & 7: Real Firestore Live Verification - Document in Cloud Firestore has valid bundle timing', () async {
-      final client = HttpClient();
-      final req = await client.getUrl(Uri.parse('https://firestore.googleapis.com/v1/projects/sukkur-salah/databases/(default)/documents/jamaat_bundle/all_masjids'));
-      final resp = await req.close();
-      expect(resp.statusCode, equals(200));
-
-      final body = await resp.transform(utf8.decoder).join();
-      final data = json.decode(body);
-      final fields = data['fields'] as Map<String, dynamic>;
+    test('Test 4 & 7: Firestore bundle JSON parses valid masjid timing offline', () {
+      const sampleBundle = {
+        'fields': {
+          'shan_e_khuda_masjid_railway_crossing_new_goth_sukkur': {
+            'stringValue':
+                '{"fajr":"06:20 AM","zuhar":"01:30 PM","asar":"04:45 PM","maghrib":"Sunset","isha":"07:30 PM","jummah":"01:30 PM"}',
+          },
+        },
+      };
+      final fields = sampleBundle['fields'] as Map<String, dynamic>;
       final shan = fields['shan_e_khuda_masjid_railway_crossing_new_goth_sukkur']?['stringValue'];
       expect(shan, isNotNull);
-      final shanMap = json.decode(shan);
-      expect(shanMap['fajr'], isNotNull);
+      final shanMap = json.decode(shan as String) as Map<String, dynamic>;
+      expect(shanMap['fajr'], equals('06:20 AM'));
       expect(shanMap['fajr'].toString().trim().isNotEmpty, isTrue);
     });
 

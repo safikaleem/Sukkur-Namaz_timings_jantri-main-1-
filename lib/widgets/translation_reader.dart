@@ -112,9 +112,7 @@ class _TranslationReaderState extends State<TranslationReader> {
       final ayah = entry['verse_number'] as int;
       String content = entry['content'].toString();
       final isFirst = (ayah == 1);
-      if (isFirst && surah != 1 && surah != 9) {
-        content = '${quran.basmala} $content';
-      }
+      // Basmala is rendered in _buildSurahHeader; do not prepend a second copy here.
       list.add(_VerseItem(
         globalIndex: globalIndex,
         surahNumber: surah,
@@ -329,6 +327,12 @@ class _TranslationReaderState extends State<TranslationReader> {
         }
         return;
       }
+      if (mounted) {
+        setState(() {
+          _errors[surahNum] = 'HTTP ${responses.map((r) => r.statusCode).join('/')}';
+          _loadingSurahs.remove(surahNum);
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -339,9 +343,30 @@ class _TranslationReaderState extends State<TranslationReader> {
     }
   }
 
+  static String _normalizeDigits(String input) {
+    const arabic = '٠١٢٣٤٥٦٧٨٩';
+    const urdu = '۰۱۲۳۴۵۶۷۸۹';
+    final sb = StringBuffer();
+    for (final ch in input.split('')) {
+      final aIdx = arabic.indexOf(ch);
+      if (aIdx >= 0) {
+        sb.write(aIdx);
+        continue;
+      }
+      final uIdx = urdu.indexOf(ch);
+      if (uIdx >= 0) {
+        sb.write(uIdx);
+        continue;
+      }
+      sb.write(ch);
+    }
+    return sb.toString();
+  }
+
   void _jumpToVerse(String input) {
     FocusScope.of(context).unfocus();
-    final trimmed = input.trim();
+    if (!_itemScrollController.isAttached) return;
+    final trimmed = _normalizeDigits(input.trim());
     if (trimmed.isEmpty) return;
 
     if (trimmed.contains(':')) {

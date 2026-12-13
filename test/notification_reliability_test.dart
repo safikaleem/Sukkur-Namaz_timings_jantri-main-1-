@@ -45,6 +45,35 @@ void main() {
       // battery managers; a week of suppression must not empty the queue.
       expect(horizon, greaterThanOrEqualTo(14));
     });
+
+    test('jamaat reminder ids never collide with each other, legacy ids, or prayers/reminders', () {
+      final seen = <int>{};
+      final prayerIds = <int>{NotificationService.liveCountdownId, 8000};
+      for (final base in NotificationService.baseIds.values) {
+        for (var day = 0; day < horizon; day++) {
+          prayerIds.add(base + day);
+        }
+      }
+      for (var i = 0; i < 40; i++) {
+        for (var day = 0; day < horizon; day++) {
+          prayerIds.add(NotificationService.reminderNotificationId(i, day));
+        }
+      }
+
+      for (var slot = 0; slot < NotificationService.jamaatPrayerSlotCount; slot++) {
+        for (var day = 0; day < horizon; day++) {
+          final id = NotificationService.jamaatNotificationId(slot, day);
+          expect(seen.add(id), isTrue,
+              reason: 'jamaat slot $slot day $day produced duplicate id $id');
+          expect(id, greaterThanOrEqualTo(NotificationService.jamaatHorizonBaseId));
+          expect(id, lessThan(NotificationService.jamaatIdRangeEnd));
+          expect(id, greaterThanOrEqualTo(NotificationService.jamaatBaseId + 10),
+              reason: 'must not overlap legacy repeating ids 70000..70009');
+          expect(prayerIds.contains(id), isFalse,
+              reason: 'jamaat id $id collides with prayer/reminder/countdown id');
+        }
+      }
+    });
   });
 
   group('notification health', () {

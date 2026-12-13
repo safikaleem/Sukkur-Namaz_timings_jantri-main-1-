@@ -32,6 +32,7 @@ class _TasbeehScreenState extends State<TasbeehScreen> with WidgetsBindingObserv
   DarkModeOption? _lastDarkModeOption;
   AudioPlayer? _audioPlayer;
   bool _audioInitialized = false;
+  Future<void>? _audioInitFuture;
   DateTime _lastClickSoundTime = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _saveDebounce;
   bool _hasUnsavedState = false;
@@ -53,14 +54,37 @@ class _TasbeehScreenState extends State<TasbeehScreen> with WidgetsBindingObserv
   }
 
   Future<void> _ensureAudioInitialized() async {
-    if (_audioInitialized) return;
+    if (_audioInitialized || !mounted) return;
+    if (_audioInitFuture != null) return _audioInitFuture!;
+    final future = _ensureAudioInitializedCore();
+    _audioInitFuture = future;
     try {
-      final player = AudioPlayer();
+      await future;
+    } finally {
+      if (_audioInitFuture == future) {
+        _audioInitFuture = null;
+      }
+    }
+  }
+
+  Future<void> _ensureAudioInitializedCore() async {
+    if (_audioInitialized || !mounted) return;
+    AudioPlayer? player;
+    try {
+      player = AudioPlayer();
       await player.setPlayerMode(PlayerMode.lowLatency);
       await player.setSource(AssetSource('tasbeeh_click.wav'));
+      if (!mounted) {
+        await player.dispose();
+        return;
+      }
       _audioPlayer = player;
       _audioInitialized = true;
-    } catch (_) {}
+    } catch (_) {
+      try {
+        await player?.dispose();
+      } catch (_) {}
+    }
   }
 
   @override
@@ -78,11 +102,13 @@ class _TasbeehScreenState extends State<TasbeehScreen> with WidgetsBindingObserv
       // Sound and vibration start OFF by default every time the app/screen opens
       _vibrateOn = false;
       _soundOn = false;
-      _count = prefs.getInt('tasbeeh_count') ?? 0;
-      _completedCycles = prefs.getInt('tasbeeh_cycles') ?? 0;
-      final savedTarget = prefs.getInt('tasbeeh_target') ?? -1;
-      _target = savedTarget > 0 ? savedTarget : null;
-      _isNatureMode = false;
+      if (!_hasUnsavedState) {
+        _count = prefs.getInt('tasbeeh_count') ?? 0;
+        _completedCycles = prefs.getInt('tasbeeh_cycles') ?? 0;
+        final savedTarget = prefs.getInt('tasbeeh_target') ?? -1;
+        _target = savedTarget > 0 ? savedTarget : null;
+      }
+      _isNatureMode = prefs.getBool('tasbeeh_nature_mode') ?? false;
     });
   }
 
@@ -125,8 +151,10 @@ class _TasbeehScreenState extends State<TasbeehScreen> with WidgetsBindingObserv
       final now = DateTime.now();
       if (now.difference(_lastClickSoundTime).inMilliseconds > 60) {
         _lastClickSoundTime = now;
-        _audioPlayer?.seek(Duration.zero);
-        _audioPlayer?.resume();
+        final player = _audioPlayer;
+        if (player != null) {
+          player.seek(Duration.zero).then((_) => player.resume()).catchError((_) {});
+        }
       }
     } catch (_) {}
   }
@@ -170,7 +198,9 @@ class _TasbeehScreenState extends State<TasbeehScreen> with WidgetsBindingObserv
   }
 
   Future<void> _vibrateTargetReached() async {
+    if (!_vibrateOn) return;
     for (int i = 0; i < 3; i++) {
+      if (!_vibrateOn || !mounted) return;
       try {
         await HapticFeedback.vibrate();
       } catch (_) {}

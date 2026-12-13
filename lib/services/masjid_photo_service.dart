@@ -358,21 +358,42 @@ class MasjidPhotoService extends ChangeNotifier {
     _isFetching = true;
     try {
       final ts = DateTime.now().millisecondsSinceEpoch;
-      final uri = Uri.parse(
-        '${_collectionUri()}'
-        '&mask.fieldPaths=uploaded_by&mask.fieldPaths=updated_at&mask.fieldPaths=masjid_name'
-        '&t=$ts',
-      );
-      final res = await (kIsWeb
-              ? http.get(uri)
-              : http.get(uri, headers: const {
-                  'Accept': 'application/json',
-                  'Cache-Control': 'no-cache',
-                }))
-          .timeout(const Duration(seconds: 12));
-      if (res.statusCode != 200) return;
+      final List<Map<String, String>> entries = [];
+      String? pageToken;
+      bool completedAllPages = false;
+      for (int page = 0; page < 20; page++) {
+        final tokenParam = (pageToken != null && pageToken.isNotEmpty)
+            ? '&pageToken=${Uri.encodeQueryComponent(pageToken)}'
+            : '';
+        final uri = Uri.parse(
+          '${_collectionUri()}'
+          '&mask.fieldPaths=uploaded_by&mask.fieldPaths=updated_at&mask.fieldPaths=masjid_name'
+          '$tokenParam&t=$ts',
+        );
+        final res = await (kIsWeb
+                ? http.get(uri)
+                : http.get(uri, headers: const {
+                    'Accept': 'application/json',
+                    'Cache-Control': 'no-cache',
+                  }))
+            .timeout(const Duration(seconds: 12));
+        if (res.statusCode != 200) return;
 
-      final entries = await compute(_parsePhotoIndexIsolate, res.body);
+        entries.addAll(await compute(_parsePhotoIndexIsolate, res.body));
+        try {
+          final decoded = jsonDecode(res.body);
+          pageToken = decoded is Map<String, dynamic>
+              ? decoded['nextPageToken']?.toString()
+              : null;
+        } catch (_) {
+          pageToken = null;
+        }
+        if (pageToken == null || pageToken.isEmpty) {
+          completedAllPages = true;
+          break;
+        }
+      }
+
       bool changed = false;
       final Set<String> seenIds = {};
       final List<String> toDownload = [];
@@ -389,12 +410,15 @@ class MasjidPhotoService extends ChangeNotifier {
         }
       }
 
-      // Remove locally cached photos that were deleted remotely
-      final toRemove = _photos.keys.where((k) => !seenIds.contains(k)).toList();
-      for (final k in toRemove) {
-        _photos.remove(k);
-        await _deletePhotoFile(k);
-        changed = true;
+      // Remove locally cached photos that were deleted remotely only when we
+      // fetched the entire paginated collection.
+      if (completedAllPages) {
+        final toRemove = _photos.keys.where((k) => !seenIds.contains(k)).toList();
+        for (final k in toRemove) {
+          _photos.remove(k);
+          await _deletePhotoFile(k);
+          changed = true;
+        }
       }
 
       // Download only new/changed photos, 3 at a time.

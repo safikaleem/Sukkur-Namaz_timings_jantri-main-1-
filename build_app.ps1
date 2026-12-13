@@ -15,7 +15,12 @@ Remove-Item "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk" -ErrorActi
 Remove-Item "D:\build-sukkur\app\outputs\bundle\release\app-release.aab" -ErrorAction SilentlyContinue
 
 Write-Host "=== Building APK (Release $version) ===" -ForegroundColor Cyan
-& $flutter build apk --release
+$firebaseArgs = @()
+$firebaseFile = Join-Path $PSScriptRoot 'firebase.local.json'
+if (Test-Path -LiteralPath $firebaseFile) {
+    $firebaseArgs = @("--dart-define-from-file=$firebaseFile")
+}
+& $flutter build apk --release @firebaseArgs
 
 if (Test-Path "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk") {
     Write-Host "=== Copying APK to $dest ===" -ForegroundColor Cyan
@@ -28,7 +33,7 @@ if (Test-Path "D:\build-sukkur\app\outputs\flutter-apk\app-release.apk") {
 }
 
 Write-Host "=== Building AAB (Release $version) ===" -ForegroundColor Cyan
-& $flutter build appbundle --release
+& $flutter build appbundle --release @firebaseArgs
 
 if (Test-Path "D:\build-sukkur\app\outputs\bundle\release\app-release.aab") {
     Write-Host "=== Copying AAB to $dest ===" -ForegroundColor Cyan

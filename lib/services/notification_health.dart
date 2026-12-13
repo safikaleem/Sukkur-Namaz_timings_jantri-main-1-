@@ -160,9 +160,11 @@ class NotificationHealth {
   /// Opens the OEM autostart list, where one exists, and marks it configured.
   static Future<void> openAutoStart() async {
     try {
-      await _native.invokeMethod('requestAutoStart');
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_kAutoStartConfirmedKey, true);
+      final opened = await _native.invokeMethod<bool>('requestAutoStart') ?? false;
+      if (opened) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_kAutoStartConfirmedKey, true);
+      }
     } catch (_) {
       // Not available on this ROM.
     }

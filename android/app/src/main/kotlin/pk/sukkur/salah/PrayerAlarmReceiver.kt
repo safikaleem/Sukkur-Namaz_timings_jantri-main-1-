@@ -149,8 +149,12 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 }
 
                 // Refresh (or restart under exact-alarm FGS exemption) the live countdown service
-                if (unlocked && PrayerKeepAliveService.isEnabled(appContext)) {
-                    PrayerKeepAliveService.launch(appContext)
+                // and update all active home-screen widgets at every prayer boundary.
+                if (unlocked) {
+                    if (PrayerKeepAliveService.isEnabled(appContext)) {
+                        PrayerKeepAliveService.launch(appContext)
+                    }
+                    PrayerWidgetProvider.refreshAllWidgets(appContext)
                 }
             } catch (e: Exception) {
                 releaseImmediately = true
@@ -188,7 +192,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             obj.remove("repeatInterval")
             obj.remove("repeatIntervalMilliseconds")
 
-            if (downgradeToVibrate) {
+            if (downgradeToVibrate && obj.optBoolean("playSound", false)) {
                 obj.put("playSound", false)
                 obj.put("enableVibration", true)
                 obj.put("channelId", "namaz_vibrate_v6")
@@ -213,18 +217,26 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             val channelId = obj.optString("channelId", "namaz_loud_bell_v7")
             val channelName = obj.optString("channelName", "نماز کے اوقات")
             val playSound = obj.optBoolean("playSound", true)
+            val enableVibration = obj.optBoolean("enableVibration", true)
             val soundName = obj.optString("sound", "mixkit_bell_notification_933")
 
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(channelId) == null) {
-                val ch = NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_HIGH).apply {
-                    enableVibration(true)
+                val importance = if (!playSound && !enableVibration) {
+                    NotificationManager.IMPORTANCE_DEFAULT
+                } else {
+                    NotificationManager.IMPORTANCE_HIGH
+                }
+                val ch = NotificationChannel(channelId, channelName, importance).apply {
+                    enableVibration(enableVibration)
                     if (playSound && soundName.isNotEmpty()) {
                         val uri = Uri.parse("android.resource://${context.packageName}/raw/$soundName")
                         val attrs = AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_ALARM)
                             .build()
                         setSound(uri, attrs)
+                    } else {
+                        setSound(null, null)
                     }
                 }
                 nm.createNotificationChannel(ch)

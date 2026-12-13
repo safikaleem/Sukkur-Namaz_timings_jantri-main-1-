@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'firebase_owner_auth_service.dart';
 import 'jamaat_times_service.dart';
 
 /// Service for managing GitHub Gist updates for Announcements & Hijri Calendar
@@ -18,6 +19,8 @@ class DeveloperGistService {
       'https://gist.githubusercontent.com/safikaleem/$gistId/raw/hijri_calendar.json';
   static const String jamaatTimesRawUrl =
       'https://gist.githubusercontent.com/safikaleem/$gistId/raw/jamaat_times.json';
+  static const String updateRawUrl =
+      'https://gist.githubusercontent.com/safikaleem/$gistId/raw/update.json';
 
   Future<String?> getGistToken() async {
     final prefs = await SharedPreferences.getInstance();
@@ -152,6 +155,48 @@ class DeveloperGistService {
     return {};
   }
 
+  /// Fetches live app update config from Cloud Firestore (primary) or Gist update.json
+  Future<Map<String, dynamic>> fetchUpdateConfig() async {
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    try {
+      final fsUrl = Uri.parse(
+        'https://firestore.googleapis.com/v1/projects/$firestoreProjectId/databases/(default)/documents/app_config/app_update?t=$timestamp',
+      );
+      final fsRes = await http.get(fsUrl).timeout(const Duration(seconds: 6));
+      if (fsRes.statusCode == 200) {
+        final fsData = jsonDecode(fsRes.body);
+        if (fsData is Map<String, dynamic> &&
+            fsData['fields'] is Map &&
+            fsData['fields']['data'] is Map &&
+            fsData['fields']['data']['stringValue'] != null) {
+          final decoded =
+              jsonDecode(fsData['fields']['data']['stringValue'].toString());
+          if (decoded is Map<String, dynamic>) return decoded;
+        }
+      }
+    } catch (_) {}
+
+    final direct = await fetchGistFileDirect('update.json');
+    if (direct != null) {
+      try {
+        final decoded = jsonDecode(direct);
+        if (decoded is Map<String, dynamic>) return decoded;
+      } catch (_) {}
+    }
+
+    try {
+      final res = await http
+          .get(Uri.parse('$updateRawUrl?t=$timestamp'))
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map<String, dynamic>) return decoded;
+      }
+    } catch (_) {}
+
+    return {};
+  }
+
   void _mergeMasjidEntry(Map<String, dynamic> target, Map<String, dynamic> updates) {
     updates.forEach((k, v) {
       if (v != null) target[k] = v;
@@ -184,12 +229,13 @@ class DeveloperGistService {
 
     try {
       final currentData = await fetchJamaatTimesJson();
-      final Map<String, dynamic> gistData = currentData.isNotEmpty
-          ? Map<String, dynamic>.from(currentData)
-          : {
-              'master_pin': '25081989',
-              'masjids': <Map<String, dynamic>>[],
-            };
+      if (currentData.isEmpty) {
+        return (
+          success: false,
+          message: 'Could not fetch current Gist data. Aborted to prevent overwriting existing masjids.',
+        );
+      }
+      final Map<String, dynamic> gistData = Map<String, dynamic>.from(currentData);
 
       final rawMasjids = gistData['masjids'];
       final List<Map<String, dynamic>> masjids = [];
@@ -342,12 +388,13 @@ class DeveloperGistService {
 
     try {
       final currentData = await fetchJamaatTimesJson();
-      final Map<String, dynamic> gistData = currentData.isNotEmpty
-          ? Map<String, dynamic>.from(currentData)
-          : {
-              'master_pin': '25081989',
-              'masjids': <Map<String, dynamic>>[],
-            };
+      if (currentData.isEmpty) {
+        return (
+          success: false,
+          message: 'Could not fetch current Gist data. Aborted to prevent overwriting existing masjids.',
+        );
+      }
+      final Map<String, dynamic> gistData = Map<String, dynamic>.from(currentData);
 
       if (gistData['masjids'] is List) {
         gistData['masjids'] = (gistData['masjids'] as List)
@@ -389,12 +436,13 @@ class DeveloperGistService {
 
     try {
       final currentData = await fetchJamaatTimesJson();
-      final Map<String, dynamic> gistData = currentData.isNotEmpty
-          ? Map<String, dynamic>.from(currentData)
-          : {
-              'master_pin': '25081989',
-              'masjids': <Map<String, dynamic>>[],
-            };
+      if (currentData.isEmpty) {
+        return (
+          success: false,
+          message: 'Could not fetch current Gist data. Aborted to prevent overwriting existing masjids.',
+        );
+      }
+      final Map<String, dynamic> gistData = Map<String, dynamic>.from(currentData);
 
       gistData['master_pin'] = newMasterPin.trim();
 
@@ -412,6 +460,7 @@ class DeveloperGistService {
     String? announcementContent,
     String? hijriCalendarContent,
     String? jamaatTimesContent,
+    String? updateContent,
   }) async {
     final token = await getGistToken();
     if (token == null || token.isEmpty) {
@@ -431,6 +480,9 @@ class DeveloperGistService {
     if (jamaatTimesContent != null) {
       filesPayload['jamaat_times.json'] = {'content': jamaatTimesContent};
     }
+    if (updateContent != null) {
+      filesPayload['update.json'] = {'content': updateContent};
+    }
 
     if (filesPayload.isEmpty) {
       return (success: false, message: 'Nothing to update.');
@@ -449,7 +501,7 @@ class DeveloperGistService {
           'Content-Type': 'application/json',
         },
         body: body,
-      );
+      ).timeout(const Duration(seconds: 20));
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return (
@@ -489,9 +541,10 @@ class DeveloperGistService {
           }
         }
       });
+      final headers = await FirebaseOwnerAuthService.instance.authHeaders();
       final res = await http.patch(
         url,
-        headers: const {'Content-Type': 'application/json'},
+        headers: headers,
         body: body,
       ).timeout(const Duration(seconds: 8));
       return res.statusCode >= 200 && res.statusCode < 300;
@@ -513,11 +566,39 @@ class DeveloperGistService {
           }
         }
       });
+      final headers = await FirebaseOwnerAuthService.instance.authHeaders();
       final res = await http.patch(
         url,
-        headers: const {'Content-Type': 'application/json'},
+        headers: headers,
         body: body,
       ).timeout(const Duration(seconds: 8));
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /// Syncs App Update popup config directly to Cloud Firestore for 0-second instant delivery to all user devices
+  Future<bool> syncUpdateConfigToFirestore(Map<String, dynamic> payload) async {
+    try {
+      final url = Uri.parse(
+        'https://firestore.googleapis.com/v1/projects/$firestoreProjectId/databases/(default)/documents/app_config/app_update',
+      );
+      final body = json.encode({
+        'fields': {
+          'data': {
+            'stringValue': json.encode(payload),
+          }
+        }
+      });
+      final headers = await FirebaseOwnerAuthService.instance.authHeaders();
+      final res = await http
+          .patch(
+            url,
+            headers: headers,
+            body: body,
+          )
+          .timeout(const Duration(seconds: 8));
       return res.statusCode >= 200 && res.statusCode < 300;
     } catch (e) {
       return false;

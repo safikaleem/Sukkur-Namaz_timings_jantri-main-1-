@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/timings_data.dart';
 import 'developer_gist_service.dart';
 import 'app_activity_service.dart';
+import 'notification_service.dart';
 import 'widget_service.dart';
 
 class JamaatTiming {
@@ -4358,19 +4359,27 @@ class JamaatTimesService extends ChangeNotifier {
     return false;
   }
 
-  /// Returns live or default timing for a masjid by ID
-  JamaatTiming getTimingFor(JamaatMasjidInfo info) {
+  /// Returns live or default timing for a masjid by ID, optionally resolved
+  /// for a specific calendar [date] (used by multi-day notification scheduling
+  /// so dynamic Sunset Maghrib tracks each day's exact sunset).
+  JamaatTiming getTimingFor(JamaatMasjidInfo info, {DateTime? date}) {
     // 1. Fetch base timings from remote cache or fallback defaults
     final base = _remoteCache.containsKey(info.id)
         ? _remoteCache[info.id]!
         : info.defaultTimings;
 
-    // 2. Fetch today's Maghrib time dynamically from Sukkur Jantri if base.maghrib is empty, "Sunset", or default
+    // 2. Fetch the target day's Maghrib time dynamically from the masjid's own city
+    // (Karachi vs Sukkur Jantri) if base.maghrib is empty, "Sunset", or default.
     String dynamicMaghrib = base.maghrib;
     if (dynamicMaghrib.isEmpty ||
         dynamicMaghrib.toLowerCase().contains('sunset') ||
         dynamicMaghrib == info.defaultTimings.maghrib) {
-      final today = TimingsData.instance.timingFor(DateTime.now());
+      final targetDate = date ?? DateTime.now();
+      final normalizedCity = info.city.trim().toLowerCase();
+      final today = (normalizedCity == 'karachi'
+              ? TimingsData.instance.karachiTimingFor(targetDate)
+              : TimingsData.instance.sukkurTimingFor(targetDate)) ??
+          TimingsData.instance.timingFor(targetDate);
       if (today != null) {
         String baseTime = today.maghrib;
         final match = RegExp(r'\+\s*(\d+)').firstMatch(dynamicMaghrib);
@@ -4432,10 +4441,10 @@ class JamaatTimesService extends ChangeNotifier {
   }
 
   /// Returns effective timing for a masjid by its String ID
-  JamaatTiming? getTimingForId(String id) {
-    if (_remoteCache.containsKey(id)) return _remoteCache[id];
+  JamaatTiming? getTimingForId(String id, {DateTime? date}) {
+    if (_remoteCache.containsKey(id) && date == null) return _remoteCache[id];
     final m = findMasjidById(id);
-    if (m != null) return getTimingFor(m);
+    if (m != null) return getTimingFor(m, date: date);
     return null;
   }
 
@@ -4445,7 +4454,27 @@ class JamaatTimesService extends ChangeNotifier {
   static const String prefKeyDeletedMasjids = 'deleted_masjid_ids_list';
   final Set<String> _deletedMasjidIds = {'masjid_jallal'};
   bool _localCacheLoaded = false;
+
+  @visibleForTesting
+  bool skipNetworkSyncForTest = false;
+
+  @visibleForTesting
+  void resetForTest() {
+    _localCacheLoaded = false;
+    _localCacheFuture = null;
+    _lastPersistedExportJson = null;
+    _lastPersistedFsJson = null;
+    _remoteCache.clear();
+    _firestoreTimings.clear();
+    _gistTimings.clear();
+    _pendingLocalTimings.clear();
+    _dynamicMasjids.clear();
+    _deletedMasjidIds.clear();
+    _locallyUpdatedMasjidIds.clear();
+  }
   Future<void>? _localCacheFuture;
+  String? _lastPersistedExportJson;
+  String? _lastPersistedFsJson;
 
   /// Loads cached timings from SharedPreferences so updated times are available
   /// immediately even if the device is offline or on slow network.
@@ -5260,6 +5289,10 @@ class JamaatTimesService extends ChangeNotifier {
       // 2. Persist to local storage (including pending queue)
       _persistCacheAsync(masjidId);
 
+      if (skipNetworkSyncForTest) {
+        return true;
+      }
+
       // 3. Await Google Cloud Firestore sync (with retry) so all users receive the update immediately
       final synced = await _syncTimingToFirestore(masjidId, effective);
       if (synced) {
@@ -5319,6 +5352,9 @@ class JamaatTimesService extends ChangeNotifier {
     _locallyUpdatedMasjidIds.add(newMasjid.id);
     notifyListeners();
     _persistCacheAsync(newMasjid.id);
+    if (skipNetworkSyncForTest) {
+      return true;
+    }
     final fsOk = await _syncTimingToFirestore(newMasjid.id, newMasjid.defaultTimings);
     _syncTimingToGistAsync(newMasjid.id, newMasjid.defaultTimings);
     return fsOk;
@@ -5973,12 +6009,24 @@ class JamaatTimesService extends ChangeNotifier {
         final id = karachiMasjids[i]['id']?.toString().trim() ?? '';
         if (id.isEmpty || !_remoteCache.containsKey(id) || _deletedMasjidIds.contains(id)) continue;
         final effective = _remoteCache[id]!;
-        final updatedMap = Map<String, dynamic>.from(karachiMasjids[i]);
-        effective.toJson().forEach((k, v) {
-          updatedMap[k] = v;
-        });
-        karachiMasjids[i] = updatedMap;
-        anyDiff = true;
+        final gistTiming = JamaatTiming.fromJson(karachiMasjids[i]);
+        if (format12HourEnglish(effective.fajr) != format12HourEnglish(gistTiming.fajr) ||
+            format12HourEnglish(effective.zuhar) != format12HourEnglish(gistTiming.zuhar) ||
+            format12HourEnglish(effective.asar) != format12HourEnglish(gistTiming.asar) ||
+            format12HourEnglish(effective.isha) != format12HourEnglish(gistTiming.isha) ||
+            format12HourEnglish(effective.jummah) != format12HourEnglish(gistTiming.jummah) ||
+            effective.fajrUpdated != gistTiming.fajrUpdated ||
+            effective.zuharUpdated != gistTiming.zuharUpdated ||
+            effective.asarUpdated != gistTiming.asarUpdated ||
+            effective.ishaUpdated != gistTiming.ishaUpdated ||
+            effective.jummahUpdated != gistTiming.jummahUpdated) {
+          final updatedMap = Map<String, dynamic>.from(karachiMasjids[i]);
+          effective.toJson().forEach((k, v) {
+            updatedMap[k] = v;
+          });
+          karachiMasjids[i] = updatedMap;
+          anyDiff = true;
+        }
       }
 
       // Ensure any locally registered dynamic masjids are retained in Gist
@@ -6152,12 +6200,24 @@ class JamaatTimesService extends ChangeNotifier {
       final Map<String, dynamic> fsExport = {};
       _firestoreTimings.forEach((k, v) => fsExport[k] = v.toJson());
 
+      final exportJson = json.encode(exportData);
+      final fsJson = json.encode(fsExport);
+      if (exportJson == _lastPersistedExportJson &&
+          fsJson == _lastPersistedFsJson &&
+          _pendingLocalTimings.isEmpty) {
+        return;
+      }
+      _lastPersistedExportJson = exportJson;
+      _lastPersistedFsJson = fsJson;
+
       final prefs = await _getPrefs();
-      await prefs.setString(prefKeyJamaatCache, json.encode(exportData));
-      await prefs.setString(prefKeyFirestoreCache, json.encode(fsExport));
+      await prefs.setString(prefKeyJamaatCache, exportJson);
+      await prefs.setString(prefKeyFirestoreCache, fsJson);
       await _persistPendingUpdatesAsync();
-      // Keep Masjid Jama'at home-screen widgets immediately in sync with live updates/edits.
+      // Keep Masjid Jama'at home-screen widgets & Pre-Jama'at reminders immediately
+      // in sync with live Firestore/Gist updates and local Imam/developer edits.
       await WidgetService.updateWidget();
+      await NotificationService.instance.scheduleJamaatReminders();
     } catch (e) {
       debugPrint('Error persisting cache for $masjidId: $e');
     }
@@ -6474,6 +6534,9 @@ class JamaatTimesService extends ChangeNotifier {
     final anySuccess = results[0] || results[1];
     if (!anySuccess && _remoteCache.isEmpty) {
       await loadLocalCache();
+    }
+    if (anySuccess) {
+      await NotificationService.instance.scheduleJamaatReminders();
     }
     return anySuccess;
   }

@@ -10,8 +10,6 @@ import 'providers/settings_provider.dart' show SettingsProvider, DarkModeOption;
 import 'services/notification_health.dart';
 import 'services/notification_service.dart';
 import 'services/widget_service.dart';
-import 'services/munajat_download_service.dart';
-import 'services/quran_download_service.dart';
 import 'screens/notification_health_screen.dart';
 import 'screens/today_screen.dart';
 import 'screens/clock_screen.dart';
@@ -47,15 +45,28 @@ void callbackDispatcher() {
       await TimingsData.instance.load();
       await NotificationService.instance.init(isBackgroundWorker: true);
       final settings = SettingsProvider();
-      await settings.loadFromPrefs();
+      await settings.loadFromPrefs(awaitWorldCache: true);
+      await JamaatTimesService.instance.loadLocalCache();
+      try {
+        await Future.wait<dynamic>([
+          settings.syncHijriCalendar(),
+          JamaatTimesService.instance.fetchRemoteGistTimings(),
+        ]).timeout(const Duration(seconds: 12));
+      } catch (_) {}
       if (settings.notificationsEnabled) {
         await NotificationService.instance.scheduleWeeklyNotificationsIfNeeded();
+      } else if (settings.autoSilentEnabled || settings.customSilentEnabled) {
+        await NotificationService.instance.scheduleAutoSilentOnly();
+      }
+      if (settings.jamaatRemindersEnabled) {
+        await NotificationService.instance.scheduleJamaatReminders();
       }
       if (settings.liveCountdownEnabled) {
         await NotificationService.instance.updateLiveCountdownNotification();
       } else {
         await NotificationService.instance.cancelLiveCountdown();
       }
+      await WidgetService.updateWidget();
       // Allow native MainApplication's SharedPreferences listener coroutine to
       // finish arming PrayerAlarmReceiver before WorkManager terminates the isolate.
       await Future.delayed(const Duration(milliseconds: 600));
@@ -94,12 +105,11 @@ void main() {
 
     final settings = SettingsProvider();
 
-    // Fast parallel startup: run essential data loads concurrently to slash Cold Start TTID
-    DeveloperLogService.instance.info('Sukkur Salah initialized (v1.5.6)', tag: 'System');
-    await Future.wait([
-      settings.loadFromPrefs().catchError((e, s) => _reportError(e, s)),
-      TimingsData.instance.load().catchError((e, s) => _reportError(e, s)),
-    ]);
+    // Load TimingsData first so _prefs is ready before SettingsProvider.loadFromPrefs()
+    // queries TimingsData.instance.nowForTimings().
+    DeveloperLogService.instance.info('Sukkur Salah initialized (v1.6.3)', tag: 'System');
+    await TimingsData.instance.load().catchError((e, s) => _reportError(e, s));
+    await settings.loadFromPrefs().catchError((e, s) => _reportError(e, s));
     runApp(
       ChangeNotifierProvider.value(
         value: settings,
@@ -256,6 +266,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         if (sp.notificationsEnabled) {
           _lastScheduled = DateTime.now();
           NotificationService.instance.scheduleWeeklyNotificationsIfNeeded();
+        } else {
+          if (sp.autoSilentEnabled || sp.customSilentEnabled) {
+            NotificationService.instance.scheduleAutoSilentOnly();
+          }
+          if (sp.jamaatRemindersEnabled) {
+            NotificationService.instance.scheduleJamaatReminders();
+          }
         }
         WidgetService.updateWidget();
         unawaited(ShortcutService.instance.syncDynamicShortcuts(sp.language));
@@ -280,14 +297,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           );
         }
       });
-      // Defer heavy background downloads & cache purges so Cold Start TTID is not delayed
+      // Defer cache purge so Cold Start TTID is not delayed
       Future.delayed(const Duration(seconds: 5), () {
         if (!mounted) return;
         purgeLegacySurahCache()
             .catchError((Object e, StackTrace s) => _reportError(e, s));
-        MunajatDownloadService.instance.autoDownload();
-        QuranDownloadService.instance.startAutoDownloadAll('15_line');
-        QuranDownloadService.instance.startAutoDownloadAll('16_line');
       });
     } catch (e, s) {
       _reportError(e, s);
@@ -340,15 +354,21 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         targetIndex = 5;
         break;
       case 'jamaat':
-        targetIndex = 8;
+        if (mounted && Provider.of<SettingsProvider>(context, listen: false).hasJamaatModule) {
+          targetIndex = 8;
+        }
         break;
       case 'jamaat_picker':
-        targetIndex = 8;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          final sp = Provider.of<SettingsProvider>(context, listen: false);
-          WidgetSelectionSheet.showDirectMasjidPicker(context, sp);
-        });
+        if (mounted && Provider.of<SettingsProvider>(context, listen: false).hasJamaatModule) {
+          targetIndex = 8;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            final sp = Provider.of<SettingsProvider>(context, listen: false);
+            if (sp.hasJamaatModule) {
+              WidgetSelectionSheet.showDirectMasjidPicker(context, sp);
+            }
+          });
+        }
         break;
       case 'today':
         targetIndex = 1;
@@ -389,10 +409,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           }
           _refreshNotificationHealth();
 
-          // Cooldown-gated: only refresh remote Gist sync if at least 15 minutes passed,
-          // avoiding duplicate network bursts and popup dialog clashes on rapid app switching.
+          // Cooldown-gated: refresh remote Firestore/Gist sync & update/announcement
+          // popups if at least 2 minutes passed, ensuring near-instant delivery on
+          // resume while avoiding duplicate bursts on rapid app switching.
           final lastSync = _lastSyncTime;
-          if (lastSync == null || now.difference(lastSync).inMinutes >= 15) {
+          if (lastSync == null || now.difference(lastSync).inMinutes >= 2) {
             _lastSyncTime = now;
             try {
               final settings = Provider.of<SettingsProvider>(context, listen: false);

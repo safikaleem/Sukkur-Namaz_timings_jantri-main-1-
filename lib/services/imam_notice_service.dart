@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/settings_provider.dart';
 import '../utils/app_theme.dart';
 import 'app_activity_service.dart';
+import 'firebase_owner_auth_service.dart';
 import 'jamaat_times_service.dart';
 import 'notification_service.dart';
 
@@ -255,9 +256,10 @@ class ImamNoticeService {
           }
         }
       });
+      final headers = await FirebaseOwnerAuthService.instance.authHeaders();
       final res = await http.patch(
         Uri.parse(_firestoreDocUrl),
-        headers: const {'Content-Type': 'application/json'},
+        headers: headers,
         body: body,
       ).timeout(const Duration(seconds: 8));
       return res.statusCode >= 200 && res.statusCode < 300;
@@ -359,9 +361,10 @@ class ImamNoticeService {
     VoidCallback? onOpenEditor,
   }) async {
     if (_isDialogShowing) return;
+    if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
     _isDialogShowing = true;
     await init();
-    if (!context.mounted) {
+    if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) {
       _isDialogShowing = false;
       return;
     }
@@ -473,7 +476,8 @@ class ImamNoticeService {
         break;
     }
 
-    await showDialog(
+    try {
+      await showDialog(
       context: context,
       barrierDismissible: false,
       builder: (dialogCtx) {
@@ -745,7 +749,8 @@ class ImamNoticeService {
         );
       },
     );
-
-    _isDialogShowing = false;
+    } finally {
+      _isDialogShowing = false;
+    }
   }
 }

@@ -173,15 +173,16 @@ class MainActivity : FlutterFragmentActivity() {
                 "scheduleAutoSilent" -> {
                     val alarms = call.argument<List<Map<String, Any>>>("alarms")
                     if (alarms != null) {
-                        // Run heavy AlarmManager IPC off the main thread to avoid ANR.
-                        CoroutineScope(Dispatchers.IO).launch {
+                        // Serialize on single-thread dispatcher so rapid toggles never interleave.
+                        CoroutineScope(AutoSilentReceiver.syncDispatcher).launch {
                             cancelAllAutoSilentAlarms(this@MainActivity)
+                            AutoSilentReceiver.saveScheduledAlarms(this@MainActivity, alarms)
                             for (alarm in alarms) {
                                 val id = (alarm["id"] as? Number)?.toInt() ?: continue
                                 val triggerTimeMillis = (alarm["triggerTimeMillis"] as? Number)?.toLong() ?: continue
                                 val type = alarm["type"] as? String ?: continue
                                 val mode = alarm["mode"] as? String ?: "vibrate"
-                                scheduleAutoSilentAlarm(this@MainActivity, id, triggerTimeMillis, type, mode)
+                                AutoSilentReceiver.scheduleAlarm(this@MainActivity, id, triggerTimeMillis, type, mode)
                             }
                             withContext(Dispatchers.Main) {
                                 result.success(true)
@@ -192,8 +193,9 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
                 "cancelAllAutoSilent" -> {
-                    CoroutineScope(Dispatchers.IO).launch {
+                    CoroutineScope(AutoSilentReceiver.syncDispatcher).launch {
                         cancelAllAutoSilentAlarms(this@MainActivity)
+                        AutoSilentReceiver.clearSavedAlarms(this@MainActivity)
                         withContext(Dispatchers.Main) {
                             result.success(true)
                         }
@@ -334,14 +336,19 @@ class MainActivity : FlutterFragmentActivity() {
                     val channelName = call.argument<String>("channelName") ?: "نماز لائیو کاؤنٹ ڈاؤن"
                     val staleTitle = call.argument<String>("staleTitle") ?: "Sukkur Salah"
                     val staleBody = call.argument<String>("staleBody") ?: ""
-                    val ok = PrayerKeepAliveService.start(
-                        this@MainActivity,
-                        timelineJson = timelineJson,
-                        channelName = channelName,
-                        staleTitle = staleTitle,
-                        staleBody = staleBody,
-                    )
-                    result.success(ok)
+                    val appContext = applicationContext
+                    CoroutineScope(Dispatchers.IO).launch {
+                        val ok = PrayerKeepAliveService.start(
+                            appContext,
+                            timelineJson = timelineJson,
+                            channelName = channelName,
+                            staleTitle = staleTitle,
+                            staleBody = staleBody,
+                        )
+                        withContext(Dispatchers.Main) {
+                            result.success(ok)
+                        }
+                    }
                 }
                 "stopKeepAlive" -> {
                     PrayerKeepAliveService.stop(this@MainActivity)
@@ -379,46 +386,23 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     result.success(true)
                 }
+                "hasActiveWidgets" -> {
+                    val appContext = applicationContext
+                    CoroutineScope(Dispatchers.IO).launch {
+                        val active = try {
+                            PrayerWidgetProvider.hasAnyActiveWidgets(appContext)
+                        } catch (_: Exception) {
+                            true
+                        }
+                        withContext(Dispatchers.Main) {
+                            result.success(active)
+                        }
+                    }
+                }
                 else -> {
                     result.notImplemented()
                 }
             }
-        }
-    }
-
-    private fun scheduleAutoSilentAlarm(context: Context, alarmId: Int, triggerTimeMillis: Long, type: String, mode: String) {
-        val intent = Intent(context, AutoSilentReceiver::class.java).apply {
-            action = "pk.sukkur.salah.ACTION_AUTO_SILENT"
-            putExtra("type", type)
-            putExtra("mode", mode)
-        }
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            alarmId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (alarmManager.canScheduleExactAlarms()) {
-                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTimeMillis, pendingIntent)
-                } else {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTimeMillis, pendingIntent)
-                }
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTimeMillis, pendingIntent)
-            } else {
-                alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerTimeMillis, pendingIntent)
-            }
-        } catch (se: SecurityException) {
-            try {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTimeMillis, pendingIntent)
-            } catch (e: Exception) {
-                android.util.Log.e("MainActivity", "Failed to schedule auto-silent alarm: $e")
-            }
-        } catch (e: Exception) {
-            android.util.Log.e("MainActivity", "Unexpected error scheduling alarm: $e")
         }
     }
 
@@ -444,9 +428,9 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun cancelAllAutoSilentAlarms(context: Context) {
-        val bases = listOf(500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000)
+        val bases = listOf(500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 7000)
         for (base in bases) {
-            for (day in 0..6) {
+            for (day in 0..13) {
                 cancelAutoSilentAlarm(context, base + day)
                 cancelAutoSilentAlarm(context, base + 100 + day)
             }
@@ -515,7 +499,11 @@ class MainActivity : FlutterFragmentActivity() {
                             (flags and Notification.FLAG_FOREGROUND_SERVICE) != 0) {
                             continue
                         }
-                        if (sbn.id == PrayerKeepAliveService.NOTIF_ID || sbn.id == 99999) continue
+                        if (sbn.id == PrayerKeepAliveService.NOTIF_ID ||
+                            sbn.id == 99999 ||
+                            sbn.id == 99998 ||
+                            sbn.id == 88888 ||
+                            sbn.id == 8000) continue
                         if (sbn.tag != null) {
                             nm.cancel(sbn.tag, sbn.id)
                         } else {
@@ -530,7 +518,7 @@ class MainActivity : FlutterFragmentActivity() {
                             candidateIds.add(base + slot)
                         }
                     }
-                    for (i in 0..10) {
+                    for (i in 0..199) {
                         candidateIds.add(70000 + i)
                     }
                     for (id in 9000..9999) {

@@ -16,7 +16,9 @@ import '../utils/url_helper.dart';
 /// Manages fast, immediate in-app updates via Google Play's official
 /// Play Core In-App Updates API, with complete 10-language localizations.
 class UpdateService {
-  // Optional remote fallback JSON url (if needed)
+  // Primary 0-second Cloud Firestore update config + GitHub Gist fallback JSON
+  static const String firestoreUpdateUrl =
+      'https://firestore.googleapis.com/v1/projects/sukkur-salah/databases/(default)/documents/app_config/app_update';
   static const String updateUrl =
       'https://gist.githubusercontent.com/safikaleem/2afecaa5e4b86ab5227ee00a7416646a/raw/update.json';
 
@@ -37,7 +39,8 @@ class UpdateService {
   static String? pendingVersion;
   static String? pendingStoreUrl;
   static AppUpdateInfo? _cachedUpdateInfo;
-  static bool _hasPromptedThisSession = false;
+  static String? _lastPromptedVersion;
+  static bool _isDialogOpen = false;
 
   /// Complete localizations for all 10 supported languages
   static const Map<String, Map<String, String>> _strings = {
@@ -154,59 +157,76 @@ class UpdateService {
     return _strings[key]?[language] ?? _strings[key]?['english'] ?? '';
   }
 
-  /// Checks for update via Google Play In-App Updates (Android) and fallback JSON.
-  /// Runs automatically on app launch.
+  /// Checks for update via Cloud Firestore (0-second instant delivery),
+  /// Google Play In-App Updates (Android), and cache-busted fallback JSON in parallel.
   static Future<void> checkForUpdate(BuildContext context) async {
     if (kIsWeb) return;
 
     try {
-      // 1. Check official Google Play In-App Updates API (Immediate, no web scraping delay)
-      if (Platform.isAndroid) {
-        try {
-          final info = await InAppUpdate.checkForUpdate().timeout(const Duration(seconds: 8));
-          _cachedUpdateInfo = info;
+      final Future<AppUpdateInfo?> playFuture = Platform.isAndroid
+          ? InAppUpdate.checkForUpdate()
+              .timeout(const Duration(seconds: 6))
+              .then<AppUpdateInfo?>((v) => v)
+              .catchError((Object playError) {
+              debugPrint('Google Play InAppUpdate check notice: $playError');
+              return null;
+            })
+          : Future<AppUpdateInfo?>.value(null);
 
-          if (info.updateAvailability == UpdateAvailability.updateAvailable) {
-            hasPendingUpdate = true;
-            pendingVersion = info.availableVersionCode != null
-                ? 'Build ${info.availableVersionCode}'
-                : null;
-            pendingStoreUrl = _defaultStoreUrl;
+      final Future<Map<String, dynamic>?> remoteFuture = _fetchUpdateInfo();
 
-            // Prompt once per launch session automatically
-            if (!_hasPromptedThisSession && context.mounted) {
-              _hasPromptedThisSession = true;
-              await _showUpdateDialog(context);
-            }
-            return;
-          }
-        } catch (playError) {
-          debugPrint('Google Play InAppUpdate check notice: $playError');
-        }
-      }
-
-      // 2. Check fallback remote JSON if hosted
-      final data = await _fetchUpdateInfo();
+      // 1. Inspect instant remote config first (usually resolves in <1s via Firestore)
+      final data = await remoteFuture;
       if (data != null) {
+        final bool enabled = (data['enabled'] as bool?) ?? true;
         final latest = (data['latestVersion'] as String?)?.trim();
-        if (latest != null && latest.isNotEmpty) {
-          final info = await PackageInfo.fromPlatform();
-          if (isNewerVersion(latest, info.version)) {
-            final hosted = (data['playStoreUrl'] as String?)?.trim();
-            final storeUrl =
-                (hosted == null || hosted.isEmpty) ? _defaultStoreUrl : hosted;
+        if (enabled && latest != null && latest.isNotEmpty) {
+          final pkg = await PackageInfo.fromPlatform();
+          if (isNewerVersion(latest, pkg.version)) {
+            final storeUrl = _sanitizeStoreUrl(data['playStoreUrl'] as String?);
 
             hasPendingUpdate = true;
             pendingVersion = latest;
             pendingStoreUrl = storeUrl;
 
-            if (!_hasPromptedThisSession && context.mounted) {
-              _hasPromptedThisSession = true;
+            // Opportunistically harvest Play Core info if ready without delaying the popup
+            playFuture.then((info) {
+              if (info != null) _cachedUpdateInfo = info;
+            });
+
+            if (_lastPromptedVersion != latest &&
+                !_isDialogOpen &&
+                context.mounted) {
+              _lastPromptedVersion = latest;
               await _showUpdateDialog(context);
             }
+            return;
           }
         }
       }
+
+      // 2. Also honor official Google Play In-App Updates API
+      final info = await playFuture;
+      _cachedUpdateInfo = info;
+      if (info != null &&
+          info.updateAvailability == UpdateAvailability.updateAvailable) {
+        final playVerKey = info.availableVersionCode != null
+            ? 'Build ${info.availableVersionCode}'
+            : 'play_update';
+        hasPendingUpdate = true;
+        pendingVersion = info.availableVersionCode != null ? playVerKey : null;
+        pendingStoreUrl = _defaultStoreUrl;
+
+        if (_lastPromptedVersion != playVerKey &&
+            !_isDialogOpen &&
+            context.mounted) {
+          _lastPromptedVersion = playVerKey;
+          await _showUpdateDialog(context);
+        }
+        return;
+      }
+
+      hasPendingUpdate = false;
     } catch (e) {
       debugPrint('UpdateService check error: $e');
     }
@@ -222,8 +242,26 @@ class UpdateService {
   /// Called when user taps "Check for Update" in the drawer.
   static Future<void> manualCheckForUpdate(BuildContext context) async {
     if (hasPendingUpdate) {
-      await _showUpdateDialog(context);
+      if (context.mounted) await _showUpdateDialog(context);
       return;
+    }
+
+    final data = await _fetchUpdateInfo();
+    if (data != null) {
+      final bool enabled = (data['enabled'] as bool?) ?? true;
+      final latest = (data['latestVersion'] as String?)?.trim();
+      if (enabled && latest != null && latest.isNotEmpty) {
+        final pkg = await PackageInfo.fromPlatform();
+        if (isNewerVersion(latest, pkg.version)) {
+          hasPendingUpdate = true;
+          pendingVersion = latest;
+          pendingStoreUrl = _sanitizeStoreUrl(data['playStoreUrl'] as String?);
+          if (context.mounted) {
+            await _showUpdateDialog(context);
+          }
+          return;
+        }
+      }
     }
 
     if (Platform.isAndroid && !kIsWeb) {
@@ -246,11 +284,14 @@ class UpdateService {
     }
 
     // Direct user to Google Play Store page so they can check or update directly
-    await openStore();
+    await openStore(pendingStoreUrl);
   }
 
   /// Displays the localized update popup dialog with "UPDATE NOW" and "LATER".
-  static Future<void> _showUpdateDialog(BuildContext context) {
+  static Future<void> _showUpdateDialog(BuildContext context) async {
+    if (_isDialogOpen || !context.mounted) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    _isDialogOpen = true;
     final settings = Provider.of<SettingsProvider>(context, listen: false);
     final lang = settings.language;
     final isUrdu = settings.isUrdu;
@@ -262,7 +303,8 @@ class UpdateService {
     final laterText = tr('laterBtn', lang);
     final updateText = tr('updateBtn', lang);
 
-    return showDialog<void>(
+    try {
+      await showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (BuildContext dialogContext) {
@@ -397,7 +439,10 @@ class UpdateService {
           ),
         );
       },
-    );
+      );
+    } finally {
+      _isDialogOpen = false;
+    }
   }
 
   /// Initiates the Google Play In-App Update flow or opens the Store.
@@ -436,14 +481,37 @@ class UpdateService {
       }
     }
 
-    // Fallback: Open Google Play Store page directly
-    await openStore();
+    // Fallback: Open custom store URL (if configured) or Google Play Store page directly
+    final customUrl = pendingStoreUrl;
+    if (customUrl != null &&
+        customUrl.isNotEmpty &&
+        customUrl != _defaultStoreUrl) {
+      await openStore(customUrl);
+    } else {
+      await openStore();
+    }
+  }
+
+  /// Only permits official Google Play Store URLs (play.google.com HTTPS or market://details)
+  /// so a tampered remote config can never redirect users to an arbitrary external link.
+  static String _sanitizeStoreUrl(String? raw) {
+    final trimmed = raw?.trim();
+    if (trimmed == null || trimmed.isEmpty) return _defaultStoreUrl;
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null) return _defaultStoreUrl;
+    if (uri.scheme == 'https' && uri.host.toLowerCase() == 'play.google.com') {
+      return trimmed;
+    }
+    if (uri.scheme == 'market' && uri.host.toLowerCase() == 'details') {
+      return trimmed;
+    }
+    return _defaultStoreUrl;
   }
 
   /// Opens the store listing on Android directly using market:// or https://.
   static Future<void> openStore([String? url]) async {
     final targetUrl =
-        (url != null && url.isNotEmpty) ? url : _marketUrl;
+        (url != null && url.isNotEmpty) ? _sanitizeStoreUrl(url) : _marketUrl;
     final uri = Uri.parse(targetUrl);
     final fallbackUri = Uri.parse(_defaultStoreUrl);
 
@@ -482,10 +550,45 @@ class UpdateService {
 
   static Future<Map<String, dynamic>?> _fetchUpdateInfo() async {
     if (updateUrl.contains('REPLACE_ME')) return null;
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    const headers = {
+      'Accept': 'application/json',
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Pragma': 'no-cache',
+      'Expires': '0',
+    };
+
+    // 1. Primary: Cloud Firestore (instant 0-second propagation, zero CDN delay)
     try {
-      final response = await http
-          .get(Uri.parse(updateUrl))
-          .timeout(const Duration(seconds: 4));
+      final fsRes = await http
+          .get(
+            Uri.parse('$firestoreUpdateUrl?t=$timestamp'),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 5));
+      if (fsRes.statusCode == 200) {
+        final fsData = jsonDecode(fsRes.body);
+        if (fsData is Map<String, dynamic> &&
+            fsData['fields'] is Map &&
+            fsData['fields']['data'] is Map &&
+            fsData['fields']['data']['stringValue'] != null) {
+          final rawStr = fsData['fields']['data']['stringValue'].toString();
+          final decoded = jsonDecode(rawStr);
+          if (decoded is Map<String, dynamic>) return decoded;
+        }
+      }
+    } catch (e) {
+      debugPrint('Firestore update check fallback to Gist: $e');
+    }
+
+    // 2. Fallback: Cache-busted GitHub Gist raw JSON
+    try {
+      final sep = updateUrl.contains('?') ? '&' : '?';
+      final freshUrl = '$updateUrl${sep}t=$timestamp';
+      final response = await (kIsWeb
+              ? http.get(Uri.parse(freshUrl))
+              : http.get(Uri.parse(freshUrl), headers: headers))
+          .timeout(const Duration(seconds: 6));
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
         if (decoded is Map<String, dynamic>) return decoded;

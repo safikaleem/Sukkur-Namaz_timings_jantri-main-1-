@@ -49,6 +49,9 @@ class BootReceiver : BroadcastReceiver() {
                         // Launch attempts startForegroundService (allowed when woken by an exact alarm on Android 12+)
                         // and automatically falls back to refreshNotificationStatic if restricted.
                         PrayerKeepAliveService.launch(appContext)
+                        if (!PrayerKeepAliveService.isEnabled(appContext)) {
+                            PrayerWidgetProvider.refreshAllWidgets(appContext)
+                        }
                     }
                 } finally {
                     try {
@@ -60,8 +63,9 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
 
-        val isBootOrReplace = action.contains("BOOT", ignoreCase = true) ||
-            action.contains("POWERON", ignoreCase = true) ||
+        val isRealBoot = action.contains("BOOT", ignoreCase = true) ||
+            action.contains("POWERON", ignoreCase = true)
+        val isBootOrReplace = isRealBoot ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
         val isTimeOrUnlock = action == Intent.ACTION_TIME_CHANGED ||
@@ -110,10 +114,19 @@ class BootReceiver : BroadcastReceiver() {
                         PrayerKeepAliveService.launch(appContext)
                     }
                 } else if (PrayerKeepAliveService.isEnabled(appContext)) {
-                    PrayerKeepAliveService.refreshIfRunning(appContext)
+                    PrayerKeepAliveService.refreshIfRunning(appContext, refreshWidgets = false)
                 }
 
+                // Always keep all active home-screen widgets up-to-date on boot, update, unlock, and time/date changes.
+                PrayerWidgetProvider.refreshAllWidgets(appContext)
+
                 if (!isBootOrReplace) return@launch
+
+                AutoSilentReceiver.rescheduleSavedAlarms(appContext)
+
+                // Only unstick ringer mode after an actual device reboot — never on
+                // Play Store app update or permission change while user may be in Jama'at.
+                if (!isRealBoot) return@launch
 
                 val prefs = appContext.getSharedPreferences("auto_silent_prefs", Context.MODE_PRIVATE)
                 val appliedMode = prefs.getInt("applied_ringer_mode", -1)
@@ -132,7 +145,10 @@ class BootReceiver : BroadcastReceiver() {
                         Log.e("BootReceiver", "Failed to restore ringer mode after boot: $e")
                     }
                 }
-                prefs.edit().remove("applied_ringer_mode").apply()
+                prefs.edit()
+                    .remove("applied_ringer_mode")
+                    .putInt("active_silent_windows", 0)
+                    .apply()
             } finally {
                 try {
                     pendingResult.finish()

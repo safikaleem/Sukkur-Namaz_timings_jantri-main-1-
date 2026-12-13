@@ -204,14 +204,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> with WidgetsBinding
       if (mounted) setState(() => _locTicked = true);
 
       final position = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.medium);
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      if (!mounted) return;
 
       // Ask the platform geocoder for the name in the user's own script.
       String city = settings.translate('Current Location', 'موجودہ مقام', 'موجوده جڳھ', 'الموقع الحالي');
       try {
         await setLocaleIdentifier(settings.localeIdentifier);
         final placemarks = await placemarkFromCoordinates(
-            position.latitude, position.longitude);
+          position.latitude,
+          position.longitude,
+        ).timeout(const Duration(seconds: 8));
         if (placemarks.isNotEmpty) {
           final geocodedCity = cityNameFrom(placemarks.first);
           if (geocodedCity != null && geocodedCity.isNotEmpty) {
@@ -221,6 +228,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with WidgetsBinding
       } catch (_) {
         // Platform geocoder may fail if device is offline or Google Play Services/Geocoder is unavailable.
       }
+      if (!mounted) return;
 
       if (SukkurLocation.covers(position.latitude, position.longitude, city)) {
         setState(() {
@@ -238,7 +246,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> with WidgetsBinding
         ));
         return;
       }
-      if (!mounted) return;
       setState(() {
         _cityName = city;
         _cityLat = position.latitude;
@@ -246,12 +253,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> with WidgetsBinding
         _locationDenied = false;
       });
     } catch (_) {
-      _snack(settings.translate(
-        'Could Not Get Location',
-        'مقام حاصل نہیں ہو سکا',
-        'مقام حاصل نه ٿي سگهيو',
-        'تعذر الحصول على الموقع',
-      ));
+      if (mounted) {
+        _snack(settings.translate(
+          'Could Not Get Location',
+          'مقام حاصل نہیں ہو سکا',
+          'مقام حاصل نه ٿي سگهيو',
+          'تعذر الحصول على الموقع',
+        ));
+      }
     } finally {
       if (mounted) setState(() => _findingLocation = false);
     }

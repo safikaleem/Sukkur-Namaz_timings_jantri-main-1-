@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../data/timings_data.dart';
 import '../providers/settings_provider.dart';
 import '../utils/app_theme.dart';
 import '../widgets/azan_preview_sheet.dart';
@@ -110,7 +111,7 @@ class SettingsScreen extends StatelessWidget {
                       showModalBottomSheet(
                         context: context,
                         backgroundColor: Colors.transparent,
-                        builder: (_) => const AzanPreviewSheet(isUrdu: false),
+                        builder: (_) => AzanPreviewSheet(isUrdu: settings.isUrdu),
                       );
                     },
                   ),
@@ -436,17 +437,29 @@ class _HijriExpandableState extends State<_HijriExpandable> {
                               color: AppTheme.accent.withValues(alpha: 0.25),
                             ),
                           ),
-                          child: Text(
-                            HijriConverter.todayHijri(
-                              adjustment: adj,
-                              language: settings.language,
-                            ),
-                            style: TextStyle(
-                              fontSize: isRtl ? 15 : 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.accent,
-                            ),
-                            textAlign: TextAlign.center,
+                          child: Builder(
+                            builder: (_) {
+                              final now = TimingsData.instance.nowForTimings();
+                              final todayTiming = TimingsData.instance.timingFor(now);
+                              final maghrib = todayTiming?.allTimings
+                                  .where((p) => p.name == 'Maghrib')
+                                  .map((p) => p.toDateTime(date: now))
+                                  .firstOrNull;
+                              return Text(
+                                HijriConverter.todayHijri(
+                                  adjustment: adj,
+                                  language: settings.language,
+                                  currentTime: now,
+                                  maghribTime: maghrib,
+                                ),
+                                style: TextStyle(
+                                  fontSize: isRtl ? 15 : 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.accent,
+                                ),
+                                textAlign: TextAlign.center,
+                              );
+                            },
                           ),
                         ),
                         const SizedBox(height: 12),

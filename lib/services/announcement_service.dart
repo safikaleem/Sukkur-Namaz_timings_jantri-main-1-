@@ -145,6 +145,7 @@ class AnnouncementService {
       }
 
       // ── STEP 2: SILENT BACKGROUND SYNC (Non-blocking) ───────────────────────
+      if (!context.mounted) return;
       _syncRemoteAnnouncement(context, userCity, currentVersion);
     } catch (e) {
       debugPrint('Failed in checkForAnnouncement: $e');
@@ -182,9 +183,14 @@ class AnnouncementService {
       // If remote announcement was disabled, dismiss dialog
       if (!enabled || freshId == null || freshId.isEmpty) {
         if (_isDialogOpen && _activeDialogContext != null && _activeDialogContext!.mounted) {
-          Navigator.of(_activeDialogContext!).pop();
-          _isDialogOpen = false;
+          try {
+            if (ModalRoute.of(_activeDialogContext!)?.isCurrent == true) {
+              Navigator.of(_activeDialogContext!).maybePop();
+            }
+          } catch (_) {}
         }
+        _activeDialogContext = null;
+        _isDialogOpen = false;
         return;
       }
 
@@ -218,8 +224,14 @@ class AnnouncementService {
       } else if (_isDialogOpen && _activeAnnouncementId != freshId && context.mounted) {
         // If announcement changed while open, refresh to the new one
         if (_activeDialogContext != null && _activeDialogContext!.mounted) {
-          Navigator.of(_activeDialogContext!).pop();
+          try {
+            if (ModalRoute.of(_activeDialogContext!)?.isCurrent == true) {
+              Navigator.of(_activeDialogContext!).maybePop();
+            }
+          } catch (_) {}
         }
+        _activeDialogContext = null;
+        _isDialogOpen = false;
         _shownInCurrentSession.add(freshId);
         _activeAnnouncementId = freshId;
         await _showAnnouncementDialog(context, freshId, freshMatch, isLocal: false);
@@ -776,8 +788,11 @@ class AnnouncementService {
                         GestureDetector(
                           onTap: () async {
                             if (!isLocal && actionUrl != null && actionUrl.isNotEmpty) {
-                              final uri = Uri.parse(actionUrl);
-                              await UrlHelper.safeLaunch(uri, mode: LaunchMode.externalApplication);
+                              final uri = Uri.tryParse(actionUrl);
+                              if (uri != null &&
+                                  (uri.scheme == 'https' || uri.scheme == 'http')) {
+                                await UrlHelper.safeLaunch(uri, mode: LaunchMode.externalApplication);
+                              }
                             }
                           },
                           child: Container(
@@ -843,6 +858,7 @@ class AnnouncementService {
                                                 try {
                                                   await CachedNetworkImage.evictFromCache(imageUrl);
                                                 } catch (_) {}
+                                                if (!sContext.mounted) return;
                                                 setDialogState(() {
                                                   reloadCount++;
                                                 });

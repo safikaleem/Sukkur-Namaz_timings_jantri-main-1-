@@ -279,9 +279,12 @@ class _OfflineAssistantSheetState extends State<OfflineAssistantSheet> {
         MaterialPageRoute(builder: (_) => const SettingsScreen()),
       );
     } else if (res.routeName == 'city_search') {
-      navigator.push(
+      final picked = await navigator.push<dynamic>(
         MaterialPageRoute(builder: (_) => const CitySearchScreen()),
       );
+      if (picked != null) {
+        await settings.setLocation(picked.lat, picked.lng, picked.name);
+      }
     } else if (res.routeName == 'hijri_calendar') {
       navigator.push(
         MaterialPageRoute(builder: (_) => const HijriCalendarScreen()),
@@ -384,6 +387,7 @@ class _OfflineAssistantSheetState extends State<OfflineAssistantSheet> {
     if (settings.quranType != quranType) {
       await settings.setQuranType(quranType);
     }
+    if (!mounted) return;
 
     // 4. Switch background tab to Quran (Tab index 4)
     if (widget.onSelectTab != null) {

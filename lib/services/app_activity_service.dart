@@ -75,7 +75,7 @@ class AppActivityService {
         await prefs.setString(_prefKeyLastDailyPingDate, todayStr);
       }
 
-      String versionStr = 'v1.6.1';
+      String versionStr = 'v1.6.3';
       try {
         final pkg = await PackageInfo.fromPlatform();
         versionStr = 'v${pkg.version}';
@@ -216,7 +216,7 @@ class AppActivityService {
           commitUrl,
           headers: {'Content-Type': 'application/json'},
           body: body,
-        ).catchError((_) => http.Response('', 500)),
+        ).timeout(const Duration(seconds: 8)).catchError((_) => http.Response('', 500)),
       );
     } catch (e) {
       debugPrint('AppActivityService.recordAppOpen error: $e');
@@ -319,7 +319,7 @@ class AppActivityService {
 
   static Future<String> _getAppVersion() async {
     if (_cachedAppVersion != null) return _cachedAppVersion!;
-    String versionStr = 'v1.6.1';
+    String versionStr = 'v1.6.3';
     try {
       final pkg = await PackageInfo.fromPlatform();
       versionStr = 'v${pkg.version}';
@@ -366,7 +366,7 @@ class AppActivityService {
           docUrl,
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode(payload),
-        ).catchError((_) => http.Response('', 500)),
+        ).timeout(const Duration(seconds: 8)).catchError((_) => http.Response('', 500)),
       );
     } catch (e) {
       debugPrint('AppActivityService.recordImamCheckIn error: $e');
@@ -418,7 +418,7 @@ class AppActivityService {
           docUrl,
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode(payload),
-        ).catchError((_) => http.Response('', 500)),
+        ).timeout(const Duration(seconds: 8)).catchError((_) => http.Response('', 500)),
       );
     } catch (e) {
       debugPrint('AppActivityService.recordImamAction error: $e');

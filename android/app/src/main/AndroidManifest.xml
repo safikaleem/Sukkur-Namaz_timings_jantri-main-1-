@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Network permissions for updates and announcements -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -18,7 +19,6 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
@@ -74,7 +74,8 @@
         android:name=".MainApplication"
         android:icon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="true">
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false">
 
         <activity
             android:name=".MainActivity"
@@ -108,7 +109,7 @@
             android:name="pk.sukkur.salah.PrayerAlarmReceiver"
             android:directBootAware="true"
             android:enabled="true"
-            android:exported="true" />
+            android:exported="false" />
 
         <!-- Flutter notification plugin receiver: disabled as an OS broadcast target so AlarmManager
              can NEVER fire it behind PrayerAlarmReceiver's back without our staleness filter & WakeLock.
@@ -118,6 +119,11 @@
             android:directBootAware="true"
             android:enabled="false"
             android:exported="false" />
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+            android:enabled="false"
+            android:exported="false"
+            tools:node="merge" />
 
         <meta-data
             android:name="flutterEmbedding"
@@ -130,10 +136,6 @@
             android:label="Prayer Times (Medium)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
                 <action android:name="pk.sukkur.salah.ACTION_TICK" />
             </intent-filter>
             <meta-data
@@ -147,10 +149,6 @@
             android:label="Prayer Times (Large)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
                 <action android:name="pk.sukkur.salah.ACTION_TICK" />
             </intent-filter>
             <meta-data
@@ -164,10 +162,6 @@
             android:label="Prayer Times (Slim 2x1)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
                 <action android:name="pk.sukkur.salah.ACTION_TICK" />
             </intent-filter>
             <meta-data
@@ -181,10 +175,6 @@
             android:label="Prayer Times (Circle)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
                 <action android:name="pk.sukkur.salah.ACTION_TICK" />
             </intent-filter>
             <meta-data
@@ -199,10 +189,6 @@
             android:label="Prayer Times (Vertical)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
                 <action android:name="pk.sukkur.salah.ACTION_TICK" />
             </intent-filter>
             <meta-data
@@ -217,10 +203,6 @@
             android:label="Sun-Arc Prayer Timeline">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
                 <action android:name="pk.sukkur.salah.ACTION_TICK" />
             </intent-filter>
             <meta-data
@@ -238,7 +220,6 @@
                 <action android:name="pk.sukkur.salah.ACTION_TASBEEH_INCREMENT" />
                 <action android:name="pk.sukkur.salah.ACTION_TASBEEH_RESET" />
                 <action android:name="pk.sukkur.salah.ACTION_TASBEEH_CYCLE" />
-                <action android:name="android.intent.action.USER_PRESENT" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -252,10 +233,6 @@
             android:label="Sehri &amp; Iftar Card">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
                 <action android:name="pk.sukkur.salah.ACTION_TICK" />
             </intent-filter>
             <meta-data
@@ -270,10 +247,6 @@
             android:label="Minimal Clock &amp; Salah">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
                 <action android:name="pk.sukkur.salah.ACTION_TICK" />
             </intent-filter>
             <meta-data
@@ -288,10 +261,6 @@
             android:label="Masjid Jama'at (All 6)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
                 <action android:name="pk.sukkur.salah.ACTION_TICK" />
                 <action android:name="pk.sukkur.salah.ACTION_CYCLE_MASJID" />
             </intent-filter>
@@ -307,10 +276,6 @@
             android:label="Masjid Jama'at &amp; Tools">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
                 <action android:name="pk.sukkur.salah.ACTION_TICK" />
                 <action android:name="pk.sukkur.salah.ACTION_CYCLE_MASJID" />
             </intent-filter>
