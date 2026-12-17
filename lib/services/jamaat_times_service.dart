@@ -3591,6 +3591,8 @@ class JamaatTimesService extends ChangeNotifier {
   static const String _kAutoNoticeDisabledKey = 'auto_notice_disabled_masjids';
   static const String _kAutoNoticeEnabledKey = 'auto_notice_enabled_masjids';
   static const String _kSnoozedUntilPrefix = 'auto_notice_snoozed_until_';
+  static const String _kPopupSnoozedUntilPrefix = 'auto_notice_popup_snoozed_until_';
+  static const String _kSnoozedAtPrefix = 'auto_notice_snoozed_at_';
   static const String _kLastVerifiedPrefix = 'auto_notice_last_verified_';
 
   String? _linkedImamMasjidId;
@@ -3726,11 +3728,13 @@ class JamaatTimesService extends ChangeNotifier {
       masjidId: masjidId,
       masjidName: masjidName,
       action: 'confirmed',
+      snoozedUntil: snoozeDate,
     );
     try {
       final prefs = await _getPrefs();
       await prefs.setString('$_kLastVerifiedPrefix$masjidId', now.toIso8601String());
       await prefs.setString('$_kSnoozedUntilPrefix$masjidId', snoozeDate.toIso8601String());
+      await prefs.remove('$_kSnoozedAtPrefix$masjidId');
     } catch (_) {}
   }
 
@@ -3744,10 +3748,12 @@ class JamaatTimesService extends ChangeNotifier {
       masjidId: masjidId,
       masjidName: masjidName,
       action: 'later',
+      snoozedUntil: tomorrow,
     );
     try {
       final prefs = await _getPrefs();
-      await prefs.setString('$_kSnoozedUntilPrefix$masjidId', tomorrow.toIso8601String());
+      await prefs.setString('$_kPopupSnoozedUntilPrefix$masjidId', tomorrow.toIso8601String());
+      await prefs.setString('$_kSnoozedAtPrefix$masjidId', now.toIso8601String());
     } catch (_) {}
   }
 

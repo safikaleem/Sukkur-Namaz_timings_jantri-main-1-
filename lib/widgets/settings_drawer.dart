@@ -254,7 +254,7 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
                   // ── Current Version ───────────────────────────
                   _DrawerItem(
                     icon: Icons.new_releases_rounded,
-                    label: '${settings.translate('Current version', 'موجودہ ورژن', 'موجوده ورجن', 'الإصدار الحالي')} ${_version.isNotEmpty ? _version : '1.6.3'}',
+                    label: '${settings.translate('Current version', 'موجودہ ورژن', 'موجوده ورجن', 'الإصدار الحالي')} ${_version.isNotEmpty ? _version : '1.6.4'}',
                     onTap: () => _handleVersionTap(context),
                     onLongPress: () => _showDeveloperLoginDialog(context),
                   ),
@@ -496,7 +496,7 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
   void _showWhatsNewDialog(BuildContext context) {
     final settings = Provider.of<SettingsProvider>(context, listen: false);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final versionStr = _version.isNotEmpty ? _version : '1.6.3';
+    final versionStr = _version.isNotEmpty ? _version : '1.6.4';
 
     showDialog(
       context: context,
@@ -772,6 +772,9 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
     }
   }
 
+  int _devFailedAttempts = 0;
+  DateTime? _devLockoutUntil;
+
   void _showDeveloperLoginDialog(BuildContext context) {
     final pinController = TextEditingController();
     String? errorText;
@@ -781,9 +784,19 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
       builder: (dialogCtx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           void submit() {
+            final now = DateTime.now();
+            if (_devLockoutUntil != null && now.isBefore(_devLockoutUntil!)) {
+              final secs = _devLockoutUntil!.difference(now).inSeconds + 1;
+              setDialogState(() {
+                errorText = 'Too many attempts. Try again in ${secs}s';
+              });
+              return;
+            }
             final pin = pinController.text.trim();
             final master = JamaatTimesService.instance.masterAdminPin;
             if (master.isNotEmpty && pin == master) {
+              _devFailedAttempts = 0;
+              _devLockoutUntil = null;
               Navigator.of(dialogCtx).pop();
               Navigator.of(context).pop(); // close drawer
               Navigator.of(context).push(
@@ -792,9 +805,18 @@ class _SettingsDrawerState extends State<SettingsDrawer> {
                 ),
               );
             } else {
-              setDialogState(() {
-                errorText = 'Invalid Master PIN';
-              });
+              _devFailedAttempts++;
+              if (_devFailedAttempts >= 5) {
+                _devLockoutUntil = now.add(const Duration(seconds: 30));
+                _devFailedAttempts = 0;
+                setDialogState(() {
+                  errorText = 'Too many attempts. Locked for 30s';
+                });
+              } else {
+                setDialogState(() {
+                  errorText = 'Invalid Master PIN (${5 - _devFailedAttempts} attempts left)';
+                });
+              }
             }
           }
 
@@ -1699,6 +1721,11 @@ class _ContactUsInline extends StatelessWidget {
     await UrlHelper.safeLaunchEmail(email: email);
   }
 
+  static Future<void> _openWhatsApp() async {
+    final uri = Uri.parse('https://wa.me/923317127861');
+    await UrlHelper.safeLaunch(uri);
+  }
+
   static Future<void> _openMap() async {
     final uri = Uri.parse('https://maps.app.goo.gl/KhS6dMVmqgSTYzdT7');
     await UrlHelper.safeLaunch(uri);
@@ -1765,6 +1792,27 @@ class _ContactUsInline extends StatelessWidget {
                       const SizedBox(width: 8),
                       Text(
                         'mmsafiullah@yahoo.com',
+                        style: TextStyle(
+                          fontSize: isRtl ? 15 : 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.accent,
+                          decoration: TextDecoration.underline,
+                          decorationColor: AppTheme.accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                GestureDetector(
+                  onTap: _openWhatsApp,
+                  child: Row(
+                    children: [
+                      Icon(Icons.chat_outlined,
+                          color: AppTheme.accent, size: 15),
+                      const SizedBox(width: 8),
+                      Text(
+                        '+923317127861',
                         style: TextStyle(
                           fontSize: isRtl ? 15 : 13,
                           fontWeight: FontWeight.w600,

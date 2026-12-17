@@ -861,7 +861,7 @@ class _DeveloperGistManagerScreenState extends State<DeveloperGistManagerScreen>
     if (latest.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter the latest released version (e.g. 1.6.3).'),
+          content: Text('Please enter the latest released version (e.g. 1.6.4).'),
           backgroundColor: Color(0xFFB00020),
         ),
       );
@@ -992,8 +992,8 @@ class _DeveloperGistManagerScreenState extends State<DeveloperGistManagerScreen>
                     TextField(
                       controller: _latestVersionController,
                       decoration: const InputDecoration(
-                        labelText: 'Latest Live Version (e.g. 1.6.3)',
-                        hintText: '1.6.3',
+                        labelText: 'Latest Live Version (e.g. 1.6.4)',
+                        hintText: '1.6.4',
                         prefixIcon: Icon(Icons.new_releases_rounded, size: 18),
                         isDense: true,
                         border: OutlineInputBorder(),

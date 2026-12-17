@@ -3883,6 +3883,132 @@ JazakAllah Khair''';
     );
   }
 
+  Widget _buildAddMasjidGuideCard(
+    SettingsProvider settings,
+    bool isDark,
+    Color accent,
+  ) {
+    final lang = settings.language;
+    final isRtl = settings.isRtl;
+
+    const titles = <String, String>{
+      'english': 'How to add your Masjid',
+      'urdu': 'اپنی مسجد شامل کروانے کا طریقہ',
+      'sindhi': 'پنهنجي مسجد شامل ڪرائڻ جو طريقو',
+      'arabic': 'طريقة إضافة مسجدك',
+      'hindi': 'अपनी मस्जिद शामिल करवाने का तरीका',
+      'bengali': 'আপনার মসজিদ যুক্ত করার নিয়ম',
+      'turkish': 'Camii Ekleme Yöntemi',
+      'indonesian': 'Cara Menambahkan Masjid Anda',
+      'malay': 'Cara Menambah Masjid Anda',
+      'french': 'Comment ajouter votre mosquée',
+    };
+
+    const bodies = <String, String>{
+      'english':
+          'To add your Masjid to the Sukkur Salah application, please send the Masjid name, address, and Jama\'at timings to 03317127861. You will be given instructions and 1 PIN to update your Masjid timings, which you can enter to update timings yourself. Kindly update the timings in the app as soon as they change so everyone receives accurate timings. If timings are not updated, the Masjid is blocked/removed from the application.',
+      'urdu':
+          'اپنی مسجد سکھر صلاۃ ایپلیکیشن میں شامل کروانے کے لیے اس نمبر 03317127861 پر مسجد کا نام، پتہ اور جماعت کے اوقات بھیجیں۔ آپ کو اوقات تبدیل کرنے کا طریقہ اور مسجد کے اوقات تبدیل کرنے کے لیے 1 پن دیا جائے گا، جس کو انٹر کر کے آپ خود اپنی مسجد کے اوقات تبدیل کر سکیں گے۔ براہِ مہربانی جیسے ہی اوقات تبدیل ہوں تو ایپلیکیشن میں بھی تبدیل کر دیں، تاکہ سب تک درست اوقات پہنچ سکیں۔ اوقات تبدیل نہ کرنے کی صورت میں مسجد ایپلیکیشن سے بلاک / ہٹا دی جاتی ہے۔',
+      'sindhi':
+          'پنهنجي مسجد سکر صلاۃ ايپليڪيشن ۾ شامل ڪرائڻ لاءِ هن نمبر 03317127861 تي مسجد جو نالو، پتو ۽ جماعت جا وقت موڪليو. توهان کي وقت تبديل ڪرڻ جو طريقو ۽ مسجد جا وقت تبديل ڪرڻ لاءِ 1 پن ڏنو ويندو، جنهن کي داخل ڪري توهان پاڻ پنهنجي مسجد جا وقت تبديل ڪري سگهندا. مهرباني ڪري جيئن ئي وقت تبديل ٿين ته ايپليڪيشن ۾ به تبديل ڪري ڇڏيو، ته جيئن سڀني تائين درست وقت پهچي سگهن. وقت تبديل نه ڪرڻ جي صورت ۾ مسجد ايپليڪيشن مان بلاڪ / هٽائي ويندي آهي.',
+      'arabic':
+          'لإضافة مسجدك إلى تطبيق سكهّر صلاة، يرجى إرسال اسم المسجد والعنوان وأوقات الجماعة إلى الرقم 03317127861. سيتم تزويدك بطريقة تعديل الأوقات ورمز PIN واحد لتعديل أوقات مسجدك بنفسك. يرجى تحديث الأوقات في التطبيق فور تغيرها ليصل التوقيت الصحيح للجميع. في حال عدم تحديث الأوقات يتم حظر المسجد أو إزالته من التطبيق.',
+      'hindi':
+          'अपनी मस्जिद को सुक्कुर सलात एप्लिकेशन में शामिल करवाने के लिए इस नंबर 03317127861 पर मस्जिद का नाम, पता और जमाअत के औकात भेजें। आपको औकात बदलने का तरीका और मस्जिद के औकात बदलने के लिए 1 पिन दिया जाएगा, जिसे दर्ज करके आप खुद अपनी मस्जिद के औकात बदल सकेंगे। कृपया जैसे ही औकात बदलें तो एप्लिकेशन में भी बदल दें, ताकि सभी तक सही औकात पहुंच सकें। औकात न बदलने की स्थिति में मस्जिद एप्लिकेशन से ब्लॉक / हटा दी जाती है।',
+      'bengali':
+          'আপনার মসজিদ সুক্কুর সালাহ অ্যাপ্লিকেশনে যুক্ত করতে 03317127861 নম্বরে মসজিদের নাম, ঠিকানা এবং জামাতের সময়সূচি পাঠান। আপনাকে সময় পরিবর্তনের নিয়ম এবং মসজিদের সময় পরিবর্তনের জন্য ১টি পিন দেওয়া হবে, যা দিয়ে আপনি নিজেই আপনার মসজিদের সময় পরিবর্তন করতে পারবেন। অনুগ্রহ করে সময় পরিবর্তন হওয়ার সাথে সাথে অ্যাপেও আপডেট করুন, যাতে সবার কাছে সঠিক সময় পৌঁছায়। সময় আপডেট না করলে মসজিদ অ্যাপ থেকে ব্লক / সরিয়ে দেওয়া হয়।',
+      'turkish':
+          'Caminizi Sukkur Salah uygulamasına eklemek için 03317127861 numarasına cami adını, adresini ve cemaat vakitlerini gönderin. Vakitleri güncelleme talimatları ve kendi caminizin vakitlerini güncelleyebilmeniz için 1 PIN verilecektir. Herkesin doğru vakitlere ulaşabilmesi için vakitler değişir değişmez lütfen uygulamada da güncelleyin. Vakitler güncellenmediği takdirde cami uygulamadan engellenir / kaldırılır.',
+      'indonesian':
+          'Untuk menambahkan Masjid Anda ke aplikasi Sukkur Salah, kirimkan nama Masjid, alamat, dan jadwal Jamaah ke nomor 03317127861. Anda akan diberikan cara mengubah jadwal dan 1 PIN untuk mengubah jadwal Masjid Anda sendiri. Mohon segera perbarui jadwal di aplikasi setiap kali ada perubahan agar semua orang mendapatkan jadwal yang akurat. Jika jadwal tidak diperbarui, Masjid akan diblokir / dihapus dari aplikasi.',
+      'malay':
+          'Untuk menambah Masjid anda ke aplikasi Sukkur Salah, sila hantar nama Masjid, alamat, dan waktu Jamaah ke nombor 03317127861. Anda akan diberikan cara menukar waktu dan 1 PIN untuk menukar waktu Masjid anda sendiri. Sila kemas kini waktu dalam aplikasi sebaik sahaja ia berubah supaya semua orang mendapat waktu yang tepat. Sekiranya waktu tidak dikemas kini, Masjid akan disekat / dikeluarkan dari aplikasi.',
+      'french':
+          'Pour ajouter votre mosquée à l\'application Sukkur Salah, envoyez le nom de la mosquée, l\'adresse et les horaires de Jama\'at au 03317127861. Vous recevrez les instructions et 1 code PIN pour modifier vous-même les horaires de votre mosquée. Veuillez mettre à jour les horaires dans l\'application dès qu\'ils changent afin que chacun reçoive des horaires exacts. À défaut de mise à jour, la mosquée est bloquée / supprimée de l\'application.',
+    };
+
+    final title = titles[lang] ?? titles['english']!;
+    final body = bodies[lang] ?? bodies['english']!;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: accent.withValues(alpha: isDark ? 0.35 : 0.25),
+        ),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          leading: Icon(Icons.add_business_rounded, color: accent, size: 22),
+          title: Text(
+            title,
+            style: TextStyle(
+              fontSize: isRtl ? 15 : 13.5,
+              fontWeight: FontWeight.w600,
+              color: isDark ? Colors.white : Colors.black87,
+            ),
+          ),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          children: [
+            Text(
+              body,
+              textAlign: isRtl ? TextAlign.right : TextAlign.left,
+              style: TextStyle(
+                fontSize: isRtl ? 14 : 12.5,
+                height: 1.6,
+                color: isDark ? Colors.white70 : Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 10),
+            InkWell(
+              onTap: () => UrlHelper.safeLaunch(Uri.parse('https://wa.me/923317127861')),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF25D366).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: const Color(0xFF25D366).withValues(alpha: 0.4),
+                  ),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.chat_rounded, color: Color(0xFF128C7E), size: 18),
+                    SizedBox(width: 8),
+                    Text(
+                      '03317127861 (WhatsApp)',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF128C7E),
+                        decoration: TextDecoration.underline,
+                        decorationColor: Color(0xFF128C7E),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = Provider.of<SettingsProvider>(context);
@@ -4074,6 +4200,11 @@ JazakAllah Khair''';
             ),
 
             const SizedBox(height: 18),
+
+            if (!settings.isKarachi) ...[
+              _buildAddMasjidGuideCard(settings, isDark, accent),
+              const SizedBox(height: 12),
+            ],
 
             // ── Segmented Tab Selector (Individual Masajid vs Combined Chart) ──
             Container(

@@ -180,7 +180,7 @@ class MunajatDownloadService {
         try {
           debugPrint('Downloading Munajat PDF from: $urlStr');
           final request = http.Request('GET', Uri.parse(urlStr));
-          request.headers['User-Agent'] = 'SukkurSalah-Android/1.6.3';
+          request.headers['User-Agent'] = 'SukkurSalah-Android/1.6.4';
           http.StreamedResponse response = await client.send(request).timeout(const Duration(seconds: 25));
 
           if ((response.statusCode == 301 ||
@@ -190,7 +190,7 @@ class MunajatDownloadService {
               response.headers.containsKey('location')) {
             final redirectUrl = response.headers['location']!;
             final redirectRequest = http.Request('GET', Uri.parse(redirectUrl));
-            redirectRequest.headers['User-Agent'] = 'SukkurSalah-Android/1.6.3';
+            redirectRequest.headers['User-Agent'] = 'SukkurSalah-Android/1.6.4';
             response = await client.send(redirectRequest).timeout(const Duration(seconds: 25));
           }
 

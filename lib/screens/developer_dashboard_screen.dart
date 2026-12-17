@@ -26,9 +26,10 @@ import 'developer_notification_preview_screen.dart';
 import 'cloud_health_screen.dart';
 import '../services/developer_log_service.dart';
 import '../services/imam_notice_service.dart';
+import '../services/app_activity_service.dart';
 
 /// Unified Developer & Master Admin Dashboard (Control Center)
-/// Accessible exclusively with Master PIN: 25081989.
+/// Accessible exclusively with the Master PIN.
 class DeveloperDashboardScreen extends StatefulWidget {
   const DeveloperDashboardScreen({super.key});
 
@@ -49,6 +50,8 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
   bool? _hasCompassSensor;
   bool? _isGpsEnabled;
   LocationPermission? _locationPermission;
+  List<ImamHeartbeat> _imamHeartbeats = [];
+  bool _isLoadingImamResponses = false;
 
   final Map<String, int> _monthMap = {
     'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6,
@@ -58,8 +61,37 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    MasjidPhotoService.instance.addListener(_onPhotosChanged);
+    MasjidPhotoService.instance.fetchAllRemote();
     _loadDeveloperStatus();
     _loadDiagnostics();
+    _loadImamReminderResponses();
+  }
+
+  void _onPhotosChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    MasjidPhotoService.instance.removeListener(_onPhotosChanged);
+    super.dispose();
+  }
+
+  Future<void> _loadImamReminderResponses() async {
+    if (_isLoadingImamResponses) return;
+    setState(() => _isLoadingImamResponses = true);
+    final results = await Future.wait([
+      AppActivityService.fetchImamHeartbeats(),
+      ImamNoticeService.loadWhatsAppLogs(),
+    ]);
+    final list = results[0] as List<ImamHeartbeat>;
+    if (mounted) {
+      setState(() {
+        _imamHeartbeats = list;
+        _isLoadingImamResponses = false;
+      });
+    }
   }
 
   Future<void> _loadDeveloperStatus() async {
@@ -82,14 +114,18 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
       bool? hasSensor;
       try {
         hasSensor = await FlutterQiblah.androidDeviceSensorSupport();
-      } catch (_) {}
+      } catch (e) {
+        DeveloperLogService.instance.warn('Compass sensor check failed: $e', tag: 'Diagnostics');
+      }
 
       bool? gpsEnabled;
       LocationPermission? locPerm;
       try {
         gpsEnabled = await Geolocator.isLocationServiceEnabled();
         locPerm = await Geolocator.checkPermission();
-      } catch (_) {}
+      } catch (e) {
+        DeveloperLogService.instance.warn('Location/GPS check failed: $e', tag: 'Diagnostics');
+      }
 
       if (mounted) {
         setState(() {
@@ -100,7 +136,8 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
           _isLoadingHealth = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
+      DeveloperLogService.instance.warn('Diagnostics load failed: $e', tag: 'Diagnostics');
       if (mounted) setState(() => _isLoadingHealth = false);
     }
   }
@@ -156,6 +193,7 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
       DeveloperLogService.instance.warn('Cloud sync could not reach server; using local database cache', tag: 'Sync');
     }
     await _loadDeveloperStatus();
+    await _loadImamReminderResponses();
     if (mounted) {
       setState(() => _isSyncing = false);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -512,7 +550,7 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
     final bool useUrdu = ['urdu', 'sindhi', 'arabic', 'persian'].contains(settings.language);
     String t(String en, String ur) => useUrdu ? ur : en;
     final prefs = await SharedPreferences.getInstance();
-    String ver = '1.6.3';
+    String ver = '1.6.4';
     try {
       final info = await PackageInfo.fromPlatform();
       ver = '${info.version}+${info.buildNumber}';
@@ -565,61 +603,287 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
   Future<void> _showImamPhotosSheet() async {
     final settings = Provider.of<SettingsProvider>(context, listen: false);
     final bool useUrdu = ['urdu', 'sindhi', 'arabic', 'persian'].contains(settings.language);
+    final urduFont = useUrdu ? AppTheme.getFontForLanguage(context, 'urdu') : null;
     String t(String en, String ur) => useUrdu ? ur : en;
+
     await MasjidPhotoService.instance.fetchAllRemote(force: true);
     if (!mounted) return;
-    final photos = MasjidPhotoService.instance.imamUploadedPhotos;
-    showModalBottomSheet<void>(
+
+    bool showAllHistory = MasjidPhotoService.instance.unseenImamPhotos.isEmpty &&
+        MasjidPhotoService.instance.imamUploadedPhotos.isNotEmpty;
+
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                t('Imam Uploaded Masjid Photos (${photos.length})', 'امام کی اپلوڈ کردہ تصاویر (${photos.length})'),
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
+          final allPhotos = MasjidPhotoService.instance.imamUploadedPhotos;
+          final unseenPhotos = MasjidPhotoService.instance.unseenImamPhotos;
+          final list = showAllHistory ? allPhotos : unseenPhotos;
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.photo_library_rounded, color: Color(0xFF7C3AED), size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          t('Imam Masjid Photos', 'امام کی اپلوڈ کردہ تصاویر'),
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            fontFamily: urduFont,
+                          ),
+                        ),
+                      ),
+                      if (unseenPhotos.isNotEmpty)
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF7C3AED),
+                            foregroundColor: Colors.white,
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                          icon: const Icon(Icons.done_all_rounded, size: 15),
+                          label: Text(
+                            t('Clear Seen (${unseenPhotos.length})', 'صاف کریں (${unseenPhotos.length})'),
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                          ),
+                          onPressed: () async {
+                            await MasjidPhotoService.instance.markAllImamPhotosSeen();
+                            setSheetState(() {});
+                            if (mounted) setState(() {});
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  // Toggle: [ 🟣 New / Unseen ]  [ 📅 Daily History ]
+                  Row(
+                    children: [
+                      ChoiceChip(
+                        label: Text(
+                          t('🟣 New (${unseenPhotos.length})', '🟣 نئی (${unseenPhotos.length})'),
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                        ),
+                        selected: !showAllHistory,
+                        selectedColor: const Color(0xFF7C3AED).withValues(alpha: 0.22),
+                        onSelected: (_) => setSheetState(() => showAllHistory = false),
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: Text(
+                          t('📅 Daily History (${allPhotos.length})', '📅 یومیہ ریکارڈ (${allPhotos.length})'),
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                        ),
+                        selected: showAllHistory,
+                        selectedColor: const Color(0xFF10B981).withValues(alpha: 0.22),
+                        onSelected: (_) => setSheetState(() => showAllHistory = true),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (list.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Center(
+                        child: Text(
+                          allPhotos.isEmpty
+                              ? t('No imam-uploaded photos yet.', 'ابھی کوئی امام تصویر موجود نہیں ہے۔')
+                              : t('All Imam photo changes cleared ✓ (0 New)', 'تمام نئی تصاویر چیک ہو چکی ہیں ✓'),
+                          style: TextStyle(
+                            fontFamily: urduFont,
+                            color: isDark ? Colors.white60 : Colors.black54,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 400),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: list.length,
+                        itemBuilder: (_, i) {
+                          final p = list[i];
+                          final isUnseen = MasjidPhotoService.instance.isUnseenImamPhoto(p.masjidId);
+                          final masjid = JamaatTimesService.instance.findMasjidById(p.masjidId);
+                          final titleStr = p.masjidName.isNotEmpty
+                              ? p.masjidName
+                              : (masjid != null
+                                  ? (useUrdu ? masjid.getNameFor('urdu') : masjid.nameKey)
+                                  : p.masjidId);
+
+                          final curGroup = p.dayGroupKey;
+                          final prevGroup = i > 0 ? list[i - 1].dayGroupKey : null;
+                          final showHeader = curGroup != prevGroup;
+                          final groupTitle = switch (curGroup) {
+                            'today' => t('⚡ Today', '⚡ آج'),
+                            'yesterday' => t('📅 Yesterday', '📅 کل'),
+                            'week' => t('🗓️ This Week', '🗓️ اس ہفتے'),
+                            _ => t('🗂️ Earlier Dates', '🗂️ سابقہ تاریخیں'),
+                          };
+
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (showHeader)
+                                Padding(
+                                  padding: EdgeInsets.only(top: i == 0 ? 2 : 10, bottom: 4),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF7C3AED).withValues(alpha: isDark ? 0.22 : 0.1),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      groupTitle,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: urduFont,
+                                        color: isDark ? const Color(0xFFD8B4FE) : const Color(0xFF6D28D9),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ListTile(
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                leading: GestureDetector(
+                                  onTap: () => MasjidPhotoService.showFullPhotoDialog(sheetCtx, p.bytes, titleStr),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Image.memory(
+                                      p.bytes,
+                                      width: 46,
+                                      height: 46,
+                                      fit: BoxFit.cover,
+                                      cacheWidth: 140,
+                                    ),
+                                  ),
+                                ),
+                                title: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        titleStr,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.bold,
+                                          fontFamily: urduFont,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                      decoration: BoxDecoration(
+                                        color: isUnseen
+                                            ? const Color(0xFF7C3AED).withValues(alpha: 0.16)
+                                            : const Color(0xFF10B981).withValues(alpha: 0.15),
+                                        borderRadius: BorderRadius.circular(5),
+                                      ),
+                                      child: Text(
+                                        isUnseen ? t('NEW', 'نئی') : t('✓ Seen', '✓ دیکھی گئی'),
+                                        style: TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.bold,
+                                          fontFamily: urduFont,
+                                          color: isUnseen ? const Color(0xFF7C3AED) : const Color(0xFF059669),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                subtitle: Text(
+                                  p.formatWhenLabel(useUrdu: useUrdu),
+                                  style: TextStyle(fontSize: 11, fontFamily: urduFont),
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (isUnseen)
+                                      TextButton(
+                                        style: TextButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                          foregroundColor: const Color(0xFF7C3AED),
+                                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                                        ),
+                                        onPressed: () async {
+                                          await MasjidPhotoService.instance.markImamPhotoSeen(p.masjidId);
+                                          setSheetState(() {});
+                                          if (mounted) setState(() {});
+                                        },
+                                        child: Text(
+                                          t('✓ Clear', '✓ صاف'),
+                                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                                        ),
+                                      ),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      tooltip: t('Delete Photo', 'تصویر حذف کریں'),
+                                      icon: Icon(Icons.delete_outline_rounded, size: 18, color: Colors.red.shade500),
+                                      onPressed: () async {
+                                        final ok = await showDialog<bool>(
+                                          context: sheetCtx,
+                                          builder: (dCtx) => AlertDialog(
+                                            title: Text(t('Delete Masjid Photo?', 'مسجد کی تصویر حذف کریں؟'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, fontFamily: urduFont)),
+                                            content: Text(
+                                              t('This permanently removes the photo for $titleStr from the app.', 'یہ $titleStr کی تصویر تمام صارفین کے لیے ایپ سے حذف کر دے گا۔'),
+                                              style: TextStyle(fontSize: 13, fontFamily: urduFont),
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () => Navigator.pop(dCtx, false),
+                                                child: Text(t('Cancel', 'منسوخ'), style: TextStyle(fontFamily: urduFont)),
+                                              ),
+                                              ElevatedButton(
+                                                style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade600, foregroundColor: Colors.white),
+                                                onPressed: () => Navigator.pop(dCtx, true),
+                                                child: Text(t('Delete', 'حذف کریں'), style: TextStyle(fontFamily: urduFont)),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                        if (ok == true) {
+                                          await MasjidPhotoService.instance.removePhoto(
+                                            masjidId: p.masjidId,
+                                            masjidName: titleStr,
+                                            isDeveloper: true,
+                                          );
+                                          setSheetState(() {});
+                                          if (mounted) setState(() {});
+                                        }
+                                      },
+                                    ),
+                                  ],
+                                ),
+                                onTap: () => MasjidPhotoService.showFullPhotoDialog(sheetCtx, p.bytes, titleStr),
+                              ),
+                              const Divider(height: 1),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                ],
               ),
-              const SizedBox(height: 10),
-              if (photos.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 20),
-                  child: Center(
-                    child: Text(t('No imam-uploaded photos cached yet.', 'ابھی کوئی امام تصویر کیش میں نہیں ہے۔')),
-                  ),
-                )
-              else
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 360),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: photos.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (_, i) {
-                      final p = photos[i];
-                      return ListTile(
-                        leading: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.memory(p.bytes, width: 44, height: 44, fit: BoxFit.cover),
-                        ),
-                        title: Text(p.masjidName.isNotEmpty ? p.masjidName : p.masjidId),
-                        subtitle: Text('Updated: ${p.updatedAt}', style: const TextStyle(fontSize: 11)),
-                        onTap: () => MasjidPhotoService.showFullPhotoDialog(
-                          ctx,
-                          p.bytes,
-                          p.masjidName.isNotEmpty ? p.masjidName : p.masjidId,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -826,12 +1090,28 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
     final today = DateTime(now.year, now.month, now.day);
     final sevenDaysAgo = today.subtract(const Duration(days: 7));
     final thirtyDaysAgo = today.subtract(const Duration(days: 30));
+    final overdueDays = ImamNoticeService.settings.overdueDays;
+    final overdueCutoff = today.subtract(Duration(days: overdueDays));
 
     int updatedToday = 0;
     int updatedThisWeek = 0;
     int updatedThisMonth = 0;
     int totalDefault = 0;
     int totalHidden = 0;
+    int totalOverdue = 0;
+
+    final hbByMasjid = <String, ImamHeartbeat>{
+      for (final hb in _imamHeartbeats)
+        if (hb.masjidId.isNotEmpty) hb.masjidId: hb,
+    };
+
+    int imamConfirmedCount = 0;
+    int imamRemindLaterCount = 0;
+    int imamNoticeShownCount = 0;
+    int waSentCount = 0;
+    int waNotSentCount = 0;
+    int overdueWaNotSentCount = 0;
+    final recentReminderEvents = <({JamaatMasjidInfo masjid, ImamHeartbeat hb, String state})>[];
 
     for (final m in allMasajid) {
       if (m.isHidden) totalHidden++;
@@ -844,7 +1124,66 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
         if (!latest.isBefore(sevenDaysAgo)) updatedThisWeek++;
         if (!latest.isBefore(thirtyDaysAgo)) updatedThisMonth++;
       }
+      final isMasjidOverdue = !m.isHidden && (latest == null || latest.isBefore(overdueCutoff));
+      if (isMasjidOverdue) {
+        totalOverdue++;
+      }
+
+      final waSent = ImamNoticeService.isWhatsAppSentForCycle(m.id, latest);
+      if (!m.isHidden) {
+        if (waSent) {
+          waSentCount++;
+        } else {
+          waNotSentCount++;
+        }
+      }
+
+      final hb = hbByMasjid[m.id];
+      String? state;
+      if (hb != null) {
+        if (hb.reminderStatus == 'confirmed' || hb.reminderStatus == 'later') {
+          bool supersededByUpdate = false;
+          if (latest != null && hb.reminderActionAt != null) {
+            final actionDay = DateTime(
+              hb.reminderActionAt!.year,
+              hb.reminderActionAt!.month,
+              hb.reminderActionAt!.day,
+            );
+            if (latest.isAfter(actionDay)) {
+              supersededByUpdate = true;
+            }
+          }
+          if (!supersededByUpdate) {
+            state = hb.reminderStatus;
+          }
+        } else if (hb.noticeShown &&
+            hb.lastAction != 'updated' &&
+            (isMasjidOverdue || ImamNoticeService.settings.isForceInstant(m.id))) {
+          state = 'notice_shown';
+        }
+
+        if (state == 'confirmed') {
+          imamConfirmedCount++;
+          recentReminderEvents.add((masjid: m, hb: hb, state: 'confirmed'));
+        } else if (state == 'later') {
+          imamRemindLaterCount++;
+          recentReminderEvents.add((masjid: m, hb: hb, state: 'later'));
+        } else if (state == 'notice_shown') {
+          imamNoticeShownCount++;
+          recentReminderEvents.add((masjid: m, hb: hb, state: 'notice_shown'));
+        }
+      }
+
+      if (isMasjidOverdue && state != 'confirmed' && !waSent) {
+        overdueWaNotSentCount++;
+      }
     }
+
+    recentReminderEvents.sort((a, b) {
+      final ta = a.hb.reminderActionAt ?? a.hb.lastActiveTimestamp ?? DateTime(2000);
+      final tb = b.hb.reminderActionAt ?? b.hb.lastActiveTimestamp ?? DateTime(2000);
+      return tb.compareTo(ta);
+    });
 
     final currentMasterPin = JamaatTimesService.instance.masterAdminPin;
 
@@ -956,7 +1295,7 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                       ),
                       const Spacer(),
                       Text(
-                        t('v1.6.3 • Production', 'v1.6.3 • پروڈکشن'),
+                        t('v1.6.4 • Production', 'v1.6.4 • پروڈکشن'),
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 11.5,
@@ -1135,6 +1474,280 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
 
             const SizedBox(height: 10),
 
+            // ── Imam 10-Day Reminder Responses Card ───────────────
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF182325) : Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isDark
+                      ? const Color(0xFF10B981).withValues(alpha: 0.3)
+                      : const Color(0xFF10B981).withValues(alpha: 0.25),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: const Icon(
+                          Icons.fact_check_rounded,
+                          size: 18,
+                          color: Color(0xFF10B981),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              t('Imam $overdueDays-Day Reminder Responses', 'امام $overdueDays روزہ یاد دہانی کے جوابات'),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.bold,
+                                fontFamily: urduFont,
+                                color: isDark ? Colors.white : Colors.black87,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              t('Tap any status to view masajid in Admin Log', 'کسی بھی خانے پر ٹیپ کر کے مساجد کی فہرست دیکھیں'),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontFamily: urduFont,
+                                color: isDark ? Colors.white60 : Colors.black54,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: t('Refresh Imam Responses', 'تازہ کریں'),
+                        icon: _isLoadingImamResponses
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.refresh_rounded, size: 18),
+                        onPressed: _isLoadingImamResponses ? null : _loadImamReminderResponses,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      _buildReminderStatTile(
+                        label: t('Timings OK', 'اوقات درست'),
+                        count: imamConfirmedCount,
+                        icon: Icons.verified_user_rounded,
+                        color: const Color(0xFF059669),
+                        isDark: isDark,
+                        urduFont: urduFont,
+                        onTap: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const DeveloperTimingsLogScreen(initialFilter: 'imam_confirmed'),
+                            ),
+                          );
+                          if (mounted) _loadImamReminderResponses();
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      _buildReminderStatTile(
+                        label: t('Remind Later', 'بعد میں'),
+                        count: imamRemindLaterCount,
+                        icon: Icons.snooze_rounded,
+                        color: const Color(0xFFD97706),
+                        isDark: isDark,
+                        urduFont: urduFont,
+                        onTap: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const DeveloperTimingsLogScreen(initialFilter: 'imam_later'),
+                            ),
+                          );
+                          if (mounted) _loadImamReminderResponses();
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      _buildReminderStatTile(
+                        label: imamNoticeShownCount > 0
+                            ? t('Notice Shown', 'نوٹس دکھایا')
+                            : t('> $overdueDays Days', '> $overdueDays دن'),
+                        count: imamNoticeShownCount > 0 ? imamNoticeShownCount : totalOverdue,
+                        icon: imamNoticeShownCount > 0
+                            ? Icons.notifications_active_rounded
+                            : Icons.warning_amber_rounded,
+                        color: const Color(0xFFEA580C),
+                        isDark: isDark,
+                        urduFont: urduFont,
+                        onTap: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => DeveloperTimingsLogScreen(
+                                initialFilter: imamNoticeShownCount > 0 ? 'imam_shown' : 'stale',
+                              ),
+                            ),
+                          );
+                          if (mounted) _loadImamReminderResponses();
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _buildReminderStatTile(
+                        label: t('WA Sent', 'واٹس ایپ بھیجا'),
+                        count: waSentCount,
+                        icon: Icons.mark_chat_read_rounded,
+                        color: const Color(0xFF16A34A),
+                        isDark: isDark,
+                        urduFont: urduFont,
+                        onTap: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const DeveloperTimingsLogScreen(initialFilter: 'wa_sent'),
+                            ),
+                          );
+                          if (mounted) _loadImamReminderResponses();
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      _buildReminderStatTile(
+                        label: t('WA Not Sent', 'واٹس ایپ باقی'),
+                        count: waNotSentCount,
+                        icon: Icons.chat_bubble_outline_rounded,
+                        color: const Color(0xFF0284C7),
+                        isDark: isDark,
+                        urduFont: urduFont,
+                        onTap: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const DeveloperTimingsLogScreen(initialFilter: 'wa_not_sent'),
+                            ),
+                          );
+                          if (mounted) _loadImamReminderResponses();
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      _buildReminderStatTile(
+                        label: t('Overdue No WA', 'زائد و باقی'),
+                        count: overdueWaNotSentCount,
+                        icon: Icons.notification_important_rounded,
+                        color: const Color(0xFFDC2626),
+                        isDark: isDark,
+                        urduFont: urduFont,
+                        onTap: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const DeveloperTimingsLogScreen(initialFilter: 'stale_wa_not_sent'),
+                            ),
+                          );
+                          if (mounted) _loadImamReminderResponses();
+                        },
+                      ),
+                    ],
+                  ),
+                  if (recentReminderEvents.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    const Divider(height: 1),
+                    const SizedBox(height: 8),
+                    for (final ev in recentReminderEvents.take(4))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 5),
+                        child: Row(
+                          children: [
+                            Icon(
+                              ev.state == 'confirmed'
+                                  ? Icons.check_circle_rounded
+                                  : ev.state == 'later'
+                                      ? Icons.snooze_rounded
+                                      : Icons.notifications_active_rounded,
+                              size: 13,
+                              color: ev.state == 'confirmed'
+                                  ? const Color(0xFF10B981)
+                                  : ev.state == 'later'
+                                      ? const Color(0xFFD97706)
+                                      : const Color(0xFFEA580C),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                useUrdu ? ev.masjid.getNameFor('urdu') : ev.masjid.nameKey,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  fontFamily: urduFont,
+                                  color: isDark ? Colors.white : Colors.black87,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: (ev.state == 'confirmed'
+                                        ? const Color(0xFF10B981)
+                                        : ev.state == 'later'
+                                            ? const Color(0xFFD97706)
+                                            : const Color(0xFFEA580C))
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                ev.state == 'confirmed'
+                                    ? t('✔️ Timings OK', '✔️ اوقات درست')
+                                    : ev.state == 'later'
+                                        ? t('🟡 Remind Later', '🟡 بعد میں')
+                                        : t('🔔 Shown', '🔔 دکھایا گیا'),
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  fontFamily: urduFont,
+                                  color: ev.state == 'confirmed'
+                                      ? const Color(0xFF10B981)
+                                      : ev.state == 'later'
+                                          ? const Color(0xFFD97706)
+                                          : const Color(0xFFEA580C),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
             // Module 9: Imam Masjid Photos Audit
             _buildActionCard(
               context: context,
@@ -1145,7 +1758,9 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                 'View & sync exterior masjid photos uploaded by Imams and Muazzins',
                 'امام اور مؤذن صاحبان کی اپلوڈ کردہ مساجد کی تصاویر دیکھیں اور سنک کریں',
               ),
-              badgeText: t('${MasjidPhotoService.instance.imamUploadedPhotos.length} Photos', '${MasjidPhotoService.instance.imamUploadedPhotos.length} تصاویر'),
+              badgeText: MasjidPhotoService.instance.unseenImamPhotos.isNotEmpty
+                  ? t('${MasjidPhotoService.instance.unseenImamPhotos.length} New', '${MasjidPhotoService.instance.unseenImamPhotos.length} نئی')
+                  : t('0 New (${MasjidPhotoService.instance.imamUploadedPhotos.length})', '0 نئی (${MasjidPhotoService.instance.imamUploadedPhotos.length})'),
               badgeColor: const Color(0xFF6A1B9A),
               isDark: isDark,
               fontFamily: urduFont,
@@ -1426,7 +2041,9 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                   color: const Color(0xFF6A1B9A),
                   title: t('Imam Photos', 'امام تصاویر'),
                   subtitle: t('View & sync masjid photos', 'مساجد کی تصاویر دیکھیں'),
-                  badgeText: t('${MasjidPhotoService.instance.imamUploadedPhotos.length} Photos', '${MasjidPhotoService.instance.imamUploadedPhotos.length} تصاویر'),
+                  badgeText: MasjidPhotoService.instance.unseenImamPhotos.isNotEmpty
+                  ? t('${MasjidPhotoService.instance.unseenImamPhotos.length} New', '${MasjidPhotoService.instance.unseenImamPhotos.length} نئی')
+                  : t('0 New (${MasjidPhotoService.instance.imamUploadedPhotos.length})', '0 نئی (${MasjidPhotoService.instance.imamUploadedPhotos.length})'),
                   isDark: isDark,
                   fontFamily: urduFont,
                   onTap: _showImamPhotosSheet,
@@ -1606,7 +2223,9 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                 'View & sync exterior masjid photos uploaded by Imams and Muazzins',
                 'امام اور مؤذن صاحبان کی اپلوڈ کردہ مساجد کی تصاویر دیکھیں اور سنک کریں',
               ),
-              badgeText: t('${MasjidPhotoService.instance.imamUploadedPhotos.length} Photos', '${MasjidPhotoService.instance.imamUploadedPhotos.length} تصاویر'),
+              badgeText: MasjidPhotoService.instance.unseenImamPhotos.isNotEmpty
+                  ? t('${MasjidPhotoService.instance.unseenImamPhotos.length} New', '${MasjidPhotoService.instance.unseenImamPhotos.length} نئی')
+                  : t('0 New (${MasjidPhotoService.instance.imamUploadedPhotos.length})', '0 نئی (${MasjidPhotoService.instance.imamUploadedPhotos.length})'),
               badgeColor: const Color(0xFF6A1B9A),
               isDark: isDark,
               fontFamily: urduFont,
@@ -1845,6 +2464,7 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                               .showOwnerLoginDialog(context);
                           if (changed && mounted) {
                             await _loadDeveloperStatus();
+    await _loadImamReminderResponses();
                           }
                         },
                         child: Text(
@@ -1941,7 +2561,9 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                 'View & sync exterior masjid photos uploaded by Imams and Muazzins',
                 'امام اور مؤذن صاحبان کی اپلوڈ کردہ مساجد کی تصاویر دیکھیں اور سنک کریں',
               ),
-              badgeText: t('${MasjidPhotoService.instance.imamUploadedPhotos.length} Photos', '${MasjidPhotoService.instance.imamUploadedPhotos.length} تصاویر'),
+              badgeText: MasjidPhotoService.instance.unseenImamPhotos.isNotEmpty
+                  ? t('${MasjidPhotoService.instance.unseenImamPhotos.length} New', '${MasjidPhotoService.instance.unseenImamPhotos.length} نئی')
+                  : t('0 New (${MasjidPhotoService.instance.imamUploadedPhotos.length})', '0 نئی (${MasjidPhotoService.instance.imamUploadedPhotos.length})'),
               badgeColor: const Color(0xFF6A1B9A),
               isDark: isDark,
               fontFamily: urduFont,
@@ -2512,6 +3134,67 @@ class _DeveloperDashboardScreenState extends State<DeveloperDashboardScreen> {
                   Icons.arrow_forward_ios_rounded,
                   size: 14,
                   color: isDark ? Colors.white30 : Colors.black26,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReminderStatTile({
+    required String label,
+    required int count,
+    required IconData icon,
+    required Color color,
+    required bool isDark,
+    String? urduFont,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: Material(
+        color: color.withValues(alpha: isDark ? 0.16 : 0.08),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: color.withValues(alpha: isDark ? 0.45 : 0.3),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, size: 15, color: color),
+                    const Spacer(),
+                    Text(
+                      '$count',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? Colors.white : Colors.black87,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    fontFamily: urduFont,
+                    color: color,
+                  ),
                 ),
               ],
             ),

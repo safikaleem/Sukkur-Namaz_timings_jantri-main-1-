@@ -21,15 +21,21 @@ import '../services/imam_notice_service.dart';
 /// Private Developer / Admin Log Screen for tracking Jama'at timing changes across all Masajid.
 /// Accessible exclusively with Master PIN: 25081989.
 class DeveloperTimingsLogScreen extends StatefulWidget {
-  const DeveloperTimingsLogScreen({super.key});
+  final String initialFilter;
+
+  const DeveloperTimingsLogScreen({
+    super.key,
+    this.initialFilter = 'all',
+  });
 
   @override
   State<DeveloperTimingsLogScreen> createState() => _DeveloperTimingsLogScreenState();
 }
 
-class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
+class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen>
+    with WidgetsBindingObserver {
   String _searchQuery = '';
-  String _filter = 'all'; // 'all', 'updated', 'default'
+  String _filter = 'all'; // 'all', 'wa_sent', 'wa_not_sent', 'stale_wa_not_sent', 'imam_confirmed', 'imam_later', 'imam_shown', 'today', 'week', 'month', 'stale', 'default', 'hidden', 'imam_photos'
   bool _isRefreshing = false;
   int _todayAppOpens = 0;
   List<ImamHeartbeat> _imamHeartbeats = [];
@@ -39,12 +45,23 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
   bool _activityExpanded = false;
   bool _isLoadingActivity = false;
   bool _showTopHeaderControls = true;
+  bool _imamPhotosShowHistory = false;
   final ScrollController _scrollController = ScrollController();
+
+  // Tracks a pending WhatsApp launch so we ask "Did you send it?" on return to app
+  ({JamaatMasjidInfo masjid, String phone, String personName})? _pendingWhatsAppTarget;
+  bool _hasLeftAppForWhatsApp = false;
+  bool _isWhatsAppConfirmDialogOpen = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _filter = widget.initialFilter;
     MasjidPhotoService.instance.addListener(_onPhotosChanged);
+    ImamNoticeService.loadWhatsAppLogs().then((_) {
+      if (mounted) setState(() {});
+    });
     _fetchActivityStats();
     _scrollController.addListener(_onScroll);
   }
@@ -55,10 +72,33 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     MasjidPhotoService.instance.removeListener(_onPhotosChanged);
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_pendingWhatsAppTarget != null &&
+        (state == AppLifecycleState.inactive ||
+            state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden)) {
+      _hasLeftAppForWhatsApp = true;
+    } else if (state == AppLifecycleState.resumed &&
+        _pendingWhatsAppTarget != null &&
+        _hasLeftAppForWhatsApp &&
+        !_isWhatsAppConfirmDialogOpen) {
+      final target = _pendingWhatsAppTarget!;
+      _pendingWhatsAppTarget = null;
+      _hasLeftAppForWhatsApp = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _showWhatsAppReturnConfirmDialog(target);
+        }
+      });
+    }
   }
 
   void _onScroll() {
@@ -78,6 +118,7 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
   Future<void> _fetchActivityStats() async {
     setState(() => _isLoadingActivity = true);
     MasjidPhotoService.instance.fetchAllRemote();
+    ImamNoticeService.loadWhatsAppLogs();
     final stats = await AppActivityService.fetchDailyStats();
     final lifetime = await AppActivityService.fetchLifetimeStats();
     final heartbeats = await AppActivityService.fetchImamHeartbeats();
@@ -231,8 +272,314 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
     }
   }
 
+  /// Resolves the Imam's 10-day reminder state for a masjid:
+  /// 'confirmed' (Timings OK), 'later' (Remind Later), 'notice_shown' (Popup shown, no choice yet),
+  /// 'editing', 'updated', 'linked', or null (no linked Imam record).
+  String? _resolveImamReminderState(
+    ImamHeartbeat? hb,
+    DateTime? latestTimingDate, {
+    required bool isOverdue,
+    required bool isForceInstant,
+  }) {
+    if (hb == null) return null;
+    if (hb.lastAction == 'editing') return 'editing';
+
+    if (hb.reminderStatus == 'confirmed' || hb.reminderStatus == 'later') {
+      if (latestTimingDate != null && hb.reminderActionAt != null) {
+        final actionDay = DateTime(
+          hb.reminderActionAt!.year,
+          hb.reminderActionAt!.month,
+          hb.reminderActionAt!.day,
+        );
+        if (latestTimingDate.isAfter(actionDay)) {
+          return 'updated';
+        }
+      }
+      return hb.reminderStatus;
+    }
+
+    // Older v1.5.7 builds left `notice_shown = true` even after the Imam saved
+    // updated timings (`last_action = 'updated'`). Prioritize `updated` whenever
+    // the Imam updated timings or the masjid is no longer overdue.
+    if ((hb.reminderStatus == 'updated' || hb.lastAction == 'updated') &&
+        (!isOverdue || !hb.noticeShown)) {
+      return 'updated';
+    }
+    if (hb.noticeShown &&
+        hb.lastAction != 'updated' &&
+        (isOverdue || isForceInstant)) {
+      return 'notice_shown';
+    }
+    if (hb.reminderStatus == 'updated' || hb.lastAction == 'updated') {
+      return 'updated';
+    }
+    return 'linked';
+  }
+
+  String _formatImamMoment(ImamHeartbeat hb, {bool useReminderMoment = false}) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final dt = useReminderMoment
+        ? (hb.reminderActionAt ?? hb.lastActiveTimestamp)
+        : hb.lastActiveTimestamp;
+    final rawDate = useReminderMoment && hb.reminderActionDate.isNotEmpty
+        ? hb.reminderActionDate
+        : hb.lastActiveDate;
+    final rawTime = useReminderMoment && hb.reminderActionTime.isNotEmpty
+        ? hb.reminderActionTime
+        : hb.lastActiveTime;
+
+    if (dt != null) {
+      final hh = dt.hour.toString().padLeft(2, '0');
+      final mm = dt.minute.toString().padLeft(2, '0');
+      final timePart = rawTime.isNotEmpty ? rawTime : '$hh:$mm';
+      return '${dt.day.toString().padLeft(2, '0')} ${months[dt.month - 1]} • $timePart';
+    }
+    if (rawDate.isNotEmpty && rawTime.isNotEmpty) return '$rawDate • $rawTime';
+    if (rawDate.isNotEmpty) return rawDate;
+    return rawTime;
+  }
+
+  String _formatWaSentMoment(DateTime dt) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final amPm = dt.hour >= 12 ? 'PM' : 'AM';
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '${dt.day.toString().padLeft(2, '0')} ${months[dt.month - 1]} • $hour12:$mm $amPm';
+  }
+
+  Future<void> _showWhatsAppReturnConfirmDialog(
+    ({JamaatMasjidInfo masjid, String phone, String personName}) target,
+  ) async {
+    if (!mounted || _isWhatsAppConfirmDialogOpen) return;
+    _isWhatsAppConfirmDialogOpen = true;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final useUrdu = _isUrdu;
+    final urduFont = _urduFont;
+    final masjidName = useUrdu ? target.masjid.getNameFor('urdu') : target.masjid.nameKey;
+    final recipientLabel = target.personName.trim().isNotEmpty
+        ? '${target.personName.trim()} (${target.phone})'
+        : target.phone;
+
+    try {
+      final didSend = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF1E282A) : Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          titlePadding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
+          contentPadding: const EdgeInsets.fromLTRB(18, 4, 18, 14),
+          actionsPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF16A34A).withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.chat_rounded, color: Color(0xFF16A34A), size: 22),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  useUrdu
+                      ? 'کیا آپ نے واٹس ایپ پیغام بھیج دیا؟'
+                      : 'Did you send the WhatsApp message?',
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: urduFont,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF141D1F) : const Color(0xFFF0FDF4),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: const Color(0xFF16A34A).withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      masjidName,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: urduFont,
+                        color: isDark ? Colors.white : Colors.black87,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      recipientLabel,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? const Color(0xFF86EFAC) : const Color(0xFF15803D),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                useUrdu
+                    ? 'اگر آپ نے واٹس ایپ میں صرف چیٹ کھولی لیکن پیغام نہیں بھیجا تو "نہیں بھیجا" منتخب کریں۔'
+                    : 'If you opened the chat without pressing Send in WhatsApp, tap "No, Not Sent".',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontFamily: urduFont,
+                  color: isDark ? Colors.white60 : Colors.black54,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: isDark ? Colors.white70 : Colors.black87,
+                      side: BorderSide(color: isDark ? Colors.white24 : Colors.black26),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 17, color: Color(0xFFDC2626)),
+                    label: Text(
+                      useUrdu ? 'نہیں بھیجا' : 'No, Not Sent',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                    ),
+                    onPressed: () => Navigator.of(ctx).pop(false),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF16A34A),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    icon: const Icon(Icons.check_circle_rounded, size: 17),
+                    label: Text(
+                      useUrdu ? 'جی ہاں، بھیج دیا' : 'Yes, Sent',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, fontFamily: urduFont),
+                    ),
+                    onPressed: () => Navigator.of(ctx).pop(true),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      if (didSend == true) {
+        await ImamNoticeService.markWhatsAppSent(
+          masjidId: target.masjid.id,
+          contactName: target.personName,
+          phone: target.phone,
+        );
+        if (mounted) {
+          setState(() {});
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                useUrdu
+                    ? '💬 $masjidName کو واٹس ایپ بھیجے گئے میں محفوظ کر لیا گیا!'
+                    : '💬 Marked WhatsApp Sent for $masjidName!',
+                style: TextStyle(fontFamily: urduFont),
+              ),
+              backgroundColor: const Color(0xFF15803D),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+      }
+    } finally {
+      _isWhatsAppConfirmDialogOpen = false;
+    }
+  }
+
+  Future<void> _confirmResetAllWhatsAppMarks(int currentSentCount) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final useUrdu = _isUrdu;
+    final urduFont = _urduFont;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF1E282A) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          useUrdu ? 'تمام واٹس ایپ نشانات صاف کریں؟' : 'Reset All WhatsApp Sent Marks?',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, fontFamily: urduFont),
+        ),
+        content: Text(
+          useUrdu
+              ? 'یہ تمام مساجد ($currentSentCount) کو دوبارہ "واٹس ایپ نہیں بھیجا گیا" پر سیٹ کر دے گا تاکہ آپ نئے سرے سے پیغامات بھیج سکیں۔'
+              : 'This clears all $currentSentCount "WA Sent" marks back to "Not Sent" so you can start a fresh round of WhatsApp reminders.',
+          style: TextStyle(fontSize: 13, fontFamily: urduFont),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(useUrdu ? 'منسوخ' : 'Cancel', style: TextStyle(fontFamily: urduFont)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(useUrdu ? 'سب صاف کریں' : 'Reset All', style: TextStyle(fontFamily: urduFont)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ImamNoticeService.clearAllWhatsAppSentMarks();
+    if (mounted) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            useUrdu
+                ? 'تمام واٹس ایپ نشانات صاف کر دیے گئے!'
+                : 'All WhatsApp Sent marks cleared for a new round!',
+            style: TextStyle(fontFamily: urduFont),
+          ),
+          backgroundColor: const Color(0xFF1B4332),
+        ),
+      );
+    }
+  }
+
   Future<void> _shareReport(
-    List<({JamaatMasjidInfo masjid, JamaatTiming timing, DateTime? latestDate, List<String> updatedPrayers})> items,
+    List<({
+      JamaatMasjidInfo masjid,
+      JamaatTiming timing,
+      DateTime? latestDate,
+      List<String> updatedPrayers,
+      ImamHeartbeat? heartbeat,
+      String? imamState,
+      WhatsAppSentRecord? waRecord,
+      bool waSentActive,
+    })> items,
   ) async {
     final isUrdu = _isUrdu;
     final urduFont = _urduFont;
@@ -256,6 +603,14 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
     final dateFormatted = '$dayStr $monthStr ${now.year}';
 
     final filterLabel = switch (_filter) {
+      'wa_sent' => isUrdu ? 'واٹس ایپ بھیجا گیا (WA Sent)' : 'WhatsApp Sent',
+      'wa_not_sent' => isUrdu ? 'واٹس ایپ نہیں بھیجا گیا (WA Not Sent)' : 'WhatsApp Not Sent',
+      'stale_wa_not_sent' => isUrdu
+          ? '> ${ImamNoticeService.settings.overdueDays} دن سے زائد اور واٹس ایپ باقی'
+          : 'Overdue & WhatsApp Not Sent',
+      'imam_confirmed' => isUrdu ? 'امام تصدیق: اوقات درست ہیں' : 'Imam Confirmed: Timings OK',
+      'imam_later' => isUrdu ? 'امام انتخاب: بعد میں (Remind Later)' : 'Imam Selected: Remind Later',
+      'imam_shown' => isUrdu ? 'یاد دہانی دکھائی گئی (جواب باقی)' : 'Reminder Shown (Awaiting Choice)',
       'today' => isUrdu ? 'آج (Today)' : 'Today',
       'week' => isUrdu ? 'اس ہفتے (گزشتہ 7 دن)' : 'This Week (Last 7 Days)',
       'month' => isUrdu ? 'اس ماہ (گزشتہ 30 دن)' : 'This Month (Last 30 Days)',
@@ -283,6 +638,31 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
         }
       } else {
         buffer.writeln(isUrdu ? '   • اوقات: طے شدہ (بنیادی)' : '   • Timings: Default (Base)');
+      }
+      if (item.heartbeat != null) {
+        final hb = item.heartbeat!;
+        if (item.imamState == 'confirmed') {
+          buffer.writeln(isUrdu
+              ? '   • امام جواب: ✔️ اوقات بالکل درست ہیں (${_formatImamMoment(hb, useReminderMoment: true)})'
+              : '   • Imam Status: ✔️ Confirmed Timings OK (${_formatImamMoment(hb, useReminderMoment: true)})');
+        } else if (item.imamState == 'later') {
+          buffer.writeln(isUrdu
+              ? '   • امام جواب: 🟡 بعد میں / Remind Later (${_formatImamMoment(hb, useReminderMoment: true)})'
+              : '   • Imam Status: 🟡 Selected Remind Later (${_formatImamMoment(hb, useReminderMoment: true)})');
+        } else if (item.imamState == 'notice_shown') {
+          buffer.writeln(isUrdu
+              ? '   • امام جواب: 🔔 یاد دہانی دکھائی گئی — جواب باقی (${_formatImamMoment(hb)})'
+              : '   • Imam Status: 🔔 Reminder Shown — Awaiting Choice (${_formatImamMoment(hb)})');
+        }
+      }
+      if (item.waSentActive && item.waRecord != null) {
+        final rec = item.waRecord!;
+        final who = rec.contactName.isNotEmpty ? ' - ${rec.contactName}' : '';
+        buffer.writeln(isUrdu
+            ? '   • واٹس ایپ: 💬 بھیج دیا گیا (${_formatWaSentMoment(rec.sentAt)}$who)'
+            : '   • WhatsApp: 💬 Sent (${_formatWaSentMoment(rec.sentAt)}$who)');
+      } else {
+        buffer.writeln(isUrdu ? '   • واٹس ایپ: ⏳ نہیں بھیجا گیا' : '   • WhatsApp: ⏳ Not Sent');
       }
       buffer.writeln();
       counter++;
@@ -323,16 +703,43 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
     String t(String en, String ur) => useUrdu ? ur : en;
     final urduFont = useUrdu ? AppTheme.getFontForLanguage(context, 'urdu') : null;
 
-    // Collect info with calculated latest update dates
+    final heartbeatByMasjid = <String, ImamHeartbeat>{
+      for (final hb in _imamHeartbeats)
+        if (hb.masjidId.isNotEmpty) hb.masjidId: hb,
+    };
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final sevenDaysAgo = today.subtract(const Duration(days: 7));
+    final overdueDays = ImamNoticeService.settings.overdueDays;
+    final overdueCutoff = today.subtract(Duration(days: overdueDays));
+    final thirtyDaysAgo = today.subtract(const Duration(days: 30));
+
+    // Collect info with calculated latest update dates, Imam reminder responses & WhatsApp Sent status
     final records = allMasajid.map((m) {
       final timing = JamaatTimesService.instance.getTimingFor(m);
       final latestDate = _getLatestUpdateDate(timing);
       final updatedPrayers = _getUpdatedPrayersList(timing, useUrdu);
+      final hb = heartbeatByMasjid[m.id];
+      final isOverdue = !m.isHidden && (latestDate == null || latestDate.isBefore(overdueCutoff));
+      final isForceInstant = ImamNoticeService.settings.isForceInstant(m.id);
+      final imamState = _resolveImamReminderState(
+        hb,
+        latestDate,
+        isOverdue: isOverdue,
+        isForceInstant: isForceInstant,
+      );
+      final waRec = ImamNoticeService.getWhatsAppRecord(m.id);
+      final waSentActive = ImamNoticeService.isWhatsAppSentForCycle(m.id, latestDate);
       return (
         masjid: m,
         timing: timing,
         latestDate: latestDate,
         updatedPrayers: updatedPrayers,
+        heartbeat: hb,
+        imamState: imamState,
+        waRecord: waRec,
+        waSentActive: waSentActive,
       );
     }).toList();
 
@@ -348,13 +755,6 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
       return 0;
     });
 
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final sevenDaysAgo = today.subtract(const Duration(days: 7));
-    final overdueDays = ImamNoticeService.settings.overdueDays;
-    final overdueCutoff = today.subtract(Duration(days: overdueDays));
-    final thirtyDaysAgo = today.subtract(const Duration(days: 30));
-
     final updatedToday = records.where((r) => r.latestDate != null && !r.latestDate!.isBefore(today)).length;
     final updatedThisWeek = records.where((r) => r.latestDate != null && !r.latestDate!.isBefore(sevenDaysAgo)).length;
     final updatedThisMonth = records.where((r) => r.latestDate != null && !r.latestDate!.isBefore(thirtyDaysAgo)).length;
@@ -363,8 +763,23 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
         .length;
     final totalDefault = records.where((r) => r.latestDate == null).length;
     final totalHidden = records.where((r) => r.masjid.isHidden).length;
-    final totalImamPhotos = records
+    final totalAllImamPhotos = records
         .where((r) => MasjidPhotoService.instance.isUploadedByImam(r.masjid.id))
+        .length;
+    final totalImamPhotos = records
+        .where((r) => MasjidPhotoService.instance.isUnseenImamPhoto(r.masjid.id))
+        .length;
+    final totalImamConfirmed = records.where((r) => r.imamState == 'confirmed').length;
+    final totalImamLater = records.where((r) => r.imamState == 'later').length;
+    final totalImamNoticeShown = records.where((r) => r.imamState == 'notice_shown').length;
+    final totalWaSent = records.where((r) => !r.masjid.isHidden && r.waSentActive).length;
+    final totalWaNotSent = records.where((r) => !r.masjid.isHidden && !r.waSentActive).length;
+    final totalOverdueWaNotSent = records
+        .where((r) =>
+            !r.masjid.isHidden &&
+            (r.latestDate == null || r.latestDate!.isBefore(overdueCutoff)) &&
+            r.imamState != 'confirmed' &&
+            !r.waSentActive)
         .length;
 
     // Filtering
@@ -379,7 +794,21 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
         if (!name.contains(q) && !addr.contains(q) && !urduName.contains(q) && !urduAddr.contains(q)) return false;
       }
       // Timeframe & status filter
-      if (_filter == 'today') {
+      if (_filter == 'wa_sent') {
+        if (r.masjid.isHidden || !r.waSentActive) return false;
+      } else if (_filter == 'wa_not_sent') {
+        if (r.masjid.isHidden || r.waSentActive) return false;
+      } else if (_filter == 'stale_wa_not_sent') {
+        if (r.masjid.isHidden) return false;
+        final isStale = r.latestDate == null || r.latestDate!.isBefore(overdueCutoff);
+        if (!isStale || r.imamState == 'confirmed' || r.waSentActive) return false;
+      } else if (_filter == 'imam_confirmed') {
+        if (r.imamState != 'confirmed') return false;
+      } else if (_filter == 'imam_later') {
+        if (r.imamState != 'later') return false;
+      } else if (_filter == 'imam_shown') {
+        if (r.imamState != 'notice_shown') return false;
+      } else if (_filter == 'today') {
         if (r.latestDate == null || r.latestDate!.isBefore(today)) return false;
       } else if (_filter == 'week') {
         if (r.latestDate == null || r.latestDate!.isBefore(sevenDaysAgo)) return false;
@@ -393,10 +822,22 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
       } else if (_filter == 'hidden') {
         if (!r.masjid.isHidden) return false;
       } else if (_filter == 'imam_photos') {
-        if (!MasjidPhotoService.instance.isUploadedByImam(r.masjid.id)) return false;
+        if (_imamPhotosShowHistory) {
+          if (!MasjidPhotoService.instance.isUploadedByImam(r.masjid.id)) return false;
+        } else {
+          if (!MasjidPhotoService.instance.isUnseenImamPhoto(r.masjid.id)) return false;
+        }
       }
       return true;
     }).toList();
+
+    if (_filter == 'imam_photos') {
+      filtered.sort((a, b) {
+        final pa = MasjidPhotoService.instance.getPhoto(a.masjid.id)?.updatedAt ?? '';
+        final pb = MasjidPhotoService.instance.getPhoto(b.masjid.id)?.updatedAt ?? '';
+        return pb.compareTo(pa);
+      });
+    }
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF12181A) : const Color(0xFFF4F6F6),
@@ -485,6 +926,9 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                   final sample = filtered.isNotEmpty ? filtered.first.masjid : allMasajid.first;
                   ImamNoticeService.showNoticeDialog(context, sample, isPreview: true);
                   break;
+                case 'reset_wa_logs':
+                  await _confirmResetAllWhatsAppMarks(totalWaSent);
+                  break;
                 case 'unlink_imam':
                   final sm = ScaffoldMessenger.of(context);
                   await JamaatTimesService.instance.unlinkImamMasjid();
@@ -514,6 +958,21 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                       child: Text(
                         t('Preview Imam Notice Popup (Test)', 'امام پاپ اپ نوٹس دیکھیں (ٹیسٹ)'),
                         style: TextStyle(fontFamily: urduFont, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'reset_wa_logs',
+                child: Row(
+                  children: [
+                    const Icon(Icons.restart_alt_rounded, size: 18, color: Color(0xFFD97706)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        t('Reset All WhatsApp Sent Marks ($totalWaSent)', 'تمام واٹس ایپ نشانات صاف کریں ($totalWaSent)'),
+                        style: TextStyle(fontFamily: urduFont, fontSize: 13, fontWeight: FontWeight.w600),
                       ),
                     ),
                   ],
@@ -754,7 +1213,7 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                                   children: visibleHeartbeats.map((hb) {
                                     final isPopupShown = hb.noticeShown;
                                     final isInstant = hb.noticeType == 'instant';
-                                    final action = hb.lastAction; // 'confirmed', 'updated', 'later', 'editing', 'opened'
+                                    final action = hb.effectiveAction; // 'confirmed', 'updated', 'later', 'editing', 'opened'
 
                                     Color badgeBg;
                                     Color badgeBorder;
@@ -767,7 +1226,7 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                                       badgeBorder = const Color(0xFF10B981);
                                       actionIcon = Icons.check_circle_rounded;
                                       actionColor = const Color(0xFF10B981);
-                                      actionLabel = '✔️ Confirmed Up-to-Date';
+                                      actionLabel = '✔️ Timings OK';
                                     } else if (action == 'updated') {
                                       badgeBg = isDark ? const Color(0xFF064E3B) : const Color(0xFFD1FAE5);
                                       badgeBorder = const Color(0xFF10B981);
@@ -779,19 +1238,13 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                                       badgeBorder = const Color(0xFFF59E0B);
                                       actionIcon = Icons.snooze_rounded;
                                       actionColor = const Color(0xFFD97706);
-                                      actionLabel = '🟡 Postponed (Later)';
+                                      actionLabel = '🟡 Remind Later';
                                     } else if (action == 'editing') {
                                       badgeBg = isDark ? const Color(0xFF1E3A8A) : const Color(0xFFDBEAFE);
                                       badgeBorder = const Color(0xFF3B82F6);
                                       actionIcon = Icons.edit_calendar_rounded;
                                       actionColor = const Color(0xFF2563EB);
                                       actionLabel = '✏️ Editing';
-                                    } else if (action == 'opened') {
-                                      badgeBg = isDark ? const Color(0xFF1F2937) : const Color(0xFFF3F4F6);
-                                      badgeBorder = const Color(0xFF10B981);
-                                      actionIcon = Icons.login_rounded;
-                                      actionColor = const Color(0xFF10B981);
-                                      actionLabel = '📱 Logged In';
                                     } else if (isPopupShown) {
                                       badgeBg = isInstant
                                           ? (isDark ? const Color(0xFF78350F) : const Color(0xFFFEF3C7))
@@ -799,7 +1252,13 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                                       badgeBorder = isInstant ? const Color(0xFFF59E0B) : const Color(0xFFF97316);
                                       actionIcon = isInstant ? Icons.bolt_rounded : Icons.warning_amber_rounded;
                                       actionColor = isInstant ? const Color(0xFFD97706) : const Color(0xFFEA580C);
-                                      actionLabel = isInstant ? '⚡ Instant Notice' : '⚠️ Overdue Notice';
+                                      actionLabel = isInstant ? '⚡ Instant Notice Shown' : '🔔 Reminder Shown';
+                                    } else if (action == 'opened') {
+                                      badgeBg = isDark ? const Color(0xFF1F2937) : const Color(0xFFF3F4F6);
+                                      badgeBorder = const Color(0xFF10B981);
+                                      actionIcon = Icons.login_rounded;
+                                      actionColor = const Color(0xFF10B981);
+                                      actionLabel = '📱 Logged In';
                                     } else {
                                       badgeBg = isDark ? const Color(0xFF1F2937) : const Color(0xFFF3F4F6);
                                       badgeBorder = isDark ? Colors.white12 : Colors.black12;
@@ -1040,6 +1499,62 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                             _buildFilterChip('all', t('All (${allMasajid.length})', 'تمام (${allMasajid.length})'), isDark, urduFont: urduFont),
                             const SizedBox(width: 8),
                             _buildFilterChip(
+                              'wa_sent',
+                              t('💬 WA Sent ($totalWaSent)', '💬 واٹس ایپ بھیجا ($totalWaSent)'),
+                              isDark,
+                              accentColor: const Color(0xFF16A34A),
+                              highlightWhenInactive: totalWaSent > 0,
+                              urduFont: urduFont,
+                            ),
+                            const SizedBox(width: 8),
+                            _buildFilterChip(
+                              'wa_not_sent',
+                              t('⏳ WA Not Sent ($totalWaNotSent)', '⏳ واٹس ایپ باقی ($totalWaNotSent)'),
+                              isDark,
+                              accentColor: const Color(0xFF0284C7),
+                              highlightWhenInactive: totalWaSent > 0 && totalWaNotSent > 0,
+                              urduFont: urduFont,
+                            ),
+                            const SizedBox(width: 8),
+                            _buildFilterChip(
+                              'stale_wa_not_sent',
+                              t('⚠️ Overdue & No WA ($totalOverdueWaNotSent)', '⚠️ زائد مدت و واٹس ایپ باقی ($totalOverdueWaNotSent)'),
+                              isDark,
+                              accentColor: const Color(0xFFDC2626),
+                              highlightWhenInactive: totalOverdueWaNotSent > 0,
+                              urduFont: urduFont,
+                            ),
+                            const SizedBox(width: 8),
+                            _buildFilterChip(
+                              'imam_confirmed',
+                              t('✔️ Timings OK ($totalImamConfirmed)', '✔️ اوقات درست ($totalImamConfirmed)'),
+                              isDark,
+                              accentColor: const Color(0xFF059669),
+                              highlightWhenInactive: totalImamConfirmed > 0,
+                              urduFont: urduFont,
+                            ),
+                            const SizedBox(width: 8),
+                            _buildFilterChip(
+                              'imam_later',
+                              t('🟡 Remind Later ($totalImamLater)', '🟡 بعد میں ($totalImamLater)'),
+                              isDark,
+                              accentColor: const Color(0xFFD97706),
+                              highlightWhenInactive: totalImamLater > 0,
+                              urduFont: urduFont,
+                            ),
+                            if (totalImamNoticeShown > 0 || _filter == 'imam_shown') ...[
+                              const SizedBox(width: 8),
+                              _buildFilterChip(
+                                'imam_shown',
+                                t('🔔 Notice Shown ($totalImamNoticeShown)', '🔔 نوٹس دکھایا گیا ($totalImamNoticeShown)'),
+                                isDark,
+                                accentColor: const Color(0xFFEA580C),
+                                highlightWhenInactive: totalImamNoticeShown > 0,
+                                urduFont: urduFont,
+                              ),
+                            ],
+                            const SizedBox(width: 8),
+                            _buildFilterChip(
                               'imam_photos',
                               t('📷 Imam Photos ($totalImamPhotos)', '📷 امام تصاویر ($totalImamPhotos)'),
                               isDark,
@@ -1072,17 +1587,114 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
             duration: const Duration(milliseconds: 250),
           ),
 
+          // ── Imam Photos Sub-Bar (Unseen vs Daily History + Clear All Seen) ──
+          if (_filter == 'imam_photos')
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1E1B2E) : const Color(0xFFF5F3FF),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: const Color(0xFF7C3AED).withValues(alpha: isDark ? 0.45 : 0.3),
+                ),
+              ),
+              child: Row(
+                children: [
+                  _buildSegmentTab(
+                    label: t('🟣 New ($totalImamPhotos)', '🟣 نئی ($totalImamPhotos)'),
+                    isSelected: !_imamPhotosShowHistory,
+                    isDark: isDark,
+                    urduFont: urduFont,
+                    onTap: () => setState(() => _imamPhotosShowHistory = false),
+                  ),
+                  const SizedBox(width: 6),
+                  _buildSegmentTab(
+                    label: t('📅 Daily History ($totalAllImamPhotos)', '📅 یومیہ ریکارڈ ($totalAllImamPhotos)'),
+                    isSelected: _imamPhotosShowHistory,
+                    isDark: isDark,
+                    urduFont: urduFont,
+                    onTap: () => setState(() => _imamPhotosShowHistory = true),
+                  ),
+                  const Spacer(),
+                  if (totalImamPhotos > 0)
+                    InkWell(
+                      onTap: () async {
+                        final sm = ScaffoldMessenger.of(context);
+                        await MasjidPhotoService.instance.markAllImamPhotosSeen();
+                        if (mounted) {
+                          setState(() {});
+                          sm.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                useUrdu
+                                    ? 'تمام نئی تصاویر دیکھی گئیں — الرٹ صفر کر دیا گیا (تصاویر محفوظ ہیں)!'
+                                    : 'Cleared all seen alerts to 0 (masjid photos remain live)!',
+                                style: TextStyle(fontFamily: urduFont),
+                              ),
+                              backgroundColor: const Color(0xFF1B4332),
+                            ),
+                          );
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF7C3AED),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.done_all_rounded, size: 13, color: Colors.white),
+                            const SizedBox(width: 4),
+                            Text(
+                              t('Clear Seen', 'صاف کریں'),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                fontFamily: urduFont,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+
           // ── List of Masajid with Update Timestamps ──────────────
           Expanded(
             child: filtered.isEmpty
                 ? Center(
-                    child: Text(
-                      t('No matching masajid found', 'کوئی مسجد نہیں ملی'),
-                      style: TextStyle(
-                        color: isDark ? Colors.white54 : Colors.black54,
-                        fontSize: 14,
-                        fontFamily: urduFont,
-                      ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _filter == 'imam_photos' && !_imamPhotosShowHistory
+                              ? t('All Imam photo changes cleared ✓ (0 New)', 'تمام نئی تصاویر چیک ہو چکی ہیں ✓')
+                              : t('No matching masajid found', 'کوئی مسجد نہیں ملی'),
+                          style: TextStyle(
+                            color: isDark ? Colors.white54 : Colors.black54,
+                            fontSize: 14,
+                            fontFamily: urduFont,
+                          ),
+                        ),
+                        if (_filter == 'imam_photos' && !_imamPhotosShowHistory && totalAllImamPhotos > 0) ...[
+                          const SizedBox(height: 10),
+                          OutlinedButton.icon(
+                            onPressed: () => setState(() => _imamPhotosShowHistory = true),
+                            icon: const Icon(Icons.history_rounded, size: 16),
+                            label: Text(
+                              t('View Daily Photo History ($totalAllImamPhotos)', 'یومیہ ریکارڈ دیکھیں ($totalAllImamPhotos)'),
+                              style: TextStyle(fontFamily: urduFont, fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   )
                 : ListView.builder(
@@ -1091,17 +1703,72 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                     itemCount: filtered.length,
                     itemBuilder: (context, index) {
                       final item = filtered[index];
-                      return _buildMasjidLogCard(
+                      final isOverdue = !item.masjid.isHidden &&
+                          (item.latestDate == null || item.latestDate!.isBefore(overdueCutoff));
+
+                      Widget? dayGroupHeader;
+                      if (_filter == 'imam_photos') {
+                        final curGroup = MasjidPhotoService.instance.getPhoto(item.masjid.id)?.dayGroupKey ?? 'older';
+                        final prevGroup = index > 0
+                            ? (MasjidPhotoService.instance.getPhoto(filtered[index - 1].masjid.id)?.dayGroupKey ?? 'older')
+                            : null;
+                        if (curGroup != prevGroup) {
+                          final groupLabel = switch (curGroup) {
+                            'today' => t('⚡ Today', '⚡ آج تبدیل شدہ تصاویر'),
+                            'yesterday' => t('📅 Yesterday', '📅 کل تبدیل شدہ تصاویر'),
+                            'week' => t('🗓️ This Week', '🗓️ اس ہفتے'),
+                            _ => t('🗂️ Earlier Dates', '🗂️ سابقہ تاریخیں'),
+                          };
+                          dayGroupHeader = Padding(
+                            padding: EdgeInsets.only(top: index == 0 ? 2 : 8, bottom: 8),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF7C3AED).withValues(alpha: isDark ? 0.25 : 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    groupLabel,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.bold,
+                                      fontFamily: urduFont,
+                                      color: isDark ? const Color(0xFFD8B4FE) : const Color(0xFF6D28D9),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                      }
+
+                      final card = _buildMasjidLogCard(
                         context: context,
                         settings: settings,
                         masjid: item.masjid,
                         timing: item.timing,
                         latestDate: item.latestDate,
                         updatedPrayers: item.updatedPrayers,
+                        heartbeat: item.heartbeat,
+                        imamState: item.imamState,
+                        waRecord: item.waRecord,
+                        waSentActive: item.waSentActive,
+                        isOverdue: isOverdue,
                         isDark: isDark,
                         useUrdu: useUrdu,
                         urduFont: urduFont,
                       );
+
+                      if (dayGroupHeader != null) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [dayGroupHeader, card],
+                        );
+                      }
+                      return card;
                     },
                   ),
           ),
@@ -1535,6 +2202,11 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
     required JamaatTiming timing,
     required DateTime? latestDate,
     required List<String> updatedPrayers,
+    ImamHeartbeat? heartbeat,
+    String? imamState,
+    WhatsAppSentRecord? waRecord,
+    bool waSentActive = false,
+    bool isOverdue = false,
     required bool isDark,
     bool useUrdu = false,
     String? urduFont,
@@ -1805,9 +2477,13 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Icon(
-                                          Icons.phone_android_rounded,
-                                          size: 11,
-                                          color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
+                                          (waSentActive && waRecord?.phone == contacts[ci].phone)
+                                              ? Icons.mark_chat_read_rounded
+                                              : Icons.phone_android_rounded,
+                                          size: 11.5,
+                                          color: (waSentActive && waRecord?.phone == contacts[ci].phone)
+                                              ? const Color(0xFF16A34A)
+                                              : (isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857)),
                                         ),
                                         const SizedBox(width: 3),
                                         Flexible(
@@ -2014,23 +2690,23 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                             );
                           },
                         ),
-                        // Quick Masjid Exterior Photo badge (highlights when Imam uploaded a photo)
+                        // Quick Masjid Exterior Photo badge (highlights purple ONLY when unseen Imam upload)
                         Builder(
                           builder: (context) {
                             final photoRec = MasjidPhotoService.instance.getPhoto(masjid.id);
                             final hasPhoto = photoRec != null;
-                            final byImam = photoRec?.uploadedBy == 'imam';
+                            final isUnseenImam = MasjidPhotoService.instance.isUnseenImamPhoto(masjid.id);
                             return Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: byImam
+                                color: isUnseenImam
                                     ? (isDark ? const Color(0xFF7C3AED).withValues(alpha: 0.28) : const Color(0xFFF3E8FF))
                                     : hasPhoto
                                         ? (isDark ? const Color(0xFF10B981).withValues(alpha: 0.22) : const Color(0xFFECFDF5))
                                         : (isDark ? Colors.white.withValues(alpha: 0.07) : Colors.black.withValues(alpha: 0.04)),
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(
-                                  color: byImam
+                                  color: isUnseenImam
                                       ? const Color(0xFF8B5CF6).withValues(alpha: 0.55)
                                       : hasPhoto
                                           ? const Color(0xFF10B981).withValues(alpha: 0.45)
@@ -2046,7 +2722,7 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                                     Icon(
                                       Icons.photo_camera_rounded,
                                       size: 12,
-                                      color: byImam
+                                      color: isUnseenImam
                                           ? (isDark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9))
                                           : hasPhoto
                                               ? (isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857))
@@ -2054,8 +2730,8 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                                     ),
                                     const SizedBox(width: 4),
                                     Text(
-                                      byImam
-                                          ? t('Imam Photo', 'امام تصویر')
+                                      isUnseenImam
+                                          ? t('Imam Photo (New)', 'امام نئی تصویر')
                                           : hasPhoto
                                               ? t('Photo ✓', 'تصویر ✓')
                                               : t('+ Photo', '+ تصویر'),
@@ -2063,7 +2739,7 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
                                         fontFamily: urduFont,
-                                        color: byImam
+                                        color: isUnseenImam
                                             ? (isDark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9))
                                             : hasPhoto
                                                 ? (isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857))
@@ -2521,6 +3197,158 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
           const Divider(height: 1),
           const SizedBox(height: 10),
 
+          // ── Imam Photo Change Alert Bar (Date/Time + Thumbnail + Clear Seen) ──
+          Builder(
+            builder: (_) {
+              final photoRec = MasjidPhotoService.instance.getPhoto(masjid.id);
+              final isUnseenPhoto = MasjidPhotoService.instance.isUnseenImamPhoto(masjid.id);
+              final showInHistoryTab = _filter == 'imam_photos' &&
+                  _imamPhotosShowHistory &&
+                  photoRec != null &&
+                  photoRec.uploadedBy == 'imam';
+              if (!isUnseenPhoto && !showInHistoryTab) return const SizedBox.shrink();
+              if (photoRec == null) return const SizedBox.shrink();
+
+              final accent = isUnseenPhoto
+                  ? (isDark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9))
+                  : (isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857));
+              final bg = isUnseenPhoto
+                  ? (isDark ? const Color(0xFF2E1065).withValues(alpha: 0.45) : const Color(0xFFF5F3FF))
+                  : (isDark ? const Color(0xFF064E3B).withValues(alpha: 0.3) : const Color(0xFFECFDF5));
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: accent.withValues(alpha: isDark ? 0.5 : 0.35),
+                      width: 0.9,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      GestureDetector(
+                        onTap: () => MasjidPhotoService.showFullPhotoDialog(
+                          context,
+                          photoRec.bytes,
+                          displayName,
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.memory(
+                            photoRec.bytes,
+                            width: 38,
+                            height: 38,
+                            fit: BoxFit.cover,
+                            cacheWidth: 120,
+                            gaplessPlayback: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => MasjidPhotoService.showFullPhotoDialog(
+                            context,
+                            photoRec.bytes,
+                            displayName,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isUnseenPhoto
+                                    ? t('📷 Imam Changed Masjid Photo (New)', '📷 امام نے مسجد کی تصویر اپلوڈ کی (نئی)')
+                                    : t('📷 Imam Masjid Photo (✓ Seen)', '📷 امام کی اپلوڈ کردہ تصویر (✓ دیکھی گئی)'),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                  fontFamily: urduFont,
+                                  color: accent,
+                                ),
+                              ),
+                              const SizedBox(height: 1.5),
+                              Text(
+                                photoRec.formatWhenLabel(useUrdu: useUrdu),
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontFamily: urduFont,
+                                  color: isDark ? Colors.white70 : Colors.black87,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (isUnseenPhoto) ...[
+                        const SizedBox(width: 6),
+                        InkWell(
+                          onTap: () async {
+                            await MasjidPhotoService.instance.markImamPhotoSeen(masjid.id);
+                            if (mounted) setState(() {});
+                          },
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF7C3AED),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.check_rounded, size: 12, color: Colors.white),
+                                const SizedBox(width: 3),
+                                Text(
+                                  t('Clear Seen', 'صاف کریں'),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    fontFamily: urduFont,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+
+          // ── Developer WhatsApp Reminder Sent / Not Sent Bar ──
+          if (!masjid.isHidden) ...[
+            _buildWhatsAppStatusRow(
+              masjid: masjid,
+              waRecord: waRecord,
+              waSentActive: waSentActive,
+              isDark: isDark,
+              useUrdu: useUrdu,
+              urduFont: urduFont,
+            ),
+            const SizedBox(height: 8),
+          ],
+
+          // ── Imam 10-Day Reminder Response Status Banner ──────
+          if (heartbeat != null || isOverdue) ...[
+            _buildImamReminderStatusBanner(
+              heartbeat: heartbeat,
+              imamState: imamState,
+              isOverdue: isOverdue,
+              isDark: isDark,
+              useUrdu: useUrdu,
+              urduFont: urduFont,
+            ),
+            const SizedBox(height: 10),
+          ],
+
           // ── Prayer Timings Grid ──────────────────────────────
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -2577,6 +3405,448 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWhatsAppStatusRow({
+    required JamaatMasjidInfo masjid,
+    required WhatsAppSentRecord? waRecord,
+    required bool waSentActive,
+    required bool isDark,
+    required bool useUrdu,
+    String? urduFont,
+  }) {
+    String t(String en, String ur) => useUrdu ? ur : en;
+    final contacts = JamaatTimesService.instance.getMasjidContacts(masjid.id);
+
+    if (waSentActive && waRecord != null) {
+      final moment = _formatWaSentMoment(waRecord.sentAt);
+      final who = waRecord.contactName.isNotEmpty
+          ? (waRecord.phone.isNotEmpty && waRecord.phone != 'Manual'
+              ? '${waRecord.contactName} (${waRecord.phone})'
+              : waRecord.contactName)
+          : (waRecord.phone.isNotEmpty && waRecord.phone != 'Manual'
+              ? waRecord.phone
+              : t('Manual mark', 'دستی نشان'));
+      final accent = isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+      final bg = isDark
+          ? const Color(0xFF14532D).withValues(alpha: 0.42)
+          : const Color(0xFFF0FDF4);
+
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(
+            color: const Color(0xFF16A34A).withValues(alpha: isDark ? 0.5 : 0.38),
+            width: 0.9,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.mark_chat_read_rounded, size: 15, color: accent),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    t('💬 WhatsApp Reminder Sent', '💬 واٹس ایپ یاد دہانی بھیج دی گئی'),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: urduFont,
+                      color: accent,
+                    ),
+                  ),
+                  const SizedBox(height: 1.5),
+                  Text(
+                    '$moment • $who',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontFamily: urduFont,
+                      color: isDark ? Colors.white70 : Colors.black87,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            InkWell(
+              onTap: () async {
+                final sm = ScaffoldMessenger.of(context);
+                await ImamNoticeService.unmarkWhatsAppSent(masjid.id);
+                if (mounted) {
+                  setState(() {});
+                  sm.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        useUrdu
+                            ? 'واٹس ایپ نشان ہٹا دیا گیا (Not Sent)'
+                            : 'Moved back to WhatsApp Not Sent',
+                        style: TextStyle(fontFamily: urduFont),
+                      ),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                }
+              },
+              borderRadius: BorderRadius.circular(6),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.undo_rounded,
+                      size: 11.5,
+                      color: isDark ? Colors.white70 : Colors.black87,
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      t('Unmark', 'ہٹائیں'),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: urduFont,
+                        color: isDark ? Colors.white70 : Colors.black87,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Not sent for current timing cycle
+    final updatedAfterPreviousWa = waRecord != null && !waSentActive;
+    final accent = isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569);
+    final bg = isDark
+        ? Colors.white.withValues(alpha: 0.04)
+        : const Color(0xFFF8FAFC);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(
+          color: isDark ? Colors.white12 : Colors.black12,
+          width: 0.8,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.chat_bubble_outline_rounded, size: 14, color: accent),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t('⏳ WhatsApp: Not Sent', '⏳ واٹس ایپ: ابھی نہیں بھیجا گیا'),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: urduFont,
+                    color: accent,
+                  ),
+                ),
+                if (updatedAfterPreviousWa) ...[
+                  const SizedBox(height: 1),
+                  Text(
+                    t(
+                      'Last WA ${_formatWaSentMoment(waRecord.sentAt)} → Timings updated afterwards',
+                      'پچھلے واٹس ایپ (${_formatWaSentMoment(waRecord.sentAt)}) کے بعد اوقات اپڈیٹ ہوئے',
+                    ),
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontFamily: urduFont,
+                      color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (contacts.isNotEmpty) ...[
+            InkWell(
+              onTap: () {
+                if (contacts.length == 1) {
+                  _contactImam(masjid, contacts.first.phone, personName: contacts.first.name);
+                } else {
+                  _showPickContactForWhatsAppSheet(masjid, contacts);
+                }
+              },
+              borderRadius: BorderRadius.circular(6),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF16A34A).withValues(alpha: isDark ? 0.25 : 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: const Color(0xFF16A34A).withValues(alpha: 0.45),
+                    width: 0.8,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.send_rounded,
+                      size: 11,
+                      color: isDark ? const Color(0xFF86EFAC) : const Color(0xFF15803D),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      t('Send WA', 'واٹس ایپ'),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: urduFont,
+                        color: isDark ? const Color(0xFF86EFAC) : const Color(0xFF15803D),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
+          InkWell(
+            onTap: () async {
+              final primary = contacts.isNotEmpty ? contacts.first : null;
+              await ImamNoticeService.markWhatsAppSent(
+                masjidId: masjid.id,
+                contactName: primary?.name ?? '',
+                phone: primary?.phone ?? 'Manual',
+              );
+              if (mounted) setState(() {});
+            },
+            borderRadius: BorderRadius.circular(6),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+              decoration: BoxDecoration(
+                color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.check_rounded,
+                    size: 12,
+                    color: isDark ? Colors.white70 : Colors.black87,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    t('Mark Sent', 'بھیجا گیا'),
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: urduFont,
+                      color: isDark ? Colors.white70 : Colors.black87,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPickContactForWhatsAppSheet(JamaatMasjidInfo masjid, List<MasjidContact> contacts) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final useUrdu = _isUrdu;
+    final urduFont = _urduFont;
+    final masjidName = useUrdu ? masjid.getNameFor('urdu') : masjid.nameKey;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: isDark ? const Color(0xFF1E282A) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                useUrdu ? '$masjidName — کس کو واٹس ایپ بھیجنا ہے؟' : 'Send WhatsApp for $masjidName to:',
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.bold,
+                  fontFamily: urduFont,
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (final c in contacts)
+                ListTile(
+                  dense: true,
+                  leading: const CircleAvatar(
+                    radius: 16,
+                    backgroundColor: Color(0x2216A34A),
+                    child: Icon(Icons.chat_rounded, size: 16, color: Color(0xFF16A34A)),
+                  ),
+                  title: Text(
+                    c.name.isNotEmpty ? c.name : (useUrdu ? 'رابطہ نمبر' : 'Contact'),
+                    style: TextStyle(fontWeight: FontWeight.bold, fontFamily: urduFont),
+                  ),
+                  subtitle: Text(c.phone, style: const TextStyle(fontFamily: 'monospace')),
+                  trailing: const Icon(Icons.send_rounded, size: 18, color: Color(0xFF16A34A)),
+                  onTap: () {
+                    Navigator.of(sheetCtx).pop();
+                    _contactImam(masjid, c.phone, personName: c.name);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImamReminderStatusBanner({
+    required ImamHeartbeat? heartbeat,
+    required String? imamState,
+    required bool isOverdue,
+    required bool isDark,
+    required bool useUrdu,
+    String? urduFont,
+  }) {
+    String t(String en, String ur) => useUrdu ? ur : en;
+
+    IconData icon;
+    Color accent;
+    Color bg;
+    String title;
+    String subtitle = '';
+
+    if (imamState == 'confirmed' && heartbeat != null) {
+      final moment = _formatImamMoment(heartbeat, useReminderMoment: true);
+      final isActive = heartbeat.isConfirmedWindowActive;
+      String windowNote = '';
+      if (isActive && heartbeat.reminderSnoozedUntil != null) {
+        final daysLeft = math.max(1, heartbeat.reminderSnoozedUntil!.difference(DateTime.now()).inDays + 1);
+        windowNote = useUrdu ? ' • ۵ دن تصدیق فعال ($daysLeft دن باقی)' : ' • 5d quiet active (${daysLeft}d left)';
+      } else if (!isActive) {
+        windowNote = useUrdu ? ' • ۵ دن کی مدت مکمل' : ' • 5d quiet window ended';
+      }
+      icon = Icons.verified_user_rounded;
+      accent = isDark ? const Color(0xFF34D399) : const Color(0xFF047857);
+      bg = isDark ? const Color(0xFF064E3B).withValues(alpha: 0.45) : const Color(0xFFECFDF5);
+      title = t('✔️ Imam Confirmed: Timings are Okay', '✔️ امام کی تصدیق: اوقات بالکل درست ہیں');
+      subtitle = '$moment$windowNote';
+    } else if (imamState == 'later' && heartbeat != null) {
+      final moment = _formatImamMoment(heartbeat, useReminderMoment: true);
+      final stillSnoozed = heartbeat.reminderSnoozedUntil != null &&
+          DateTime.now().isBefore(heartbeat.reminderSnoozedUntil!);
+      final snoozeNote = stillSnoozed
+          ? (useUrdu ? ' • کل دوبارہ یاد دہانی آئے گی' : ' • Snoozed until tomorrow')
+          : (useUrdu ? ' • دوبارہ یاد دہانی واجب' : ' • Due for next reminder');
+      icon = Icons.snooze_rounded;
+      accent = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+      bg = isDark ? const Color(0xFF78350F).withValues(alpha: 0.45) : const Color(0xFFFFFBEB);
+      title = t('🟡 Imam Selected: Remind Later', '🟡 امام کا انتخاب: بعد میں (Remind Later)');
+      subtitle = '$moment$snoozeNote';
+    } else if (imamState == 'notice_shown' && heartbeat != null) {
+      final moment = _formatImamMoment(heartbeat);
+      icon = Icons.notifications_active_rounded;
+      accent = isDark ? const Color(0xFFFB923C) : const Color(0xFFC2410C);
+      bg = isDark ? const Color(0xFF7C2D12).withValues(alpha: 0.45) : const Color(0xFFFFF7ED);
+      title = t('🔔 10-Day Reminder Shown — No Selection Yet', '🔔 ۱۰ دن کی یاد دہانی دکھائی گئی — انتخاب باقی');
+      subtitle = moment;
+    } else if (imamState == 'editing' && heartbeat != null) {
+      final moment = _formatImamMoment(heartbeat);
+      icon = Icons.edit_calendar_rounded;
+      accent = isDark ? const Color(0xFF60A5FA) : const Color(0xFF1D4ED8);
+      bg = isDark ? const Color(0xFF1E3A8A).withValues(alpha: 0.4) : const Color(0xFFEFF6FF);
+      title = t('✏️ Imam Opened Timing Editor', '✏️ امام اوقات تبدیل کر رہے ہیں');
+      subtitle = moment;
+    } else if (imamState == 'updated' && heartbeat != null && !isOverdue) {
+      final moment = _formatImamMoment(heartbeat, useReminderMoment: true);
+      icon = Icons.check_circle_outline_rounded;
+      accent = isDark ? const Color(0xFF6EE7B7) : const Color(0xFF065F46);
+      bg = isDark ? const Color(0xFF064E3B).withValues(alpha: 0.25) : const Color(0xFFF0FDF4);
+      title = t('⏱️ Imam Updated Timings in App', '⏱️ امام نے ایپ میں اوقات اپڈیٹ کیے');
+      subtitle = moment;
+    } else if (heartbeat != null) {
+      final moment = _formatImamMoment(heartbeat);
+      icon = isOverdue ? Icons.pending_actions_rounded : Icons.phone_iphone_rounded;
+      accent = isOverdue
+          ? (isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C))
+          : (isDark ? Colors.white60 : Colors.black54);
+      bg = isOverdue
+          ? (isDark ? const Color(0xFF450A0A).withValues(alpha: 0.4) : const Color(0xFFFEF2F2))
+          : (isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF8FAFC));
+      title = isOverdue
+          ? t('⚠️ Overdue — No Reminder Response Yet', '⚠️ ۱۰ دن سے زائد — امام کا جواب ابھی موصول نہیں ہوا')
+          : t('📱 Imam Device Linked', '📱 امام کا فون منسلک ہے');
+      subtitle = '${t("Last app open: ", "آخری بار ایپ کھولی: ")}$moment';
+    } else {
+      icon = Icons.link_off_rounded;
+      accent = isDark ? Colors.white54 : Colors.grey.shade700;
+      bg = isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC);
+      title = t('ℹ️ Overdue — No Imam Device Linked Yet', 'ℹ️ ۱۰ دن سے زائد — اس مسجد کے امام کا فون ابھی منسلک نہیں');
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(
+          color: accent.withValues(alpha: isDark ? 0.45 : 0.35),
+          width: 0.9,
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(icon, size: 15, color: accent),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: urduFont,
+                    color: accent,
+                  ),
+                ),
+                if (subtitle.isNotEmpty) ...[
+                  const SizedBox(height: 1.5),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontFamily: urduFont,
+                      color: isDark ? Colors.white70 : Colors.black87,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -3081,25 +4351,50 @@ class _DeveloperTimingsLogScreenState extends State<DeveloperTimingsLogScreen> {
       ),
     );
 
+    final target = (
+      masjid: masjid,
+      phone: cleanPhone,
+      personName: personName?.trim() ?? '',
+    );
+    _pendingWhatsAppTarget = target;
+    _hasLeftAppForWhatsApp = false;
+
     final ok = await UrlHelper.safeLaunchWhatsAppOrSms(
       phoneNumber: cleanPhone,
       message: message,
     );
 
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isUrdu
-                ? 'واٹس ایپ یا ایس ایم ایس کھولنے میں ناکامی۔'
-                : 'Could not open WhatsApp or SMS on this device.',
-            style: TextStyle(fontFamily: urduFont),
+    if (!ok) {
+      _pendingWhatsAppTarget = null;
+      _hasLeftAppForWhatsApp = false;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isUrdu
+                  ? 'واٹس ایپ یا ایس ایم ایس کھولنے میں ناکامی۔'
+                  : 'Could not open WhatsApp or SMS on this device.',
+              style: TextStyle(fontFamily: urduFont),
+            ),
+            backgroundColor: const Color(0xFFB00020),
+            duration: const Duration(seconds: 3),
           ),
-          backgroundColor: const Color(0xFFB00020),
-          duration: const Duration(seconds: 3),
-        ),
-      );
+        );
+      }
+      return;
     }
+
+    // Fallback for split-screen / desktop where OS window never transitioned to paused/inactive
+    Future.delayed(const Duration(seconds: 4), () {
+      if (mounted &&
+          _pendingWhatsAppTarget == target &&
+          !_hasLeftAppForWhatsApp &&
+          !_isWhatsAppConfirmDialogOpen &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        _pendingWhatsAppTarget = null;
+        _showWhatsAppReturnConfirmDialog(target);
+      }
+    });
   }
 
   /// Dialog to view, assign, or edit up to 3 Contacts (Name + Mobile) for a specific Mosque

@@ -75,7 +75,7 @@ class AppActivityService {
         await prefs.setString(_prefKeyLastDailyPingDate, todayStr);
       }
 
-      String versionStr = 'v1.6.3';
+      String versionStr = 'v1.6.4';
       try {
         final pkg = await PackageInfo.fromPlatform();
         versionStr = 'v${pkg.version}';
@@ -319,7 +319,7 @@ class AppActivityService {
 
   static Future<String> _getAppVersion() async {
     if (_cachedAppVersion != null) return _cachedAppVersion!;
-    String versionStr = 'v1.6.3';
+    String versionStr = 'v1.6.4';
     try {
       final pkg = await PackageInfo.fromPlatform();
       versionStr = 'v${pkg.version}';
@@ -329,12 +329,17 @@ class AppActivityService {
   }
 
   /// Records an Imam / Muazzin check-in and whether a popup notice was shown to them.
+  /// Uses `updateMask` so normal app opens never overwrite `reminder_status`
+  /// ('confirmed' / 'later' / 'updated') from a previous 10-day reminder response.
   static Future<void> recordImamCheckIn({
     required String masjidId,
     required String masjidName,
     required bool noticeShown,
     required String noticeType, // 'instant', 'overdue', 'none'
     String lastAction = 'opened', // 'confirmed', 'later', 'editing', 'updated', 'opened'
+    String? activeReminderStatus,
+    DateTime? activeReminderAt,
+    DateTime? activeSnoozedUntil,
   }) async {
     try {
       final now = DateTime.now();
@@ -342,24 +347,64 @@ class AppActivityService {
       final timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
       final versionStr = await _getAppVersion();
 
+      final fields = <String, dynamic>{
+        'masjid_id': {'stringValue': masjidId},
+        'masjid_name': {'stringValue': masjidName},
+        'last_active_date': {'stringValue': todayStr},
+        'last_active_time': {'stringValue': timeStr},
+        'last_active_timestamp': {'stringValue': now.toIso8601String()},
+        'notice_shown': {'booleanValue': noticeShown},
+        'notice_type': {'stringValue': noticeType},
+        'last_action': {'stringValue': lastAction},
+        'app_version': {'stringValue': versionStr},
+      };
+
+      final updateMasks = <String>[
+        'updateMask.fieldPaths=masjid_id',
+        'updateMask.fieldPaths=masjid_name',
+        'updateMask.fieldPaths=last_active_date',
+        'updateMask.fieldPaths=last_active_time',
+        'updateMask.fieldPaths=last_active_timestamp',
+        'updateMask.fieldPaths=notice_shown',
+        'updateMask.fieldPaths=notice_type',
+        'updateMask.fieldPaths=last_action',
+        'updateMask.fieldPaths=app_version',
+      ];
+
+      if (noticeShown) {
+        fields['last_notice_shown_at'] = {'stringValue': now.toIso8601String()};
+        updateMasks.add('updateMask.fieldPaths=last_notice_shown_at');
+      }
+
+      // Sync active local reminder response (e.g. if tapped while offline or from previous session)
+      if (activeReminderStatus != null && activeReminderStatus.isNotEmpty) {
+        fields['reminder_status'] = {'stringValue': activeReminderStatus};
+        updateMasks.add('updateMask.fieldPaths=reminder_status');
+        if (activeSnoozedUntil != null) {
+          fields['reminder_snoozed_until'] = {'stringValue': activeSnoozedUntil.toIso8601String()};
+          updateMasks.add('updateMask.fieldPaths=reminder_snoozed_until');
+        }
+        if (activeReminderAt != null) {
+          final rDate = '${activeReminderAt.year}-${activeReminderAt.month.toString().padLeft(2, '0')}-${activeReminderAt.day.toString().padLeft(2, '0')}';
+          final rTime = '${activeReminderAt.hour.toString().padLeft(2, '0')}:${activeReminderAt.minute.toString().padLeft(2, '0')}';
+          fields['reminder_action_at'] = {'stringValue': activeReminderAt.toIso8601String()};
+          fields['reminder_action_date'] = {'stringValue': rDate};
+          fields['reminder_action_time'] = {'stringValue': rTime};
+          updateMasks.addAll([
+            'updateMask.fieldPaths=reminder_action_at',
+            'updateMask.fieldPaths=reminder_action_date',
+            'updateMask.fieldPaths=reminder_action_time',
+          ]);
+        }
+      }
+
+      final queryParams = updateMasks.join('&');
       // Send to Cloud Firestore document: imam_activity/{masjid_id}
       final docUrl = Uri.parse(
-        'https://firestore.googleapis.com/v1/projects/$_firestoreProjectId/databases/(default)/documents/imam_activity/$masjidId',
+        'https://firestore.googleapis.com/v1/projects/$_firestoreProjectId/databases/(default)/documents/imam_activity/$masjidId?$queryParams',
       );
 
-      final payload = {
-        'fields': {
-          'masjid_id': {'stringValue': masjidId},
-          'masjid_name': {'stringValue': masjidName},
-          'last_active_date': {'stringValue': todayStr},
-          'last_active_time': {'stringValue': timeStr},
-          'last_active_timestamp': {'stringValue': now.toIso8601String()},
-          'notice_shown': {'booleanValue': noticeShown},
-          'notice_type': {'stringValue': noticeType},
-          'last_action': {'stringValue': lastAction},
-          'app_version': {'stringValue': versionStr},
-        },
-      };
+      final payload = {'fields': fields};
 
       unawaited(
         http.patch(
@@ -378,6 +423,7 @@ class AppActivityService {
     required String masjidId,
     String? masjidName,
     required String action, // 'confirmed', 'later', 'editing', 'updated'
+    DateTime? snoozedUntil,
   }) async {
     try {
       final now = DateTime.now();
@@ -404,6 +450,27 @@ class AppActivityService {
       if (masjidName != null && masjidName.isNotEmpty) {
         fields['masjid_name'] = {'stringValue': masjidName};
         updateMasks.add('updateMask.fieldPaths=masjid_name');
+      }
+
+      // Persist explicit 10-day reminder decision in dedicated fields so subsequent
+      // app opens ('opened') never wipe out whether Imam tapped Confirmed OK or Remind Later.
+      if (action == 'confirmed' || action == 'later' || action == 'updated') {
+        fields['reminder_status'] = {'stringValue': action};
+        fields['reminder_action_at'] = {'stringValue': now.toIso8601String()};
+        fields['reminder_action_date'] = {'stringValue': todayStr};
+        fields['reminder_action_time'] = {'stringValue': timeStr};
+        fields['reminder_snoozed_until'] = {
+          'stringValue': snoozedUntil?.toIso8601String() ?? '',
+        };
+        fields['notice_shown'] = {'booleanValue': false};
+        updateMasks.addAll([
+          'updateMask.fieldPaths=reminder_status',
+          'updateMask.fieldPaths=reminder_action_at',
+          'updateMask.fieldPaths=reminder_action_date',
+          'updateMask.fieldPaths=reminder_action_time',
+          'updateMask.fieldPaths=reminder_snoozed_until',
+          'updateMask.fieldPaths=notice_shown',
+        ]);
       }
 
       final queryParams = updateMasks.join('&');
@@ -545,28 +612,39 @@ class AppActivityService {
     );
   }
 
-  /// Fetches all active Imam heartbeats from Firestore.
+  /// Fetches all active Imam heartbeats from Firestore (with pagination support).
   static Future<List<ImamHeartbeat>> fetchImamHeartbeats() async {
     final list = <ImamHeartbeat>[];
     try {
-      final url = Uri.parse(
-        'https://firestore.googleapis.com/v1/projects/$_firestoreProjectId/databases/(default)/documents/imam_activity?pageSize=150',
-      );
-      final res = await http.get(url).timeout(const Duration(seconds: 5));
-      if (res.statusCode == 200) {
+      String? pageToken;
+      for (int page = 0; page < 3; page++) {
+        final tokenQuery = (pageToken != null && pageToken.isNotEmpty)
+            ? '&pageToken=${Uri.encodeQueryComponent(pageToken)}'
+            : '';
+        final url = Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/$_firestoreProjectId/databases/(default)/documents/imam_activity?pageSize=300$tokenQuery',
+        );
+        final res = await http.get(url).timeout(const Duration(seconds: 5));
+        if (res.statusCode != 200) break;
+
         final data = jsonDecode(res.body);
         final docs = data['documents'] as List<dynamic>? ?? [];
         for (final doc in docs) {
           final fields = doc['fields'] as Map<String, dynamic>?;
           if (fields == null) continue;
-          list.add(ImamHeartbeat.fromFirestore(fields));
+          final hb = ImamHeartbeat.fromFirestore(fields);
+          if (hb.masjidId.isEmpty || hb.masjidId.startsWith('_')) continue;
+          list.add(hb);
         }
-        list.sort((a, b) {
-          final ta = a.lastActiveTimestamp ?? DateTime(2000);
-          final tb = b.lastActiveTimestamp ?? DateTime(2000);
-          return tb.compareTo(ta);
-        });
+        final next = data['nextPageToken']?.toString();
+        if (next == null || next.isEmpty) break;
+        pageToken = next;
       }
+      list.sort((a, b) {
+        final ta = a.lastActiveTimestamp ?? DateTime(2000);
+        final tb = b.lastActiveTimestamp ?? DateTime(2000);
+        return tb.compareTo(ta);
+      });
     } catch (e) {
       debugPrint('Error fetching imam heartbeats: $e');
     }
@@ -624,6 +702,12 @@ class ImamHeartbeat {
   final String noticeType;
   final String lastAction; // 'confirmed', 'later', 'editing', 'updated', 'opened'
   final String appVersion;
+  final String reminderStatus; // 'confirmed', 'later', 'updated', or ''
+  final String reminderActionDate;
+  final String reminderActionTime;
+  final DateTime? reminderActionAt;
+  final DateTime? reminderSnoozedUntil;
+  final DateTime? lastNoticeShownAt;
 
   ImamHeartbeat({
     required this.masjidId,
@@ -635,24 +719,89 @@ class ImamHeartbeat {
     required this.noticeType,
     this.lastAction = 'opened',
     this.appVersion = '',
+    this.reminderStatus = '',
+    this.reminderActionDate = '',
+    this.reminderActionTime = '',
+    this.reminderActionAt,
+    this.reminderSnoozedUntil,
+    this.lastNoticeShownAt,
   });
 
-  factory ImamHeartbeat.fromFirestore(Map<String, dynamic> f) {
-    DateTime? dt;
-    final tsStr = f['last_active_timestamp']?['stringValue']?.toString();
-    if (tsStr != null) {
-      dt = DateTime.tryParse(tsStr);
+  /// Returns the preserved reminder decision ('confirmed' / 'later' / 'updated')
+  /// if available, otherwise falls back to [lastAction].
+  String get effectiveAction {
+    if (lastAction == 'editing') return 'editing';
+    if (reminderStatus == 'confirmed' || reminderStatus == 'later') {
+      return reminderStatus;
     }
+    if (lastAction == 'updated' || reminderStatus == 'updated') {
+      return 'updated';
+    }
+    return lastAction;
+  }
+
+  /// True when the Imam tapped "Timings are Okay" ('confirmed').
+  bool get hasConfirmedTimings => reminderStatus == 'confirmed';
+
+  /// True when the 5-day confirmation window is still currently active.
+  bool get isConfirmedWindowActive {
+    if (reminderStatus != 'confirmed') return false;
+    if (reminderSnoozedUntil != null) {
+      return DateTime.now().isBefore(reminderSnoozedUntil!);
+    }
+    if (reminderActionAt != null) {
+      return DateTime.now().difference(reminderActionAt!).inDays < 5;
+    }
+    return true;
+  }
+
+  /// True when the Imam tapped "Remind Later" ('later').
+  bool get hasSelectedRemindLater => reminderStatus == 'later';
+
+  factory ImamHeartbeat.fromFirestore(Map<String, dynamic> f) {
+    DateTime? parseTs(String field) {
+      final raw = f[field]?['stringValue']?.toString();
+      if (raw == null || raw.isEmpty) return null;
+      return DateTime.tryParse(raw);
+    }
+
+    final dt = parseTs('last_active_timestamp');
+    final rawLastAction = f['last_action']?['stringValue']?.toString() ?? 'opened';
+    final rawLastDate = f['last_active_date']?['stringValue']?.toString() ?? '';
+    final rawLastTime = f['last_active_time']?['stringValue']?.toString() ?? '';
+
+    String remStatus = f['reminder_status']?['stringValue']?.toString() ?? '';
+    String remDate = f['reminder_action_date']?['stringValue']?.toString() ?? '';
+    String remTime = f['reminder_action_time']?['stringValue']?.toString() ?? '';
+    DateTime? remAt = parseTs('reminder_action_at');
+    final DateTime? snoozedUntil = parseTs('reminder_snoozed_until');
+    final DateTime? noticeShownAt = parseTs('last_notice_shown_at');
+
+    // Legacy fallback if reminder_status wasn't written yet
+    if (remStatus.isEmpty &&
+        (rawLastAction == 'confirmed' || rawLastAction == 'later' || rawLastAction == 'updated')) {
+      remStatus = rawLastAction;
+      remAt ??= dt;
+      if (remDate.isEmpty) remDate = rawLastDate;
+      if (remTime.isEmpty) remTime = rawLastTime;
+    }
+
     return ImamHeartbeat(
       masjidId: f['masjid_id']?['stringValue']?.toString() ?? '',
       masjidName: f['masjid_name']?['stringValue']?.toString() ?? '',
-      lastActiveDate: f['last_active_date']?['stringValue']?.toString() ?? '',
-      lastActiveTime: f['last_active_time']?['stringValue']?.toString() ?? '',
+      lastActiveDate: rawLastDate,
+      lastActiveTime: rawLastTime,
       lastActiveTimestamp: dt,
       noticeShown: f['notice_shown']?['booleanValue'] == true,
       noticeType: f['notice_type']?['stringValue']?.toString() ?? 'none',
-      lastAction: f['last_action']?['stringValue']?.toString() ?? 'opened',
+      lastAction: rawLastAction,
       appVersion: f['app_version']?['stringValue']?.toString() ?? '',
+      reminderStatus: remStatus,
+      reminderActionDate: remDate,
+      reminderActionTime: remTime,
+      reminderActionAt: remAt,
+      reminderSnoozedUntil: snoozedUntil,
+      lastNoticeShownAt: noticeShownAt,
     );
   }
 }

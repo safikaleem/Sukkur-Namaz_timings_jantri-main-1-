@@ -167,17 +167,58 @@ https://play.google.com/store/apps/details?id=pk.sukkur.salah''';
   }
 }
 
+/// Tracks when the developer confirmed sending a WhatsApp reminder to a masjid's Imam/Committee.
+class WhatsAppSentRecord {
+  final String masjidId;
+  final String contactName;
+  final String phone;
+  final DateTime sentAt;
+
+  const WhatsAppSentRecord({
+    required this.masjidId,
+    this.contactName = '',
+    this.phone = '',
+    required this.sentAt,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'masjidId': masjidId,
+        if (contactName.isNotEmpty) 'contactName': contactName,
+        if (phone.isNotEmpty) 'phone': phone,
+        'sentAt': sentAt.toIso8601String(),
+      };
+
+  factory WhatsAppSentRecord.fromJson(String fallbackId, Map<String, dynamic> json) {
+    return WhatsAppSentRecord(
+      masjidId: json['masjidId']?.toString().isNotEmpty == true
+          ? json['masjidId'].toString()
+          : fallbackId,
+      contactName: json['contactName']?.toString() ?? '',
+      phone: json['phone']?.toString() ?? '',
+      sentAt: DateTime.tryParse(json['sentAt']?.toString() ?? '') ?? DateTime.now(),
+    );
+  }
+}
+
 /// Service managing the automated overdue notices for Imams, Muazans, and Committee members,
 /// including Cloud Firestore synchronization and developer template controls.
 class ImamNoticeService {
   static const String _prefKeyCachedSettings = 'cached_imam_notice_settings_json';
+  static const String _prefKeyWaSentLogs = 'developer_whatsapp_sent_logs_json';
   static const String _firestoreProjectId = 'sukkur-salah';
   static const String _firestoreDocUrl =
       'https://firestore.googleapis.com/v1/projects/$_firestoreProjectId/databases/(default)/documents/app_config/imam_notice_settings';
+  static const String _firestoreWaLogDocUrl =
+      'https://firestore.googleapis.com/v1/projects/$_firestoreProjectId/databases/(default)/documents/imam_activity/_developer_wa_log';
 
   static NoticeSettings _settings = NoticeSettings();
   static bool _hasLoaded = false;
   static bool _isDialogShowing = false;
+
+  static final Map<String, WhatsAppSentRecord> _waSentLogs = {};
+  static final Map<String, DateTime> _waUnmarkedAt = {};
+  static DateTime? _waLastResetAt;
+  static bool _waLoadedLocal = false;
 
   /// Current in-memory notice settings
   static NoticeSettings get settings => _settings;
@@ -268,6 +309,204 @@ class ImamNoticeService {
     }
   }
 
+  // ── Developer WhatsApp Reminder Sent Tracker ─────────────────────────────
+
+  static Map<String, WhatsAppSentRecord> get whatsAppSentLogs =>
+      Map.unmodifiable(_waSentLogs);
+
+  static WhatsAppSentRecord? getWhatsAppRecord(String masjidId) =>
+      _waSentLogs[masjidId];
+
+  /// True when a WhatsApp reminder was sent for the current timing cycle
+  /// (i.e. masjid timings have not been updated on a later calendar day after `sentAt`).
+  static bool isWhatsAppSentForCycle(String masjidId, DateTime? latestTimingDate) {
+    final rec = _waSentLogs[masjidId];
+    if (rec == null) return false;
+    if (latestTimingDate != null) {
+      final sentDay = DateTime(rec.sentAt.year, rec.sentAt.month, rec.sentAt.day);
+      if (latestTimingDate.isAfter(sentDay)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static Map<String, dynamic> _serializeWaState() => {
+        if (_waLastResetAt != null) 'resetAt': _waLastResetAt!.toIso8601String(),
+        if (_waUnmarkedAt.isNotEmpty)
+          'unmarked': _waUnmarkedAt.map((k, v) => MapEntry(k, v.toIso8601String())),
+        'records': _waSentLogs.map((k, v) => MapEntry(k, v.toJson())),
+      };
+
+  static void _mergeWaPayload(Map<String, dynamic> payload) {
+    final incomingReset = payload['resetAt'] != null
+        ? DateTime.tryParse(payload['resetAt'].toString())
+        : null;
+    if (incomingReset != null) {
+      if (_waLastResetAt == null || incomingReset.isAfter(_waLastResetAt!)) {
+        _waLastResetAt = incomingReset;
+        _waSentLogs.removeWhere((_, rec) => !rec.sentAt.isAfter(incomingReset));
+      }
+    }
+
+    final rawUnmarked = payload['unmarked'];
+    if (rawUnmarked is Map) {
+      rawUnmarked.forEach((k, v) {
+        final dt = DateTime.tryParse(v?.toString() ?? '');
+        if (dt != null) {
+          final id = k.toString();
+          final prev = _waUnmarkedAt[id];
+          if (prev == null || dt.isAfter(prev)) {
+            _waUnmarkedAt[id] = dt;
+          }
+        }
+      });
+    }
+
+    final rawRecords = payload['records'];
+    if (rawRecords is Map) {
+      rawRecords.forEach((k, v) {
+        if (v is Map) {
+          final id = k.toString();
+          final rec = WhatsAppSentRecord.fromJson(
+            id,
+            v.map((rk, rv) => MapEntry(rk.toString(), rv)),
+          );
+          if (_waLastResetAt != null && !rec.sentAt.isAfter(_waLastResetAt!)) {
+            return;
+          }
+          final unmarkedAt = _waUnmarkedAt[id];
+          if (unmarkedAt != null && !rec.sentAt.isAfter(unmarkedAt)) {
+            _waSentLogs.remove(id);
+            return;
+          }
+          final existing = _waSentLogs[id];
+          if (existing == null || rec.sentAt.isAfter(existing.sentAt)) {
+            _waSentLogs[id] = rec;
+          }
+        }
+      });
+    }
+
+    // Remove any local records superseded by an unmark timestamp
+    _waUnmarkedAt.forEach((id, unmarkedAt) {
+      final existing = _waSentLogs[id];
+      if (existing != null && !existing.sentAt.isAfter(unmarkedAt)) {
+        _waSentLogs.remove(id);
+      }
+    });
+  }
+
+  static Future<void> _saveWaLogsLocal() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefKeyWaSentLogs, json.encode(_serializeWaState()));
+    } catch (_) {}
+  }
+
+  static Future<void> _syncWaLogsToFirestore() async {
+    try {
+      final body = json.encode({
+        'fields': {
+          'masjid_id': {'stringValue': '_developer_wa_log'},
+          'data': {'stringValue': json.encode(_serializeWaState())},
+          'updated_at': {'stringValue': DateTime.now().toIso8601String()},
+        },
+      });
+      await http
+          .patch(
+            Uri.parse(_firestoreWaLogDocUrl),
+            headers: const {'Content-Type': 'application/json'},
+            body: body,
+          )
+          .timeout(const Duration(seconds: 8));
+    } catch (_) {}
+  }
+
+  /// Loads developer WhatsApp Sent history from local cache and merges with Cloud Firestore.
+  static Future<void> loadWhatsAppLogs({bool fetchRemote = true}) async {
+    if (!_waLoadedLocal) {
+      _waLoadedLocal = true;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final raw = prefs.getString(_prefKeyWaSentLogs);
+        if (raw != null && raw.isNotEmpty) {
+          final decoded = json.decode(raw);
+          if (decoded is Map<String, dynamic>) {
+            _mergeWaPayload(decoded);
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (!fetchRemote) return;
+
+    try {
+      final ts = DateTime.now().millisecondsSinceEpoch;
+      final res = await http
+          .get(
+            Uri.parse('$_firestoreWaLogDocUrl?t=$ts'),
+            headers: const {'Accept': 'application/json'},
+          )
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final fsData = json.decode(res.body);
+        String? rawStr;
+        if (fsData is Map<String, dynamic> &&
+            fsData['fields'] is Map &&
+            fsData['fields']['data'] is Map &&
+            fsData['fields']['data']['stringValue'] != null) {
+          rawStr = fsData['fields']['data']['stringValue'].toString();
+        }
+        if (rawStr != null && rawStr.isNotEmpty) {
+          final decoded = json.decode(rawStr);
+          if (decoded is Map<String, dynamic>) {
+            _mergeWaPayload(decoded);
+            await _saveWaLogsLocal();
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Records that the developer confirmed sending a WhatsApp message to [masjidId].
+  static Future<void> markWhatsAppSent({
+    required String masjidId,
+    String contactName = '',
+    String phone = '',
+  }) async {
+    await loadWhatsAppLogs(fetchRemote: false);
+    final now = DateTime.now();
+    _waSentLogs[masjidId] = WhatsAppSentRecord(
+      masjidId: masjidId,
+      contactName: contactName.trim(),
+      phone: phone.trim(),
+      sentAt: now,
+    );
+    _waUnmarkedAt.remove(masjidId);
+    await _saveWaLogsLocal();
+    await _syncWaLogsToFirestore();
+  }
+
+  /// Unmarks a masjid back to "WhatsApp Not Sent".
+  static Future<void> unmarkWhatsAppSent(String masjidId) async {
+    await loadWhatsAppLogs(fetchRemote: false);
+    _waSentLogs.remove(masjidId);
+    _waUnmarkedAt[masjidId] = DateTime.now();
+    await _saveWaLogsLocal();
+    await _syncWaLogsToFirestore();
+  }
+
+  /// Clears all WhatsApp Sent marks so the developer can start a fresh reminder round.
+  static Future<void> clearAllWhatsAppSentMarks() async {
+    await loadWhatsAppLogs(fetchRemote: false);
+    _waSentLogs.clear();
+    _waUnmarkedAt.clear();
+    _waLastResetAt = DateTime.now();
+    await _saveWaLogsLocal();
+    await _syncWaLogsToFirestore();
+  }
+
   /// Checks if notice should be shown for a given linked masjid
   static Future<bool> shouldShowNotice(String masjidId) async {
     await init();
@@ -276,15 +515,20 @@ class ImamNoticeService {
     // Check force instant
     final isForceInstant = _settings.isForceInstant(masjidId);
 
-    // If not force instant, check snooze date
+    // If not force instant, check snooze date (both 5-day confirm and popup-only "Later")
     if (!isForceInstant) {
       try {
         final prefs = await SharedPreferences.getInstance();
-        final snoozeStr = prefs.getString('auto_notice_snoozed_until_$masjidId');
-        if (snoozeStr != null) {
-          final snoozedUntil = DateTime.tryParse(snoozeStr);
-          if (snoozedUntil != null && DateTime.now().isBefore(snoozedUntil)) {
-            return false;
+        for (final key in [
+          'auto_notice_snoozed_until_$masjidId',
+          'auto_notice_popup_snoozed_until_$masjidId',
+        ]) {
+          final snoozeStr = prefs.getString(key);
+          if (snoozeStr != null) {
+            final snoozedUntil = DateTime.tryParse(snoozeStr);
+            if (snoozedUntil != null && DateTime.now().isBefore(snoozedUntil)) {
+              return false;
+            }
           }
         }
       } catch (_) {}
@@ -322,7 +566,10 @@ class ImamNoticeService {
   }
 
   /// Checks if the current device is linked to an Imam/Committee masjid and if an overdue notice is due.
-  static Future<void> checkAndShowImamNotice(BuildContext context) async {
+  static Future<void> checkAndShowImamNotice(
+    BuildContext context, {
+    VoidCallback? onOpenEditor,
+  }) async {
     if (_isDialogShowing) return;
     await init();
     if (!context.mounted) return;
@@ -333,22 +580,86 @@ class ImamNoticeService {
     final masjid = JamaatTimesService.instance.findMasjidById(linkedId);
     final masjidName = masjid?.getNameFor('urdu') ?? linkedId;
 
+    // Inspect local SharedPreferences so an active 5-day confirmation or 1-day
+    // "Remind Later" snooze is synced to Firestore (including offline/previous taps).
+    String? activeReminderStatus;
+    DateTime? activeReminderAt;
+    DateTime? activeSnoozedUntil;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final snoozeStr = prefs.getString('auto_notice_snoozed_until_$linkedId');
+      final popupSnoozeStr = prefs.getString('auto_notice_popup_snoozed_until_$linkedId');
+      final verifiedStr = prefs.getString('auto_notice_last_verified_$linkedId');
+      final snoozedAtStr = prefs.getString('auto_notice_snoozed_at_$linkedId');
+      final snoozedUntil = snoozeStr != null ? DateTime.tryParse(snoozeStr) : null;
+      final popupSnoozedUntil = popupSnoozeStr != null ? DateTime.tryParse(popupSnoozeStr) : null;
+      final verifiedAt = verifiedStr != null ? DateTime.tryParse(verifiedStr) : null;
+      final snoozedAt = snoozedAtStr != null ? DateTime.tryParse(snoozedAtStr) : null;
+      if (snoozedUntil != null && DateTime.now().isBefore(snoozedUntil)) {
+        if (verifiedAt != null && snoozedUntil.difference(verifiedAt).inHours >= 24) {
+          activeReminderStatus = 'confirmed';
+          activeReminderAt = verifiedAt;
+          activeSnoozedUntil = snoozedUntil;
+        } else {
+          activeReminderStatus = 'later';
+          activeReminderAt = snoozedAt;
+          activeSnoozedUntil = snoozedUntil;
+        }
+      } else if (popupSnoozedUntil != null && DateTime.now().isBefore(popupSnoozedUntil)) {
+        activeReminderStatus = 'later';
+        activeReminderAt = snoozedAt;
+        activeSnoozedUntil = popupSnoozedUntil;
+      }
+    } catch (_) {}
+
     final shouldShow = await shouldShowNotice(linkedId);
     final isInstant = _settings.isForceInstant(linkedId);
 
-    // Heartbeat check-in in background
+    if (!shouldShow || masjid == null) {
+      AppActivityService.recordImamCheckIn(
+        masjidId: linkedId,
+        masjidName: masjidName,
+        noticeShown: false,
+        noticeType: 'none',
+        activeReminderStatus: activeReminderStatus,
+        activeReminderAt: activeReminderAt,
+        activeSnoozedUntil: activeSnoozedUntil,
+      );
+      return;
+    }
+
+    // If an announcement or app-update dialog is temporarily on top during startup,
+    // wait briefly before attempting to present the Imam notice dialog.
+    if (context.mounted && ModalRoute.of(context)?.isCurrent != true) {
+      await Future.delayed(const Duration(milliseconds: 2500));
+    }
+
+    if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) {
+      AppActivityService.recordImamCheckIn(
+        masjidId: linkedId,
+        masjidName: masjidName,
+        noticeShown: false,
+        noticeType: 'none',
+        activeReminderStatus: activeReminderStatus,
+        activeReminderAt: activeReminderAt,
+        activeSnoozedUntil: activeSnoozedUntil,
+      );
+      return;
+    }
+
+    // Dialog is actually opening on screen — record noticeShown: true
     AppActivityService.recordImamCheckIn(
       masjidId: linkedId,
       masjidName: masjidName,
-      noticeShown: shouldShow,
-      noticeType: shouldShow ? (isInstant ? 'instant' : 'overdue') : 'none',
+      noticeShown: true,
+      noticeType: isInstant ? 'instant' : 'overdue',
     );
 
-    if (!shouldShow) return;
-    if (masjid == null) return;
-
-    if (!context.mounted) return;
-    await showNoticeDialog(context, masjid);
+    await showNoticeDialog(
+      context,
+      masjid,
+      onOpenEditor: onOpenEditor,
+    );
   }
 
   /// Displays the modal dialog card to the Imam / Muazan / Committee member.
@@ -696,6 +1007,13 @@ class ImamNoticeService {
                         ),
                         onPressed: () {
                           Navigator.of(dialogCtx).pop();
+                          if (!isPreview) {
+                            AppActivityService.recordImamAction(
+                              masjidId: masjid.id,
+                              masjidName: masjid.getNameFor('urdu'),
+                              action: 'editing',
+                            );
+                          }
                           if (onOpenEditor != null) {
                             onOpenEditor();
                           } else {

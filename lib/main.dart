@@ -107,7 +107,7 @@ void main() {
 
     // Load TimingsData first so _prefs is ready before SettingsProvider.loadFromPrefs()
     // queries TimingsData.instance.nowForTimings().
-    DeveloperLogService.instance.info('Sukkur Salah initialized (v1.6.3)', tag: 'System');
+    DeveloperLogService.instance.info('Sukkur Salah initialized (v1.6.4)', tag: 'System');
     await TimingsData.instance.load().catchError((e, s) => _reportError(e, s));
     await settings.loadFromPrefs().catchError((e, s) => _reportError(e, s));
     runApp(
@@ -260,7 +260,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         );
         AnnouncementService.checkForAnnouncement(context);
         UpdateService.checkForUpdate(context);
-        ImamNoticeService.checkAndShowImamNotice(context);
+        ImamNoticeService.checkAndShowImamNotice(
+          context,
+          onOpenEditor: () => _navigateToShortcut('jamaat'),
+        );
         JamaatTimesService.instance.fetchRemoteGistTimings();
 
         if (sp.notificationsEnabled) {
@@ -421,7 +424,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               JamaatTimesService.instance.fetchRemoteGistTimings();
               AnnouncementService.checkForAnnouncement(context);
               UpdateService.checkForUpdate(context);
-              ImamNoticeService.checkAndShowImamNotice(context);
+              ImamNoticeService.checkAndShowImamNotice(
+                context,
+                onOpenEditor: () => _navigateToShortcut('jamaat'),
+              );
             } catch (e, s) {
               _reportError(e, s);
             }

@@ -90,6 +90,45 @@ class MasjidPhotoRecord {
     required this.updatedAt,
     this.masjidName = '',
   });
+
+  DateTime? get updatedAtLocal {
+    if (updatedAt.isEmpty) return null;
+    return DateTime.tryParse(updatedAt)?.toLocal();
+  }
+
+  /// Categorizes photo upload date for daily-wise grouping: 'today', 'yesterday', 'week', or 'older'.
+  String get dayGroupKey {
+    final dt = updatedAtLocal;
+    if (dt == null) return 'older';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final photoDay = DateTime(dt.year, dt.month, dt.day);
+    final diff = today.difference(photoDay).inDays;
+    if (diff <= 0) return 'today';
+    if (diff == 1) return 'yesterday';
+    if (diff <= 7) return 'week';
+    return 'older';
+  }
+
+  /// Human-readable "Today • 04:10 PM" / "Yesterday • 08:30 PM" / "15 Dec 2026 • 02:15 PM".
+  String formatWhenLabel({bool useUrdu = false}) {
+    final dt = updatedAtLocal;
+    if (dt == null) return updatedAt.isEmpty ? (useUrdu ? 'نامعلوم وقت' : 'Unknown time') : updatedAt;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final h12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final amPm = dt.hour >= 12 ? 'PM' : 'AM';
+    final mm = dt.minute.toString().padLeft(2, '0');
+    final timePart = '$h12:$mm $amPm';
+
+    switch (dayGroupKey) {
+      case 'today':
+        return useUrdu ? 'آج • $timePart' : 'Today • $timePart';
+      case 'yesterday':
+        return useUrdu ? 'کل • $timePart' : 'Yesterday • $timePart';
+      default:
+        return '${dt.day.toString().padLeft(2, '0')} ${months[dt.month - 1]} ${dt.year} • $timePart';
+    }
+  }
 }
 
 /// Manages optional exterior photos for Masajid.
@@ -104,6 +143,9 @@ class MasjidPhotoService extends ChangeNotifier {
   static const String _collection = 'masjid_photos';
   static const String _legacyPrefCacheKey = 'cached_masjid_photos_v1';
   static const String _prefIndexKey = 'cached_masjid_photos_index_v2';
+  static const String _prefSeenImamPhotosKey = 'developer_seen_imam_photos_v1';
+  static const String _firestoreSeenDocUrl =
+      'https://firestore.googleapis.com/v1/projects/$_firestoreProjectId/databases/(default)/documents/imam_activity/_developer_seen_photos';
 
   static Uri _collectionUri() => Uri.parse(
         'https://firestore.googleapis.com/v1/projects/$_firestoreProjectId/databases/(default)/documents/$_collection?pageSize=300',
@@ -114,7 +156,9 @@ class MasjidPhotoService extends ChangeNotifier {
       );
 
   final Map<String, MasjidPhotoRecord> _photos = {};
-  final Set<String> _deletedIds = {};
+  final Map<String, String> _deletedAtTimestamps = {};
+  final Map<String, String> _seenImamPhotoTimestamps = {};
+  bool _seenLocalLoaded = false;
   Future<void>? _cacheLoadFuture;
   bool _isFetching = false;
   Directory? _photoDir;
@@ -128,9 +172,157 @@ class MasjidPhotoService extends ChangeNotifier {
   bool isUploadedByImam(String masjidId) =>
       _photos[masjidId]?.uploadedBy == 'imam';
 
+  /// True when an Imam uploaded/changed the photo AND the developer has not yet
+  /// cleared/marked this specific upload timestamp as Seen.
+  bool isUnseenImamPhoto(String masjidId) {
+    final rec = _photos[masjidId];
+    if (rec == null || rec.uploadedBy != 'imam') return false;
+    final seenTs = _seenImamPhotoTimestamps[masjidId];
+    if (seenTs == null || seenTs.isEmpty) return true;
+    if (seenTs == rec.updatedAt) return false;
+    final recDt = DateTime.tryParse(rec.updatedAt);
+    final seenDt = DateTime.tryParse(seenTs);
+    if (recDt != null && seenDt != null) {
+      return recDt.isAfter(seenDt);
+    }
+    return true;
+  }
+
+  /// All Imam-uploaded photos (both unseen and previously seen), sorted newest first.
   List<MasjidPhotoRecord> get imamUploadedPhotos =>
       _photos.values.where((p) => p.uploadedBy == 'imam').toList()
         ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+
+  /// Only new/unseen Imam-uploaded photos that haven't been cleared by the developer yet.
+  List<MasjidPhotoRecord> get unseenImamPhotos =>
+      _photos.values
+          .where((p) => p.uploadedBy == 'imam' && isUnseenImamPhoto(p.masjidId))
+          .toList()
+        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+
+  Future<void> _loadSeenLocal() async {
+    if (_seenLocalLoaded) return;
+    _seenLocalLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_prefSeenImamPhotosKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = json.decode(raw);
+        if (decoded is Map) {
+          decoded.forEach((k, v) {
+            if (v != null && v.toString().isNotEmpty) {
+              _seenImamPhotoTimestamps[k.toString()] = v.toString();
+            }
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveSeenLocal() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _prefSeenImamPhotosKey,
+        json.encode(_seenImamPhotoTimestamps),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _syncSeenToFirestore() async {
+    try {
+      final body = json.encode({
+        'fields': {
+          'masjid_id': {'stringValue': '_developer_seen_photos'},
+          'data': {'stringValue': json.encode(_seenImamPhotoTimestamps)},
+          'updated_at': {'stringValue': DateTime.now().toUtc().toIso8601String()},
+        },
+      });
+      await http
+          .patch(
+            Uri.parse(_firestoreSeenDocUrl),
+            headers: const {'Content-Type': 'application/json'},
+            body: body,
+          )
+          .timeout(const Duration(seconds: 8));
+    } catch (_) {}
+  }
+
+  Future<void> _fetchSeenFromFirestore() async {
+    try {
+      final ts = DateTime.now().millisecondsSinceEpoch;
+      final res = await http
+          .get(
+            Uri.parse('$_firestoreSeenDocUrl?t=$ts'),
+            headers: const {'Accept': 'application/json'},
+          )
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final fsData = json.decode(res.body);
+        String? rawStr;
+        if (fsData is Map<String, dynamic> &&
+            fsData['fields'] is Map &&
+            fsData['fields']['data'] is Map &&
+            fsData['fields']['data']['stringValue'] != null) {
+          rawStr = fsData['fields']['data']['stringValue'].toString();
+        }
+        if (rawStr != null && rawStr.isNotEmpty) {
+          final decoded = json.decode(rawStr);
+          if (decoded is Map) {
+            bool changed = false;
+            decoded.forEach((k, v) {
+              final id = k.toString();
+              final incomingTs = v?.toString() ?? '';
+              if (incomingTs.isEmpty) return;
+              final existingTs = _seenImamPhotoTimestamps[id];
+              if (existingTs == null) {
+                _seenImamPhotoTimestamps[id] = incomingTs;
+                changed = true;
+              } else if (existingTs != incomingTs) {
+                final inDt = DateTime.tryParse(incomingTs);
+                final exDt = DateTime.tryParse(existingTs);
+                if (inDt != null && (exDt == null || inDt.isAfter(exDt))) {
+                  _seenImamPhotoTimestamps[id] = incomingTs;
+                  changed = true;
+                }
+              }
+            });
+            if (changed) {
+              await _saveSeenLocal();
+              notifyListeners();
+            }
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Marks a single Imam-uploaded photo as Seen/Cleared (keeps the photo live for users,
+  /// removes it from the purple unseen alert count until the Imam changes it again).
+  Future<void> markImamPhotoSeen(String masjidId) async {
+    await _loadSeenLocal();
+    final rec = _photos[masjidId];
+    final ts = (rec != null && rec.updatedAt.isNotEmpty)
+        ? rec.updatedAt
+        : DateTime.now().toUtc().toIso8601String();
+    _seenImamPhotoTimestamps[masjidId] = ts;
+    notifyListeners();
+    await _saveSeenLocal();
+    await _syncSeenToFirestore();
+  }
+
+  /// Clears all currently unseen Imam photos from the purple alert badge (keeps all photos live).
+  Future<void> markAllImamPhotosSeen() async {
+    await _loadSeenLocal();
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    for (final rec in imamUploadedPhotos) {
+      _seenImamPhotoTimestamps[rec.masjidId] =
+          rec.updatedAt.isNotEmpty ? rec.updatedAt : nowIso;
+    }
+    notifyListeners();
+    await _saveSeenLocal();
+    await _syncSeenToFirestore();
+  }
 
   /// Reminder note in all 10 supported app languages.
   static String photoGuidelineNote(String language) {
@@ -354,8 +546,10 @@ class MasjidPhotoService extends ChangeNotifier {
   /// that are new or changed (decoded in a background isolate).
   Future<void> fetchAllRemote({bool force = false}) async {
     await loadLocalCache();
+    await _loadSeenLocal();
     if (_isFetching && !force) return;
     _isFetching = true;
+    _fetchSeenFromFirestore();
     try {
       final ts = DateTime.now().millisecondsSinceEpoch;
       final List<Map<String, String>> entries = [];
@@ -400,11 +594,15 @@ class MasjidPhotoService extends ChangeNotifier {
 
       for (final e in entries) {
         final id = e['id']!;
-        if (_deletedIds.contains(id)) continue;
+        final remoteTs = e['updated_at'] ?? '';
+        final deletedTs = _deletedAtTimestamps[id];
+        if (deletedTs != null && (remoteTs.isEmpty || remoteTs == deletedTs)) {
+          continue;
+        }
         seenIds.add(id);
         final local = _photos[id];
         if (local == null ||
-            local.updatedAt != e['updated_at'] ||
+            local.updatedAt != remoteTs ||
             local.uploadedBy != e['uploaded_by']) {
           toDownload.add(id);
         }
@@ -526,7 +724,7 @@ class MasjidPhotoService extends ChangeNotifier {
           .timeout(const Duration(seconds: 15));
 
       if (res.statusCode >= 200 && res.statusCode < 300) {
-        _deletedIds.remove(masjidId);
+        _deletedAtTimestamps.remove(masjidId);
         _photos[masjidId] = MasjidPhotoRecord(
           masjidId: masjidId,
           bytes: bytes,
@@ -564,7 +762,10 @@ class MasjidPhotoService extends ChangeNotifier {
           .delete(_docUri(masjidId))
           .timeout(const Duration(seconds: 12));
       if (res.statusCode == 200 || res.statusCode == 204 || res.statusCode == 404) {
-        _deletedIds.add(masjidId);
+        final prevTs = _photos[masjidId]?.updatedAt ?? '';
+        if (prevTs.isNotEmpty) {
+          _deletedAtTimestamps[masjidId] = prevTs;
+        }
         _photos.remove(masjidId);
         notifyListeners();
         await _deletePhotoFile(masjidId);
